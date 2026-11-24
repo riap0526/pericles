@@ -347,6 +347,7 @@ void Frame() {}
 bool g_requested = false; // intro_mismatch: as when a smoke test started the game
 bool Requested() { return g_requested; }
 bool IntroRequested() { return false; }
+void SetScanHooks(const ScanHooks &) {} // core/reimpl (attached only with its environment variables)
 } // namespace core::diag::autorun
 
 // city_picture: the pictures handed to the writer (not written here) and its done callback.

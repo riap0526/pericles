@@ -31,6 +31,9 @@ void RegisterSettings();
 // From zeus_attach after the exe check. Installs the hooks above; logs what is not installed and why.
 void Attach();
 
+// The game's tick counter (game_frame counts each tick there before sim_tick).
+long GameTicks();
+
 // The number of game_frame runs so far (game thread): changes once per frame, never reset.
 unsigned FrameNumber();
 

@@ -27,6 +27,7 @@
 #include "games/zeus/side_panel.h"
 #include "games/zeus/game_menu.h"
 #include "games/zeus/painter.h"
+#include "games/zeus/replaced.h"
 #include "games/zeus/site.h"
 #include "games/zeus/state_check.h"
 #include "games/zeus/timing.h"
@@ -243,4 +244,7 @@ extern "C" void zeus_attach(void)
     });
     core::diag::present_mode::SetScreenProvider(
         [] { return static_cast<int>(*reinterpret_cast<volatile unsigned char *>(0xf2a6dd)); });
+    // Last: replaced functions and count-only addresses (only with their environment variables) take no address a
+    // hook above needs.
+    zeus::replaced::Attach();
 }

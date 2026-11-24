@@ -6,6 +6,7 @@
 #include "core/config.h"
 #include "core/diag/autorun.h"
 #include "core/diag/environment.h"
+#include "core/reimpl/reimpl.h"
 #include "core/diag/guard.h"
 #include "core/diag/rate_log.h"
 #include "core/diag/perf.h"
@@ -534,6 +535,7 @@ void AnimBefore(void *p)
 
 void PutBackTick()
 {
+    core::reimpl::SetInTick(false);
     if (g_tickSwap.crt) {
         *g_tickSwap.crtState = g_tickSwap.crtOther;
         g_tickSwap.crt = false;
@@ -568,7 +570,9 @@ void RunTick()
     }
     {
         perf::Scope timed(kSimPhase);
+        core::reimpl::SetInTick(true); // replaced functions count their calls inside the tick apart
         Original(o_SimTick, kSimTick)();
+        core::reimpl::SetInTick(false);
     }
     if (crt) {
         g_simRand = *crt;
@@ -927,6 +931,11 @@ void AttachDrawnState()
 
 namespace zeus::timing {
 
+long GameTicks()
+{
+    return AutorunTicks();
+}
+
 // game_main returned (games/zeus/diag.cpp): the last rate line, the screenshots still being written (e.g. F12 just
 // before leaving), the system timer resolution back.
 void GameEnded()
@@ -935,6 +944,7 @@ void GameEnded()
     tr::Stop("zeus: the game ended before the last tick"); // nothing when the trace is done or off
     LogRates(" (game ended)");
     zeus::state_check::Report(" (game ended)");
+    core::reimpl::GameEnded(); // the replaced functions' final report
     core_timer_end();
 }
 

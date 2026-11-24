@@ -21,6 +21,7 @@ set(GAME_SOURCES
     src/games/zeus/zeus.cpp
     src/games/zeus/debug_log.cpp
     src/games/zeus/timing.cpp
+    src/games/zeus/replaced.cpp
     src/games/zeus/anim_clock.cpp
     src/games/zeus/diag.cpp
     src/games/zeus/state_check.cpp
@@ -106,7 +107,7 @@ macro(game_add_tests)
         src/core/diag/rate_log.cpp src/core/sim/pace.cpp
         src/core/diag/stall.cpp src/core/platform/affinity.cpp src/core/log.cpp src/core/config.cpp
         src/core/settings/settings.cpp src/core/settings/ini_text.cpp src/core/hook/hook.cpp
-        src/core/platform/files.cpp src/core/game.cpp src/core/ui/hotkey.cpp)
+        src/core/platform/files.cpp src/core/game.cpp src/core/ui/hotkey.cpp src/core/reimpl/reimpl.cpp)
     target_include_directories(test_restore PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated)
     target_compile_options(test_restore PRIVATE -fno-exceptions)
     target_link_options(test_restore PRIVATE -static)
