@@ -17,6 +17,8 @@
 //                            for the animations that move on each drawing; after the others the tile animation bytes,
 //                            buildings, one figure field and the drawing counters are put back (timing.cpp). The
 //                            drawing itself goes through smooth scrolling's picture (games/zeus/scroll) inside that.
+// Trace mode (only when the smoke test's script asks for a tick trace; games/zeus/trace.h): a fixed number of ticks a
+// frame, no frame cap, no drawing counts, the simulation's own rand sequence; each tick recorded (timing.cpp).
 #pragma once
 
 #include "games/zeus/site.h"

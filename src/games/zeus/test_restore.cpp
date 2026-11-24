@@ -10,6 +10,10 @@
 //                           the ticks owed made up after the game's own one
 //   pace_fault           a fault inside sim_tick_due: both values put back, pace off, the game's own answer
 //   extra_tick_fault     a fault in a tick made up (sim_after_tick): pace off, the frame's animation flags back
+//   extra_tick_sim_fault a fault in the game's own sim_tick of a tick made up: pace off, the frame's flags back
+//   trace_mode           trace mode: one tick a frame whatever the time, the ticks' own rand sequence from the seed,
+//                           every drawing put back (a building counted only before the drawing too), no frame cap
+//   trace_tick_fault     trace mode with 3 ticks a frame; a fault in one: the trace stops, rand and the flags back
 //   drawn_put_back       a drawing that does not count: what it changed is put back, anim_due all 0 meanwhile
 //   drawn_copy_fault     copying the drawn state fails: drawn-frame animations off, the game draws its own way
 //   drawn_put_back_fault putting the drawn state back fails: off, anim_due is back all the same
@@ -226,6 +230,8 @@
 #include "games/zeus/smoke.h"
 #include "games/zeus/state_check.h"
 #include "games/zeus/timing.h"
+#include "games/zeus/trace.h"
+#include "core/diag/trace.h"
 #include "games/zeus/world_map.h"
 #include "games/zeus/zoom.h"
 
@@ -262,6 +268,7 @@ void SetBackground(int, int, int, int, double, const void *, int, const void *, 
 void SetCaption(const char *, int) {}
 int g_captionNotices = 0; // notice_boxes: texts on our caption line (core/ui/notice's fallback)
 void SetNotice(const char *, unsigned) { ++g_captionNotices; }
+void SetNoticeFromFirstFrame(const char *, unsigned) {} // core/platform/exe_identity (linked for core/diag/trace)
 } // namespace core::output
 
 namespace core::assets { // no player's picture
@@ -592,11 +599,24 @@ bool DueIsFrame(const volatile unsigned char *due)
     return true;
 }
 
+// The C runtime's rand state, and what the fake tick saw of it and of anim_due (the trace scenarios).
+constexpr DWORD aCrtRand = 0x662e30;
+int g_tickFaultAt = 0;         // the fake tick faults on this call (0: never)
+DWORD g_tickCrtSeen[8] = {};   // the rand state each tick started with
+bool g_touchBuilding9 = false; // the drawing also changes a building past the ones counted at the frame's start
+
 void __cdecl FakeSimTick()
 {
+    if (g_calls.ticks < 8) {
+        g_tickCrtSeen[g_calls.ticks] = At<DWORD>(aCrtRand);
+    }
     ++g_calls.ticks;
     if (DueIsFrame(&At<unsigned char>(aAnimDue))) {
         g_calls.tickFlagsOurs = false;
+    }
+    At<DWORD>(aCrtRand) = At<DWORD>(aCrtRand) * 214013u + 2531011u; // as rand turns it
+    if (g_calls.ticks == g_tickFaultAt) {
+        Fault();
     }
 }
 
@@ -655,6 +675,9 @@ void __cdecl FakeCityRender(int vx, int vy, int)
     g_calls.drawFlagsFrame = DueIsFrame(due);
     At<unsigned char>(aTiles + 7) = At<unsigned char>(aTiles + 7) + 1;
     At<short>(aBuildings + 5 * aBuildingSize + 0x20) = At<short>(aBuildings + 5 * aBuildingSize + 0x20) + 1;
+    if (g_touchBuilding9) {
+        At<short>(aBuildings + 9 * aBuildingSize + 0x20) = At<short>(aBuildings + 9 * aBuildingSize + 0x20) + 1;
+    }
     At<short>(aFigures + 3 * aFigureSize) = At<short>(aFigures + 3 * aFigureSize) + 1;
     if (g_calls.drawCounters) {
         At<int>(aCounters) = At<int>(aCounters) + 1;
@@ -793,6 +816,23 @@ void ExtraTickFault()
     Check(g_calls.ticks == 2 && g_calls.afterTicks == 1, "afterwards one tick per frame (the game's own pace)");
 }
 
+// A fault inside the game's own sim_tick in a tick made up (inside the pace's guard): the tick's animation flags were
+// left in anim_due before; now they are put back once the guard has abandoned it.
+void ExtraTickSimFault()
+{
+    OweTicks();
+    CallDue();
+    At<DWORD>(aCrtRand) = 0x777;
+    g_tickFaultAt = 2; // the first tick made up
+    CallTick();
+    Check(!zeus::timing::PaceWorking() && g_calls.ticks == 2, "fault in sim_tick of a tick made up: the pace off");
+    Check(DueIsFrame(&At<unsigned char>(aAnimDue)), "the frame's own animation flags back (not the tick's)");
+    Check(LogContains("a tick made up was abandoned: its animation flags and the C runtime's rand state put back"),
+          "log: the tick's swaps put back");
+    Check(g_tickCrtSeen[0] == 0x777, "no trace: the tick saw the game's own rand state (not swapped)");
+    Check(zeus::timing::AnimWorking(), "animation timing still on");
+}
+
 // ---------------------------------------------------------------------------------------------
 // Animations of drawn frames (games/zeus/timing: city_render)
 
@@ -890,6 +930,120 @@ void DrawnPutBackFault()
     Check(ReadDrawn().tile == counted.tile && ReadDrawn().figure == counted.figure,
           "the regions before the failing one put back");
     Check(LogContains("drawn-frame animations off after an error"), "log: off, the game's own");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Trace mode (games/zeus/timing, games/zeus/trace; core/diag/trace)
+
+long TraceTicks()
+{
+    return At<int>(aTickCount);
+}
+int TraceScreen()
+{
+    return 1;
+}
+unsigned TraceFrame()
+{
+    return zeus::timing::FrameNumber();
+}
+int TraceSpeed()
+{
+    return At<int>(aGameSpeed);
+}
+
+bool StartTrace(long ticks, long perFrame)
+{
+    DeleteFileW(L"test_restore_trace.trace");
+    if (!zeus::timing::PrepareForTest()) {
+        Check(false, "the copy buffer");
+        return false;
+    }
+    const bool on = zeus::trace::AttachForTest(ticks, perFrame, 7, L"test_restore_trace.trace", &TraceTicks,
+                                               &TraceScreen, &TraceFrame, &TraceSpeed);
+    Check(on && core::diag::trace::Active(), "trace mode on (seed 7)");
+    return on;
+}
+
+// Every frame one tick whatever the time, sim_tick_due's own conditions kept; the ticks' rand is a sequence of
+// its own; no drawing counts (the first frame's neither), the random number state and a building counted only
+// now put back.
+void TraceMode()
+{
+    // A counting frame before the trace: the buildings in use counted as records 0..5 (record 5 is the last).
+    if (!zeus::timing::PrepareForTest()) {
+        Check(false, "the copy buffer");
+        return;
+    }
+    Timing<Frame_fn>("game_frame")();
+    if (!StartTrace(20, 1)) {
+        return;
+    }
+    At<DWORD>(aSimLastTick) = timeGetTime(); // a tick just ran: the game's own test would say no
+    At<int>(aEdgeScrolling) = 1;
+    const int r = CallDue();
+    Check(r == 1 && timeGetTime() - g_calls.seenLastTick > 50000 && g_calls.seenEdge == 0,
+          "sim_tick_due: the game saw a tick time far in the past and no edge scrolling");
+    Check(At<DWORD>(aSimLastTick) == 0 && At<int>(aEdgeScrolling) == 1,
+          "afterwards its tick time 0 (not the real time), the edge flag back");
+    At<DWORD>(aCrtRand) = 0x1111; // the sounds' rand
+    CallTick();
+    const DWORD afterOne = At<DWORD>(aCrtRand);
+    At<DWORD>(aCrtRand) = 0x2222; // the sounds turned it meanwhile
+    CallDue();
+    CallTick();
+    Check(g_calls.ticks == 2 && g_calls.afterTicks == 0, "one tick a frame (k 1), nothing made up");
+    Check(g_tickCrtSeen[0] == 7 && g_tickCrtSeen[1] == 7u * 214013u + 2531011u,
+          "the first tick's rand starts at the seed, the second where the first left it");
+    Check(afterOne == 0x1111 && At<DWORD>(aCrtRand) == 0x2222, "outside the ticks the game's own rand is left as it was");
+    Check(g_calls.tickFlagsOurs && DueIsFrame(&At<unsigned char>(aAnimDue)),
+          "the ticks ran with game-time flags, the frame's flags back afterwards");
+    // The first frame's drawing would count; in trace mode it is put back.
+    const Drawn before = ReadDrawn();
+    const Random random0 = ReadRandom();
+    g_calls.touchRandom = true;
+    Timing<Frame_fn>("game_frame")();
+    At<short>(aBuildings + 9 * aBuildingSize + 0x10) = 3; // a building built since the frame started (record 9)
+    g_touchBuilding9 = true;
+    const short b9 = At<short>(aBuildings + 9 * aBuildingSize + 0x20);
+    Timing<Render_fn>("city_render")(0, 0, 0);
+    const Random random1 = ReadRandom();
+    Check(g_calls.draws == 1 && g_calls.drawFlagsZero, "the first frame's drawing ran with anim_due all 0");
+    Check(Same(ReadDrawn(), before), "... and it was put back (tile, building, figure, counters)");
+    Check(random1.index == random0.index && random1.iv1 == random0.iv1, "... the random number state too");
+    Check(At<short>(aBuildings + 9 * aBuildingSize + 0x20) == b9,
+          "a building past the ones counted at the frame's start is put back (counted again before the drawing)");
+    Timing<Frame_fn>("game_frame")();
+    Timing<Frame_fn>("game_frame")();
+    Check(g_calls.frames == 4, "no frame cap: frames run back to back");
+    Check(zeus::timing::DrawnWorking() && zeus::timing::PaceWorking() && zeus::timing::AnimWorking(),
+          "every feature still on");
+    DeleteFileW(L"test_restore_trace.trace");
+}
+
+// k 3: three ticks a frame; a fault in sim_tick of the second one puts back what that tick swapped in.
+void TraceTickFault()
+{
+    if (!StartTrace(20, 3)) {
+        return;
+    }
+    At<DWORD>(aCrtRand) = 0x3333;
+    CallDue();
+    CallTick();
+    Check(g_calls.ticks == 3 && g_calls.afterTicks == 2, "k 3: the game's own tick and 2 more, each after sim_after_tick");
+    Check(At<DWORD>(aCrtRand) == 0x3333 && DueIsFrame(&At<unsigned char>(aAnimDue)),
+          "the game's own rand state and the frame's flags back afterwards");
+    g_tickFaultAt = 5; // the second tick of the next frame
+    CallDue();
+    CallTick();
+    Check(g_calls.ticks == 5 && !core::diag::trace::Active(), "a fault in a tick of the fixed step: the trace stops");
+    Check(At<DWORD>(aCrtRand) == 0x3333 && DueIsFrame(&At<unsigned char>(aAnimDue)),
+          "the game's own rand state and the frame's animation flags put back");
+    Check(std::string(core::diag::trace::State()) == "failed", "the trace failed (its file's end says why)");
+    CallDue();
+    CallTick();
+    Check(g_tickCrtSeen[5] == 0x3333, "afterwards no trace mode: the tick sees the game's own rand state");
+    DeleteFileW(L"test_restore_trace.trace");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -6507,6 +6661,9 @@ const Scenario kScenarios[] = {
     {"pace_ok", &PaceOk},
     {"pace_fault", &PaceFault},
     {"extra_tick_fault", &ExtraTickFault},
+    {"extra_tick_sim_fault", &ExtraTickSimFault},
+    {"trace_mode", &TraceMode},
+    {"trace_tick_fault", &TraceTickFault},
     {"drawn_put_back", &DrawnPutBack},
     {"drawn_copy_fault", &DrawnCopyFault},
     {"drawn_put_back_fault", &DrawnPutBackFault},

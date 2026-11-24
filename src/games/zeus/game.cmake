@@ -24,6 +24,7 @@ set(GAME_SOURCES
     src/games/zeus/anim_clock.cpp
     src/games/zeus/diag.cpp
     src/games/zeus/state_check.cpp
+    src/games/zeus/trace.cpp
     src/games/zeus/resolution.cpp
     src/games/zeus/fullscreen.cpp
     src/games/zeus/world_map.cpp
@@ -74,6 +75,7 @@ macro(game_add_tests)
     # parts of the DLL they call that are not under test (output, panel, games/zeus/diag) are stubbed in the test.
     add_executable(test_restore src/games/zeus/test_restore.cpp
         src/games/zeus/timing.cpp src/games/zeus/anim_clock.cpp src/games/zeus/state_check.cpp
+        src/games/zeus/trace.cpp src/core/diag/trace.cpp src/core/platform/exe_identity.cpp
         src/games/zeus/resolution.cpp src/games/zeus/side_panel_layout.cpp src/games/zeus/world_map.cpp
         src/games/zeus/intro.cpp
         src/games/zeus/keys.cpp src/core/input/keys.cpp

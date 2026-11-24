@@ -11,6 +11,7 @@
 #include "core/diag/perf.h"
 #include "core/diag/report.h"
 #include "core/diag/stall.h"
+#include "core/diag/trace.h"
 #include "core/log.h"
 #include "core/output/sdl_output.h"
 #include "core/scroll/zoom.h"
@@ -34,6 +35,7 @@
 #include "games/zeus/smoke.h"
 #include "games/zeus/sound.h"
 #include "games/zeus/state_check.h"
+#include "games/zeus/trace.h"
 #include "games/zeus/zoom.h"
 
 #include <mmsystem.h>
@@ -127,6 +129,21 @@ unsigned g_frameNumber = 0; // every game_frame run, never reset (FrameNumber)
 DWORD g_since = 0;
 int g_lastSpeed = -1;
 
+// ---------------------------------------------------------------------------------------------
+// Trace mode (core/diag/trace.h, games/zeus/trace.h): only when the smoke test's script asks for a tick trace. Its
+// rules keep what the real time and the drawing do away from the simulation, so that two runs of a saved game give
+// the same ticks: every frame runs k ticks whatever the time (sim_tick_due keeps all its other conditions), with no
+// frame cap; the ticks' animation clock steps by the game-time interval; no city drawing counts (each one is put back,
+// the random number state too, with the building records counted again before each); inside sim_tick the C runtime's
+// rand is a sequence of its own (the sounds outside it use the other).
+namespace tr = core::diag::trace;
+core::diag::Feature g_traceFeature{"tick trace (games/zeus/timing)"};
+
+bool Tracing()
+{
+    return tr::Active() && core::diag::Enabled(g_traceFeature);
+}
+
 
 // ---------------------------------------------------------------------------------------------
 // The frame cap. The game's main loop never rests: game_frame ran 500-15000 times a second although at most one
@@ -172,6 +189,9 @@ int FrameCap()
 // True when game_frame may run now; otherwise waits a little (the main loop calls again).
 bool FrameDue()
 {
+    if (Tracing()) {
+        return true; // trace mode: as many frames as the computer runs (each one is k ticks and one drawing)
+    }
     const int cap = FrameCap();
     if (cap == 0) {
         return true;
@@ -192,6 +212,7 @@ bool FrameDue()
 }
 
 void DecideCountingFrame();                         // drawn-frame animations (below)
+bool DrawnOn();                                     // ... still on
 void TakeDrawnCounts(long *counted, long *reverted); // ... for the rate log
 void TakeCopyStats(long long *bytes, DWORD *buildings);
 
@@ -305,6 +326,14 @@ void __cdecl GameFrame_detour()
     if (!FrameDue()) {
         return;
     }
+    if (Tracing()) {
+        if (!DrawnOn()) {
+            tr::Stop("zeus: the city drawing is no longer put back");
+        }
+        else if (tr::DelayMs() > 0) {
+            Sleep(static_cast<DWORD>(tr::DelayMs())); // only the real time changes: the simulation must not notice
+        }
+    }
     // Sounds paused while away go on (the safety net), the ambient sounds' N follows the passes per second (only
     // the passes that run game_frame), the 10 s counts; the game's 3D sounds kept off, our layer-1 sounds.
     zeus::sound::OnLoop();
@@ -412,6 +441,34 @@ int OriginalDue()
     return Original(o_SimDue, kSimDue)();
 }
 
+// Trace mode: the game's own sim_tick_due with its time test always passed (its tick time far in the past for the
+// call) and no edge scrolling (as simulate_while_scrolling); its other conditions -- speed 0, the pause, the screen,
+// tick_block -- still decide. Its tick time (read and written by sim_tick_due only) is left at 0, not at the real time.
+struct TraceDueCall {
+    int result;
+    core::diag::Restore r;
+};
+
+void TraceDueBody(void *p)
+{
+    TraceDueCall &c = *static_cast<TraceDueCall *>(p);
+    c.r.Set(kEdgeScrolling.ptr(), 0);
+    c.r.Set(kSimLastTick.ptr(), timeGetTime() - 100000);
+    c.result = OriginalDue();
+    c.r.Undo();
+    *kSimLastTick = 0;
+}
+
+int TraceDue()
+{
+    TraceDueCall c{0, {}};
+    if (core::diag::Guarded(g_traceFeature, &TraceDueBody, &c, &c.r)) {
+        return c.result;
+    }
+    tr::Stop("zeus: a fault in sim_tick_due's fixed step");
+    return OriginalDue();
+}
+
 int __cdecl SimDue_detour()
 {
     if (core::sim::panel_pause::DrawOnly()) {
@@ -419,6 +476,9 @@ int __cdecl SimDue_detour()
     }
     if (GameAddress(__builtin_return_address(0)) != kDueFromFrame) {
         return OriginalDue();
+    }
+    if (Tracing()) {
+        return TraceDue();
     }
     return core::sim::Due(kPace, &OriginalDue);
 }
@@ -430,13 +490,22 @@ core::diag::Feature g_animFeature{"figure animation timing (games/zeus/timing)"}
 zeus::anim::Clock g_animClock;
 DWORD g_lastTickWall = 0;
 
-struct AnimSwap {
-    unsigned char frame[zeus::anim::kTimers]; // the frame's own flags, put back after the tick
-    bool swapped = false;
+// What a tick swapped in and must put back: the frame's animation flags; in trace mode the C runtime's rand state.
+// Kept outside the tick, so that a tick abandoned by a guard (a fault in a tick made up) is put back afterwards
+// (PutBackTick from sim_tick's detour).
+struct TickSwap {
+    unsigned char frame[zeus::anim::kTimers]; // the frame's own flags
+    bool anim = false;
+    unsigned long crtOther = 0; // rand's state outside the tick
+    bool crt = false;
+    volatile unsigned long *crtState = nullptr;
 };
+TickSwap g_tickSwap;
+unsigned long g_simRand = 0; // trace mode: rand's state of the simulation's own sequence
+bool g_simRandSeeded = false;
 
 // One tick's length on the game-time clock: the pace's interval, or (the game's own pace, or 100% "original") the
-// real time since the previous tick, at most 1 s (a pause, loading).
+// real time since the previous tick, at most 1 s (a pause, loading). Trace mode: the interval, or the timer's step.
 DWORD AnimStep()
 {
     const DWORD now = timeGetTime();
@@ -446,34 +515,66 @@ DWORD AnimStep()
     if (interval != 0) {
         return interval;
     }
+    if (Tracing()) {
+        return zeus::anim::kStepMs;
+    }
     return wall > 1000 ? 1000 : wall;
 }
 
 void AnimBefore(void *p)
 {
-    AnimSwap &s = *static_cast<AnimSwap *>(p);
+    TickSwap &s = *static_cast<TickSwap *>(p);
     unsigned char *due = At<unsigned char>(kAnimDue);
     std::memcpy(s.frame, due, sizeof(s.frame));
     unsigned char tick[zeus::anim::kTimers];
     zeus::anim::Advance(g_animClock, AnimStep(), tick);
     std::memcpy(due, tick, sizeof(tick));
-    s.swapped = true;
+    s.anim = true;
 }
 
-// One tick with the game-time animation flags (falls back to the frame's flags, as the game, after an error).
+void PutBackTick()
+{
+    if (g_tickSwap.crt) {
+        *g_tickSwap.crtState = g_tickSwap.crtOther;
+        g_tickSwap.crt = false;
+    }
+    if (g_tickSwap.anim) {
+        std::memcpy(At<unsigned char>(kAnimDue), g_tickSwap.frame, sizeof(g_tickSwap.frame));
+        g_tickSwap.anim = false;
+    }
+}
+
+// One tick with the game-time animation flags (falls back to the frame's flags, as the game, after an error). Trace
+// mode: recorded before anything is swapped in and after the game's tick, before anything is put back.
 void RunTick()
 {
-    AnimSwap s;
-    if (core::diag::Enabled(g_animFeature) && core::diag::Guarded(g_animFeature, &AnimBefore, &s)) {
+    volatile unsigned long *crt = Tracing() ? zeus::trace::CrtRandState() : nullptr;
+    if (crt && !g_simRandSeeded) {
+        g_simRand = tr::Seed();
+        g_simRandSeeded = true;
+    }
+    if (crt) {
+        tr::Entry(g_simRand, *crt);
+    }
+    g_tickSwap.anim = g_tickSwap.crt = false;
+    if (core::diag::Enabled(g_animFeature) && core::diag::Guarded(g_animFeature, &AnimBefore, &g_tickSwap)) {
         ++g_animTicks;
+    }
+    if (crt) {
+        g_tickSwap.crtState = crt;
+        g_tickSwap.crtOther = *crt;
+        *crt = g_simRand;
+        g_tickSwap.crt = true;
     }
     {
         perf::Scope timed(kSimPhase);
         Original(o_SimTick, kSimTick)();
     }
-    if (s.swapped) {
-        std::memcpy(At<unsigned char>(kAnimDue), s.frame, sizeof(s.frame));
+    if (crt) {
+        g_simRand = *crt;
+        tr::Exit(g_simRand, g_tickSwap.crtOther);
     }
+    PutBackTick();
 }
 
 // The ticks made up, right after the game's own one, each as game_frame runs one: sim_after_tick (which game_frame
@@ -494,13 +595,35 @@ void ExtraTick()
     RunTick();
 }
 
+// Trace mode: k - 1 more ticks after the game's own one, as the ticks made up (no real time).
+void TraceExtraBody(void *)
+{
+    for (long k = 1; k < tr::PerFrame(); ++k) {
+        if (!ExtraTickAllowed()) {
+            break;
+        }
+        ExtraTick();
+    }
+}
+
 void __cdecl SimTick_detour()
 {
     ++g_ticks;
     RunTick();
     if (GameAddress(__builtin_return_address(0)) == kTickFromFrame) {
         g_tickScreen = *kGameScreen;
-        core::sim::RunOwedTicks(kPace, &ExtraTickAllowed, &ExtraTick);
+        if (Tracing()) {
+            if (tr::PerFrame() > 1 && !core::diag::Guarded(g_traceFeature, &TraceExtraBody, nullptr)) {
+                tr::Stop("zeus: a fault in a tick of the fixed step");
+            }
+        }
+        else {
+            core::sim::RunOwedTicks(kPace, &ExtraTickAllowed, &ExtraTick);
+        }
+        if (g_tickSwap.anim || g_tickSwap.crt) { // a tick made up was abandoned by its guard inside the game's tick
+            PutBackTick();
+            core_log("zeus: a tick made up was abandoned: its animation flags and the C runtime's rand state put back");
+        }
     }
 }
 
@@ -578,6 +701,12 @@ CityRender2_fn o_CityRender2;
 // game_frame: is this frame's city drawing a counting one?
 void DecideCountingFrame()
 {
+    if (Tracing()) {
+        // No drawing counts: the drawing's animations stand still and nothing the drawing changes stays.
+        g_countingFrame = false;
+        std::memset(g_renderFlags, 0, sizeof(g_renderFlags));
+        return;
+    }
     const DWORD now = timeGetTime();
     const DWORD since = now - g_lastCounting;
     g_countingFrame = g_lastCounting == 0 || since >= kRenderAnimMs;
@@ -614,6 +743,9 @@ void RenderBefore(void *p)
     std::memcpy(s.frame, due, sizeof(s.frame));
     if (!g_countingFrame || s.force) {
         unsigned char *dst = g_drawnCopy;
+        if (Tracing()) {
+            CountBuildingsInUse(); // no counting drawing counts them: the ticks since may have built more
+        }
         s.buildings = g_buildingsUsed;
         for (const Region &r : kDrawnState) {
             const DWORD size = r.address == kBuildings ? s.buildings * kBuildingSize : r.size;
@@ -735,6 +867,11 @@ void __cdecl CityRender2_detour(int x, int y, int z, int w)
     });
 }
 
+bool DrawnOn()
+{
+    return g_drawnCopy && core::diag::Enabled(g_drawnFeature);
+}
+
 void TakeDrawnCounts(long *counted, long *reverted)
 {
     *counted = g_counted;
@@ -795,6 +932,7 @@ namespace zeus::timing {
 void GameEnded()
 {
     core::capture::Flush(15000);
+    tr::Stop("zeus: the game ended before the last tick"); // nothing when the trace is done or off
     LogRates(" (game ended)");
     zeus::state_check::Report(" (game ended)");
     core_timer_end();
@@ -848,6 +986,16 @@ void Attach()
     if (ok) {
         core::diag::autorun::Start({&AutorunScreen, 0x00, 0x01, &AutorunTicks, &AutorunQuit, &smoke::Describe,
                                     smoke::kActions, &smoke::Action, &smoke::DialogOffset});
+    }
+    if (tr::Requested()) { // the smoke test's script asks for a tick trace
+        if (!ok) {
+            tr::Refuse("zeus: the frame and timing hooks are not all installed");
+        }
+        else {
+            const bool drawnOk = DrawnOn() && g_randomPutBack && g_cityRenderHooked;
+            zeus::trace::Attach(drawnOk, &AutorunTicks, &AutorunScreen, &zeus::timing::FrameNumber,
+                                [] { return static_cast<int>(*kGameSpeed); });
+        }
     }
     core_log("zeus: frame and timing hooks %s (screen_present %s; keep_speed %s, full_speed %s, simulate while "
              "scrolling %s; figure animations on the game's time %s)",
