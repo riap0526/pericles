@@ -15,7 +15,7 @@ namespace zeus::replaced {
 inline constexpr core::reimpl::Region kRandomStateWrites{0xf13624, 0xf137e8 - 0xf13624};
 inline constexpr core::reimpl::Region kCrtRandWrites{0x662e30, 4};
 
-// From the game layer's attach, last: the registrations of this build to core/reimpl (none yet).
+// From the game layer's attach, last: the registrations of this build (games/zeus/reimpl) to core/reimpl.
 void Attach();
 
 } // namespace zeus::replaced

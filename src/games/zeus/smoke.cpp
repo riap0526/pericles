@@ -46,6 +46,9 @@ const Var<short> kMouseX{0xf2a70e}, kMouseY{0xf2a70c};
 const Var<unsigned char> kMouseButtons{0xf2a70b};
 const Var<char> kLeftReleased{0xf2a708}, kRightReleased{0xf2a6fc};
 const Var<int> kEdgeScrolling{0xf2a6d0};
+// game_main's loop runs frames only while app_active is nonzero and gfx_suspended is 0 (otherwise WaitMessage):
+// app_active 0xf2ab04 (WM_ACTIVATEAPP's other branch writes 0), gfx_suspended 0xf2ab00 (minimized). Only read.
+const Var<int> kAppActive{0xf2ab04}, kGfxSuspended{0xf2ab00};
 constexpr int kCityScreen = 0x01;
 
 bool InCity(const char *name, char *why, int size)
@@ -99,11 +102,64 @@ bool Lose(char *why, int size)
     return true;
 }
 
+// The main menu's two animated logos (screen_draw case 0 -> 0x420240 -> 0x5860f0 twice): 0x5860f0 calls
+// anim_advance(picture, &frame, 0, 100), which moves the frame byte on when anim_due[10] is lit (both pictures have
+// speed 10: every 200 ms of real time, counted from the first game frame), then draws it. So which frame a screenshot
+// shows depends on the milliseconds since the start, and a shot taken about 200 ms in lands on the boundary. Checked
+// before writing: 0x5860f0's two "mov eax, <frame byte>" (b8 48 a4 ff 00 74 05 b8 at 0x586102) and
+// anim_timers_update's clearing code (anim_due_clear_code).
+constexpr DWORD kLogoFrameCodeAt = 0x586102;
+constexpr BYTE kLogoFrameCode[8] = {0xb8, 0x48, 0xa4, 0xff, 0x00, 0x74, 0x05, 0xb8};
+constexpr DWORD kAnimDueClearAt = 0x413339;
+constexpr BYTE kAnimDueClear[8] = {0xbf, 0xec, 0x68, 0x66, 0x00, 0x8b, 0x35, 0xf4};
+const Var<unsigned char> kLogoFrameLeft{0xffa448};  // picture 0x6a8b, 4 frames
+const Var<unsigned char> kLogoFrameRight{0xffa449}; // picture 0x6a8a, 3 frames
+constexpr DWORD kAnimTimer = 0x666820;              // anim_timer: 51 dwords, when each timer last fired (ms)
+const Var<int> kFrameTime{0xf9c0f4};                // timeGetTime at the start of this game frame
+constexpr int kAnimTimers = 51;
+// The frames the baseline pictures show: the ones both logos have before their first 200 ms boundary on the menu
+// (frame 0; the next frame, 1 and 1, differs from the baseline in 2379 pixels).
+constexpr unsigned char kBaselineLeft = 0, kBaselineRight = 0;
+// The timers are set this far ahead: anim_timers_update lights timer i only when frame_time >= timer + i * 20 (a
+// signed compare), so none is lit again for that long.
+constexpr int kHoldMs = 10 * 60 * 1000;
+
+// menu_logos: the logos at the baseline's frames and every animation timer held, so the frames drawn after this one
+// (and so any screenshot of them) are the same whatever the time.
+bool MenuLogos(char *why, int size)
+{
+    if (*kGameScreen != 0x00) {
+        std::snprintf(why, size, "menu_logos: not on the main menu (screen 0x%02x)", *kGameScreen);
+        return false;
+    }
+    if (!Same(kLogoFrameCodeAt, kLogoFrameCode) || !Same(kAnimDueClearAt, kAnimDueClear)) {
+        std::snprintf(why, size, "menu_logos: the logos' code or anim_timers_update is not as expected (not the tested "
+                                 "exe?)");
+        return false;
+    }
+    const int now = *kFrameTime;
+    if (now > 0x7fffffff - 2 * kHoldMs) { // the signed compare would wrap: the timers could not be held
+        std::snprintf(why, size, "menu_logos: frame_time %d too close to the signed limit to hold the timers", now);
+        return false;
+    }
+    core_log("zeus: smoke: menu_logos: the logos were at frames %d and %d at frame_time %d; now %d and %d, the %d "
+             "animation timers held for %d s",
+             static_cast<int>(*kLogoFrameLeft), static_cast<int>(*kLogoFrameRight), now,
+             static_cast<int>(kBaselineLeft), static_cast<int>(kBaselineRight), kAnimTimers, kHoldMs / 1000);
+    *kLogoFrameLeft = kBaselineLeft;
+    *kLogoFrameRight = kBaselineRight;
+    int *timers = At<int>(kAnimTimer);
+    for (int i = 0; i < kAnimTimers; ++i) {
+        timers[i] = now + kHoldMs;
+    }
+    return true;
+}
+
 } // namespace
 
 const char kActions[] =
     "win lose notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
-    "message_kinds display_options";
+    "message_kinds display_options menu_logos";
 
 bool Action(const char *name, char *why, int size)
 {
@@ -161,6 +217,9 @@ bool Action(const char *name, char *why, int size)
     if (std::strcmp(name, "lose") == 0) {
         return Lose(why, size);
     }
+    if (std::strcmp(name, "menu_logos") == 0) {
+        return MenuLogos(why, size);
+    }
     std::snprintf(why, size, "no such action");
     return false;
 }
@@ -174,9 +233,10 @@ void DialogOffset(int *x, int *y)
 void Describe(char *out, int size)
 {
     std::snprintf(out, size, "screen 0x%02x, game mouse (%d,%d) buttons %d released L%d R%d, edge scrolling %d, dialog "
-                             "offset (%d,%d)",
+                             "offset (%d,%d), app_active %d, gfx_suspended %d (frames %s)",
                   *kGameScreen, *kMouseX, *kMouseY, *kMouseButtons, *kLeftReleased, *kRightReleased, *kEdgeScrolling,
-                  *kDialogX, *kDialogY);
+                  *kDialogX, *kDialogY, *kAppActive, *kGfxSuspended,
+                  *kAppActive != 0 && *kGfxSuspended == 0 ? "run" : "stopped by these two flags");
 }
 
 } // namespace zeus::smoke

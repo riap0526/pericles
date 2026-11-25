@@ -22,6 +22,7 @@ set(GAME_SOURCES
     src/games/zeus/debug_log.cpp
     src/games/zeus/timing.cpp
     src/games/zeus/replaced.cpp
+    src/games/zeus/reimpl/calc_direction.cpp
     src/games/zeus/anim_clock.cpp
     src/games/zeus/diag.cpp
     src/games/zeus/state_check.cpp
@@ -51,6 +52,15 @@ set(GAME_SOURCES
 
 # The offline tests of this game layer (run by src/games/zeus/tests.ps1 through proxy/ddraw/run_tests.ps1).
 macro(game_add_tests)
+    # games/zeus/reimpl/calc_direction: our three direction functions against the results the disassembly gives,
+    # every branch mark reached (no game, no DLL).
+    add_executable(test_calc_direction src/games/zeus/reimpl/test_calc_direction.cpp
+        src/games/zeus/reimpl/calc_direction.cpp src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_calc_direction PRIVATE src)
+    target_link_options(test_calc_direction PRIVATE -static)
+    target_link_libraries(test_calc_direction PRIVATE minhook)
     # games/zeus/debug_log: reading the game's texts safely, the repeat limit (no game, no DLL).
     add_executable(test_debug_log src/games/zeus/test_debug_log.cpp src/games/zeus/debug_log.cpp)
     target_include_directories(test_debug_log PRIVATE src)
@@ -76,7 +86,7 @@ macro(game_add_tests)
     # parts of the DLL they call that are not under test (output, panel, games/zeus/diag) are stubbed in the test.
     add_executable(test_restore src/games/zeus/test_restore.cpp
         src/games/zeus/timing.cpp src/games/zeus/anim_clock.cpp src/games/zeus/state_check.cpp
-        src/games/zeus/trace.cpp src/core/diag/trace.cpp src/core/platform/exe_identity.cpp
+        src/games/zeus/trace.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/platform/exe_identity.cpp
         src/games/zeus/resolution.cpp src/games/zeus/side_panel_layout.cpp src/games/zeus/world_map.cpp
         src/games/zeus/intro.cpp
         src/games/zeus/keys.cpp src/core/input/keys.cpp

@@ -4,6 +4,7 @@
 #include "core/game.h"
 #include "core/platform/files.h"
 #include "core/ui/notice.h"
+#include "games/zeus/reimpl/calc_direction.h"
 #include "games/zeus/timing.h"
 
 #include <string>
@@ -16,8 +17,13 @@ void Attach()
     core::diag::trace::ExeDataSection(&low, &size);
     std::wstring settings = core_files_folder();
     settings += core_game()->ini_file ? core_game()->ini_file : L"";
-    // No function of this build is replaced yet: count-only addresses work without a registration.
-    core::reimpl::Attach(core::reimpl::Game{"zeus", nullptr, 0, low, size, &zeus::timing::GameTicks,
+    static const core::reimpl::Replaced *const kList[] = {
+        &reimpl::kCalcGeneralDirection,
+        &reimpl::kCalcMissileShooterDirection,
+        &reimpl::kCalcMissileDirection,
+    };
+    core::reimpl::Attach(core::reimpl::Game{"zeus", kList, static_cast<int>(sizeof kList / sizeof kList[0]), low, size,
+                                            &zeus::timing::GameTicks,
                                             [](const char *text) { core::ui::notice::Post(text, true); }, settings});
 }
 

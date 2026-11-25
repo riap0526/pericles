@@ -138,7 +138,9 @@
 //
 // The smoke test's actions (games/zeus/smoke; only in a smoke test, no detour):
 //   smoke_actions       win calls cheat_run(0) (a __cdecl fake) only in the city, not governing on, with the
-//                           code and table as expected; lose writes the three values at their sizes; the dialog offset
+//                           code and table as expected; lose writes the three values at their sizes; menu_logos only
+//                           on the main menu with the code as expected: the two logo frames and the 51 timers, nothing
+//                           next to them; the dialog offset
 //
 // Our messages in the game's notice boxes (games/zeus/notice with the core's core/ui/notice):
 //   notice_boxes               a text shown through city_warning_show(1000) (a __cdecl fake): '[' replaced, warnings_on 1
@@ -3762,6 +3764,43 @@ void SmokeActions()
           "lose: lose_reason 0xb91 (4 bytes), the two words 0xb91 / 0xb90, nothing after them");
     Check(!zeus::smoke::Action("lose", why, sizeof(why)) && std::strstr(why, "already lost"), "lose twice: refused");
     Check(!zeus::smoke::Action("jump", why, sizeof(why)), "an unknown action: refused");
+
+    // menu_logos: the logo frame bytes and the 51 animation timers, nothing next to them.
+    const BYTE logoCode[8] = {0xb8, 0x48, 0xa4, 0xff, 0x00, 0x74, 0x05, 0xb8};
+    const BYTE dueClear[8] = {0xbf, 0xec, 0x68, 0x66, 0x00, 0x8b, 0x35, 0xf4};
+    for (int i = 0; i < 8; ++i) {
+        At<BYTE>(0x586102 + i) = logoCode[i];
+        At<BYTE>(0x413339 + i) = dueClear[i];
+    }
+    At<unsigned char>(0xffa448) = 3;
+    At<unsigned char>(0xffa449) = 2;
+    At<unsigned char>(0xffa44a) = 0x77;
+    At<int>(0xf9c0f4) = 5000;
+    for (int i = 0; i < 52; ++i) {
+        At<int>(0x666820 + 4 * i) = 4000 + i;
+    }
+    At<unsigned char>(0xf2a6dd) = 0x01;
+    Check(!zeus::smoke::Action("menu_logos", why, sizeof(why)) && std::strstr(why, "not on the main menu") &&
+              At<unsigned char>(0xffa448) == 3 && At<int>(0x666820) == 4000,
+          "menu_logos off the main menu: refused, nothing written");
+    At<unsigned char>(0xf2a6dd) = 0x00;
+    At<BYTE>(0x586103) = 0x49;
+    Check(!zeus::smoke::Action("menu_logos", why, sizeof(why)) && At<unsigned char>(0xffa448) == 3,
+          "menu_logos with the logos' code not as expected: refused");
+    At<BYTE>(0x586103) = 0x48;
+    At<int>(0xf9c0f4) = 0x7fffffff - 1000;
+    Check(!zeus::smoke::Action("menu_logos", why, sizeof(why)) && std::strstr(why, "signed limit") &&
+              At<int>(0x666820) == 4000,
+          "menu_logos with frame_time near the signed limit: refused");
+    At<int>(0xf9c0f4) = 5000;
+    Check(zeus::smoke::Action("menu_logos", why, sizeof(why)) && At<unsigned char>(0xffa448) == 0 &&
+              At<unsigned char>(0xffa449) == 0 && At<unsigned char>(0xffa44a) == 0x77,
+          "menu_logos on the main menu: both logos at frame 0, the byte after them kept");
+    bool held = true;
+    for (int i = 0; i < 51; ++i) {
+        held = held && At<int>(0x666820 + 4 * i) == 5000 + 600000;
+    }
+    Check(held && At<int>(0x666820 + 4 * 51) == 4051, "menu_logos: the 51 timers set 10 minutes ahead, anim_due after them untouched");
 
     At<int>(0xf2a6ac) = 192;
     At<int>(0xf2a6a8) = 144;

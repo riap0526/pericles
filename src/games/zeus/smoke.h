@@ -24,6 +24,11 @@ extern const char kActions[];
 //   message_kinds
 //         the game's message kinds written to the log (games/zeus/options_original): the count its Messages dialog
 //         reads, each kind's value, default and name.
+//   menu_logos
+//         on the main menu: its two animated logos set to the frames the baseline screenshot shows, and the game's 51
+//         animation timers held (set ahead), so the frames drawn after this one look the same however many
+//         milliseconds have passed (the logos otherwise move on every 200 ms of real time, and a screenshot taken
+//         near a boundary shows either frame). Writes the game's variables; only for a screenshot just before the end.
 // false with why when it cannot be done.
 bool Action(const char *name, char *why, int size);
 
