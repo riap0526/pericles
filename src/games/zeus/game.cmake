@@ -23,6 +23,7 @@ set(GAME_SOURCES
     src/games/zeus/timing.cpp
     src/games/zeus/replaced.cpp
     src/games/zeus/reimpl/calc_direction.cpp
+    src/games/zeus/reimpl/building_day.cpp
     src/games/zeus/anim_clock.cpp
     src/games/zeus/diag.cpp
     src/games/zeus/state_check.cpp
@@ -61,6 +62,16 @@ macro(game_add_tests)
     target_include_directories(test_calc_direction PRIVATE src)
     target_link_options(test_calc_direction PRIVATE -static)
     target_link_libraries(test_calc_direction PRIVATE minhook)
+    # games/zeus/reimpl/building_day: our two daily building steps on a copy of the game's address range, against
+    # the results the disassembly gives and a second model; only the declared bytes change; every branch mark
+    # reached (no game, no DLL).
+    add_executable(test_building_day src/games/zeus/reimpl/test_building_day.cpp
+        src/games/zeus/reimpl/building_day.cpp src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_building_day PRIVATE src)
+    target_link_options(test_building_day PRIVATE -static)
+    target_link_libraries(test_building_day PRIVATE minhook)
     # games/zeus/debug_log: reading the game's texts safely, the repeat limit (no game, no DLL).
     add_executable(test_debug_log src/games/zeus/test_debug_log.cpp src/games/zeus/debug_log.cpp)
     target_include_directories(test_debug_log PRIVATE src)

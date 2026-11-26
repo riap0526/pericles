@@ -4,6 +4,7 @@
 #include "core/game.h"
 #include "core/platform/files.h"
 #include "core/ui/notice.h"
+#include "games/zeus/reimpl/building_day.h"
 #include "games/zeus/reimpl/calc_direction.h"
 #include "games/zeus/timing.h"
 
@@ -21,6 +22,8 @@ void Attach()
         &reimpl::kCalcGeneralDirection,
         &reimpl::kCalcMissileShooterDirection,
         &reimpl::kCalcMissileDirection,
+        &reimpl::kBuildingUpdateHighestId,
+        &reimpl::kHouseDecayTaxCoverage,
     };
     core::reimpl::Attach(core::reimpl::Game{"zeus", kList, static_cast<int>(sizeof kList / sizeof kList[0]), low, size,
                                             &zeus::timing::GameTicks,
