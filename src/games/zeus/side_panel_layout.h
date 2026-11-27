@@ -10,6 +10,7 @@
 // top edge there; Emperor's title has none then either, only its lit font says it can be clicked).
 #pragma once
 
+#include "core/ui/message_rows.h"
 #include "games/zeus/minimap_part.h"
 
 namespace zeus::side_panel_layout {
@@ -287,13 +288,19 @@ bool OnToggle(int col, int y);
 bool OnMinimap(int col, int y);
 bool OnList(int col, int y); // the game's message box, as clicked: its columns, the box's rows
 
-// The lines that the game's text_draw_wrapped 0x5090a0 makes of a text in `limit` px (its rules: words of
-// 0x5091b0 -- leading spaces 4 px each, '$' a break without width, characters below 0x20 none -- added while the line
-// stays narrower than limit; a word that does not fit starts the next line; at most 99 lines). width: the game's
-// text_char_width for a character of 0x20 or above.
-int WrapLines(const unsigned char *text, int limit, int (*width)(unsigned char c, void *ctx), void *ctx);
-// Whether a message of `lines` lines (each 5 + lineHeight rows, as text_draw_wrapped advances) fits from row y.
-bool MessageFits(int y, int lines, int lineHeight);
+// The lines that the game's text_draw_wrapped 0x5090a0 (with its word function 0x5091b0) makes of a text in `limit`
+// px: core/ui/message_rows, whose rules are this function's. width: the game's text_char_width for a character of
+// 0x20 or above.
+inline int WrapLines(const unsigned char *text, int limit, int (*width)(unsigned char c, void *ctx), void *ctx)
+{
+    return core::ui::message_rows::WrapLines(text, limit, width, ctx);
+}
+// Whether a message of `lines` lines (each 5 + lineHeight rows, as text_draw_wrapped advances) fits from row y in
+// the box (down to kTextBottom).
+inline bool MessageFits(int y, int lines, int lineHeight)
+{
+    return core::ui::message_rows::Fits(y, lines, lineHeight, kTextBottom);
+}
 
 // ---- The army and ship panels' upper half ----
 //
@@ -418,32 +425,6 @@ int LayOutWorldSidebar(Px *sidebar, int pitch, int height, const Px *stone);
 void CallBytes(unsigned long at, unsigned long target, unsigned char out[5]);
 
 // The messages drawn in the box (their index in the game's list and their rows), for a click on one of them.
-class MessageList {
-public:
-    static constexpr int kMax = 64;
-    void Begin()
-    {
-        n_ = 0;
-    }
-    void Add(int index, int top, int bottom)
-    {
-        if (n_ < kMax) {
-            s_[n_++] = Shown{index, top, bottom};
-        }
-    }
-    // The message under row y, -1 for none.
-    int At(int y) const;
-    int Count() const
-    {
-        return n_;
-    }
-
-private:
-    struct Shown {
-        int index, top, bottom;
-    };
-    Shown s_[kMax];
-    int n_ = 0;
-};
+using MessageList = core::ui::message_rows::MessageList;
 
 } // namespace zeus::side_panel_layout

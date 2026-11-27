@@ -5,6 +5,7 @@
 #include "core/log.h"
 #include "core/options/game_options.h"
 #include "core/options/menu_text.h"
+#include "core/ui/dropdown_hit.h"
 #include "core/ui/game_menu_layout.h"
 #include "games/zeus/game_menu.h"
 #include "games/zeus/keys.h"
@@ -35,6 +36,14 @@ const Site kMenuWidth{"menu_width", 0x512870, {0x8b, 0x44, 0x24, 0x04, 0x8b, 0x0
 // the address, ...) at 0x42018d, call dword ptr [import] (6 bytes); its result is not used. Zeus does not minimize
 // the window first.
 const Site kWebsiteOpen{"main_menu_website_open", 0x42018d, {0xff, 0x15, 0x64, 0x81, 0x5d, 0x00, 0x53, 0x53}};
+// dropdown_item_at(items, count, x, y) 0x432160 (__cdecl; ret; its one caller 0x432022 adds 0x10): the item under the
+// cursor. Fixed in place by core/ui/dropdown_hit: its call of menu_width with the item's text number (push eax; call at
+// 0x432192) and the row's 15 pixels (add edi, 0x0f at 0x4321b3). The open drop-down's Menu: 0x781890 (read by the
+// drawing 0x431231 and the hit test's caller 0x43200b).
+const Site kDropdownItemAt{"dropdown_item_at", 0x432160, {0x8b, 0x44, 0x24, 0x08, 0x53, 0x55, 0xbd, 0x01}};
+const Site kDropdownWidthCall{"dropdown_item_at_width_call", 0x432192, {0x50, 0xe8, 0xd8, 0x06, 0x0e, 0x00, 0x8b, 0x0d}};
+const Site kDropdownRowHeight{"dropdown_item_at_row_height", 0x4321b3, {0x83, 0xc7, 0x0f, 0x3b, 0xf8, 0x7f, 0x13, 0x8b}};
+const Var<DWORD> kDropdownMenu{0x781890};
 using Width_fn = int(__cdecl *)(int group);
 Width_fn o_Width = nullptr;
 
@@ -423,6 +432,9 @@ void FileIn()
 
 bool Attach()
 {
+    // The game's own fault, fixed whether our menus are in or not.
+    core::ui::dropdown_hit::Install(core::ui::dropdown_hit::DropdownGame{
+        "menus", kDropdownItemAt, kDropdownWidthCall, kDropdownRowHeight, kMenuWidth, kDropdownMenu});
     if (!zeus::keys::LangHooked()) {
         core_log("menus: lang_get_string is not hooked (games/zeus/keys); the game's menus stay as they are");
         return false;

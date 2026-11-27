@@ -108,7 +108,7 @@ macro(game_add_tests)
     # games/zeus/side_panel: the sidebar's names as tooltips and the cost under the build buttons, the rules and the
     # real detours on a copy of the game's address range with fake game functions (no game, no DLL).
     add_executable(test_side_panel src/games/zeus/test_side_panel.cpp src/games/zeus/side_panel.cpp
-        src/games/zeus/side_panel_layout.cpp src/core/diag/guard.cpp src/core/log.cpp
+        src/games/zeus/side_panel_layout.cpp src/core/ui/message_rows.cpp src/core/diag/guard.cpp src/core/log.cpp
         src/core/settings/settings.cpp src/core/settings/ini_text.cpp src/core/hook/hook.cpp
         src/core/platform/files.cpp src/core/game.cpp src/core/ui/hotkey.cpp src/core/assets/sg3.cpp
         src/core/display/city_layout.cpp src/core/ddraw/surface_memory.cpp)
@@ -123,7 +123,8 @@ macro(game_add_tests)
     add_executable(test_restore src/games/zeus/test_restore.cpp
         src/games/zeus/timing.cpp src/games/zeus/anim_clock.cpp src/games/zeus/state_check.cpp
         src/games/zeus/trace.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/platform/exe_identity.cpp
-        src/games/zeus/resolution.cpp src/games/zeus/side_panel_layout.cpp src/games/zeus/world_map.cpp
+        src/games/zeus/resolution.cpp src/games/zeus/side_panel_layout.cpp src/core/ui/message_rows.cpp
+        src/games/zeus/world_map.cpp
         src/games/zeus/intro.cpp
         src/games/zeus/keys.cpp src/core/input/keys.cpp
         src/games/zeus/game_menu.cpp src/games/zeus/painter.cpp src/core/options/pause_menu.cpp
@@ -131,7 +132,7 @@ macro(game_add_tests)
         src/core/options/game_options.cpp src/core/options/display_dialog.cpp
         src/core/options/setting_rows.cpp src/core/options/hotkeys_page.cpp src/core/options/options_host.cpp src/core/options/window.cpp src/core/display/common_sizes.cpp
         src/games/zeus/options_window.cpp src/games/zeus/options_text.cpp src/games/zeus/options_entry.cpp
-        src/games/zeus/options_original.cpp src/games/zeus/display_options.cpp
+        src/core/ui/dropdown_hit.cpp src/games/zeus/options_original.cpp src/games/zeus/display_options.cpp
         src/games/zeus/sound.cpp src/core/sound/sound.cpp src/core/sound/master_volume.cpp
         src/core/sound/ambient_rate.cpp src/core/sound/layer1.cpp
         src/games/zeus/fullscreen.cpp src/core/display/framed_screens.cpp src/core/display/framing.cpp
