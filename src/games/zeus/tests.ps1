@@ -16,7 +16,15 @@
 #               storage numbers, the tax coverage countdown) on a copy of the game's address range: hand-written
 #               cases, random arrays against a second model, only the declared bytes written, every branch mark
 #               reached (no DLL)
-#   test_sg3    core/assets/sg3 on the player's own DATA\Zeus_Interface.sg3, if present (no DLL; nothing
+#   test_building_queries games/zeus/reimpl/building_queries: our six building queries (the main building, the
+#               loads in a storage building, four type predicates) on a copy of the game's address range:
+#               hand-written cases, random arrays against a second model, no byte written, every branch mark reached
+#               (no DLL)
+#   test_desirability_route games/zeus/reimpl/desirability_rect and routing_path: the rectangle desirability spread
+#               and the two route walks on a copy of the game's address range with fake original callees: hand-written
+#               cases, random grids against a second model, the callees' calls and arguments, only the declared bytes
+#               written, every branch mark reached (no DLL)
+#   test_sg3   core/assets/sg3 on the player's own DATA\Zeus_Interface.sg3, if present (no DLL; nothing
 #               written)
 Run 'test_debug_log' 'emulated' @()
 Run 'test_anim_clock' 'emulated' @()
@@ -24,6 +32,8 @@ Run 'test_restore' 'emulated' @()
 Run 'test_side_panel' 'emulated' @()
 Run 'test_calc_direction' 'emulated' @()
 Run 'test_building_day' 'emulated' @()
+Run 'test_building_queries' 'emulated' @()
+Run 'test_desirability_route' 'emulated' @()
 # The framing's panel tiles from the player's own DATA\Zeus_Interface.sg3 (version 213; run_tests.ps1 -GamePath):
 # they must decode exactly as the Python reader decodes them (hashes from the Python reader, GOG Zeus 2.1.4.0;
 # nothing written).
