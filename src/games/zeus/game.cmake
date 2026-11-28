@@ -97,6 +97,22 @@ macro(game_add_tests)
     target_include_directories(test_desirability_route PRIVATE src)
     target_link_options(test_desirability_route PRIVATE -static)
     target_link_libraries(test_desirability_route PRIVATE minhook)
+    # games/zeus/reimpl/offline_compare and core/reimpl/offline: our implementations against Zeus.exe's own machine
+    # code, call by call (no game, no DLL; it needs your own Zeus.exe 2.1.4.0, checked by its SHA-256, except for
+    # --self-test). It links the very object files of games/zeus/reimpl/ that ddraw.dll is linked from, so what it
+    # compares is the DLL's code, built with the DLL's options; ddraw.dll's own build is not changed by it. Linked high
+    # and without address randomization: the exe's image goes at its own base, and everything free below this
+    # program is reserved no-access.
+    add_executable(offline_compare src/games/zeus/reimpl/offline_compare.cpp src/games/zeus/reimpl/offline_inputs.cpp
+        src/core/reimpl/offline/offline.cpp src/core/reimpl/offline/self_test.cpp src/core/reimpl/reimpl.cpp
+        src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp
+        src/core/log.cpp src/core/platform/affinity.cpp src/core/platform/exe_identity.cpp src/core/game.cpp
+        src/core/ui/notice_text.cpp
+        $<FILTER:$<TARGET_OBJECTS:ddraw>,INCLUDE,/src/games/zeus/reimpl/[a-z_]+\.cpp\.obj$>)
+    add_dependencies(offline_compare ddraw)
+    target_include_directories(offline_compare PRIVATE src)
+    target_link_options(offline_compare PRIVATE -static -Wl,--image-base=0x60000000 -Wl,--disable-dynamicbase)
+    target_link_libraries(offline_compare PRIVATE minhook shell32)
     # games/zeus/debug_log: reading the game's texts safely, the repeat limit (no game, no DLL).
     add_executable(test_debug_log src/games/zeus/test_debug_log.cpp src/games/zeus/debug_log.cpp)
     target_include_directories(test_debug_log PRIVATE src)

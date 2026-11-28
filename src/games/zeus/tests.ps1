@@ -26,6 +26,12 @@
 #               written, every branch mark reached (no DLL)
 #   test_sg3   core/assets/sg3 on the player's own DATA\Zeus_Interface.sg3, if present (no DLL; nothing
 #               written)
+#   offline_compare --self-test  core/reimpl/offline: the offline comparison's own counter-examples on a fake exe of
+#               its own (every kind of difference, fault, stuck call, import, declared-memory error and tool error it
+#               says it finds) (no DLL, no game's exe; it starts itself again once)
+#   offline_compare --exe  games/zeus/reimpl/offline_compare: every registration of this build against the player's
+#               own Zeus.exe's machine code, the quick run on the exe's own data (no DLL; the exe only read, its
+#               SHA-256 checked); needs -GamePath, else listed as not run
 Run 'test_debug_log' 'emulated' @()
 Run 'test_anim_clock' 'emulated' @()
 Run 'test_restore' 'emulated' @()
@@ -34,6 +40,15 @@ Run 'test_calc_direction' 'emulated' @()
 Run 'test_building_day' 'emulated' @()
 Run 'test_building_queries' 'emulated' @()
 Run 'test_desirability_route' 'emulated' @()
+Run 'offline_compare' 'emulated' @('--self-test')
+# Our implementations against the player's own Zeus.exe 2.1.4.0 (run_tests.ps1 -GamePath): the quick run, which must
+# say OFFLINE: SAME (the program checks the exe's SHA-256 and refuses another build).
+$zeusExe = if ($GamePath) { Join-Path $GamePath 'Zeus.exe' } else { '' }
+if (-not ($zeusExe -and (Test-Path $zeusExe))) { $script:notRun += "offline_compare (the quick run): no Zeus.exe" }
+else {
+    "  the game's exe: $zeusExe"
+    Run 'offline_compare' 'emulated' @('--exe', (Resolve-Path $zeusExe).Path)
+}
 # The framing's panel tiles from the player's own DATA\Zeus_Interface.sg3 (version 213; run_tests.ps1 -GamePath):
 # they must decode exactly as the Python reader decodes them (hashes from the Python reader, GOG Zeus 2.1.4.0;
 # nothing written).
