@@ -9,5 +9,9 @@ namespace zeus::reimpl::offline {
 
 extern const core::reimpl::offline::Inputs kInputs[];
 extern const int kInputCount;
+// The stack arguments of the callees that are still the original (their Site has no convention), so that the
+// arguments each side calls them with are compared too.
+extern const core::reimpl::offline::CalleeArgs kCalleeArgs[];
+extern const int kCalleeArgCount;
 
 } // namespace zeus::reimpl::offline

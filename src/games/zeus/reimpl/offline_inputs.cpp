@@ -78,6 +78,17 @@ void Directions(Feed &f, int n)
             in.args[3] = Add(in.args[1], d * f.Rnd(-3, 3) / f.Rnd(1, 3) + f.Rnd(-1, 1));
             break;
         }
+        case 5: {
+            // The slope exactly at, one under and one over each value the two missile functions tell directions
+            // apart by (they compare 100 * the larger distance / the smaller, signed by which is larger, with 200,
+            // 400 and 500): the smaller distance a multiple of 100 makes the quotient exact.
+            static const int kSlopes[] = {199, 200, 201, 399, 400, 401, 499, 500, 501};
+            const int k = f.Rnd(1, 3), small = 100 * k, large = kSlopes[f.Rnd(0, 8)] * k;
+            const bool wide = f.Rnd(0, 1) != 0;
+            in.args[2] = Add(in.args[0], (f.Rnd(0, 1) ? 1 : -1) * (wide ? large : small));
+            in.args[3] = Add(in.args[1], (f.Rnd(0, 1) ? 1 : -1) * (wide ? small : large));
+            break;
+        }
         case 6: { // as far in x as in y, near or far: 100 * the distance wraps around in 32 bits from about 2^24
             const int d = f.Rnd(0, 1) ? static_cast<int>(f.Bits()) : f.Rnd(-0x2000000, 0x2000000);
             in.args[2] = Add(in.args[0], d);
@@ -188,6 +199,11 @@ int BuildingNumber(Feed &f, bool snapshot)
 {
     if (f.Rnd(0, 200) || snapshot) {
         return f.Rnd(0, 3999);
+    }
+    if (f.Far() && f.Rnd(0, 1)) {
+        // Any number: its record may lie anywhere, also outside the image (memory that is not the same from one run
+        // to the next; only in a run that need not repeat to the letter).
+        return static_cast<int>(f.Bits());
     }
     return f.Rnd(0, 3) ? f.Rnd(-20, 4100) : FarBuilding(f);
 }
@@ -464,5 +480,12 @@ const core::reimpl::offline::Inputs kInputs[] = {
     {"map_routing_get_path", LandSynthetic, LandReal},
 };
 const int kInputCount = static_cast<int>(sizeof kInputs / sizeof kInputs[0]);
+
+// desirability_add_ring (0x493700): __cdecl, five arguments (x0, y0, x1, y1, value); its one caller takes 0x14 bytes
+// off the stack after it (0x493804).
+const core::reimpl::offline::CalleeArgs kCalleeArgs[] = {
+    {"desirability_add_ring", 5},
+};
+const int kCalleeArgCount = static_cast<int>(sizeof kCalleeArgs / sizeof kCalleeArgs[0]);
 
 } // namespace zeus::reimpl::offline

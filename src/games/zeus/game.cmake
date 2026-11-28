@@ -103,14 +103,26 @@ macro(game_add_tests)
     # compares is the DLL's code, built with the DLL's options; ddraw.dll's own build is not changed by it. Linked high
     # and without address randomization: the exe's image goes at its own base, and everything free below this
     # program is reserved no-access.
+    # How many bytes of arguments the Windows functions a game of that time imports take off the stack (an import the
+    # exe's code reaches is stood in for: the stand-in must clean the stack as the real one would): read from the
+    # toolchain's own import libraries when the tool is built, not written by hand.
+    set(IMPORT_ARGS ${CMAKE_CURRENT_BINARY_DIR}/generated/offline/import_args.inc)
+    add_custom_command(OUTPUT ${IMPORT_ARGS}
+        COMMAND ${PYTHON_EXE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/build/import_args.py ${LLVM_BIN}/llvm-nm.exe
+                ${LLVM_MINGW_ROOT}/i686-w64-mingw32/lib ${IMPORT_ARGS}
+                kernel32 user32 gdi32 advapi32 shell32 ole32 ddraw dsound winmm comdlg32 version
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/build/import_args.py
+        VERBATIM)
     add_executable(offline_compare src/games/zeus/reimpl/offline_compare.cpp src/games/zeus/reimpl/offline_inputs.cpp
-        src/core/reimpl/offline/offline.cpp src/core/reimpl/offline/self_test.cpp src/core/reimpl/reimpl.cpp
+        src/core/reimpl/offline/offline.cpp src/core/reimpl/offline/code_map.cpp ${IMPORT_ARGS}
+        src/core/reimpl/offline/self_test.cpp src/core/reimpl/reimpl.cpp
         src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp
         src/core/log.cpp src/core/platform/affinity.cpp src/core/platform/exe_identity.cpp src/core/game.cpp
         src/core/ui/notice_text.cpp
         $<FILTER:$<TARGET_OBJECTS:ddraw>,INCLUDE,/src/games/zeus/reimpl/[a-z_]+\.cpp\.obj$>)
     add_dependencies(offline_compare ddraw)
-    target_include_directories(offline_compare PRIVATE src)
+    target_include_directories(offline_compare PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated/offline
+        third_party/minhook/src/hde)
     target_link_options(offline_compare PRIVATE -static -Wl,--image-base=0x60000000 -Wl,--disable-dynamicbase)
     target_link_libraries(offline_compare PRIVATE minhook shell32)
     # games/zeus/debug_log: reading the game's texts safely, the repeat limit (no game, no DLL).

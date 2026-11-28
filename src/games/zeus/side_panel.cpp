@@ -473,7 +473,12 @@ struct MinimapPlace {
 };
 MinimapPlace g_boxMinimap;
 bool g_boxMinimapSet = false;
-int g_aroundMapRows = -1; // the rows put back around the map last time (logged when it changes)
+// What the box's minimap line last logged: the map's range, the game's bounds, the rows put back, a gap (all ints, so
+// that two of them compare with memcmp).
+struct BoxMinimapLog {
+    int colMin, colMax, rowMin, rowMax, colLo, colHi, rowLo, rowHi, rows, gap;
+};
+BoxMinimapLog g_boxMinimapLog{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 bool g_loggedOrigin = false;
 
 const char *const kChoices[] = {"pericles", "original"};
@@ -536,7 +541,7 @@ void SyncPatches()
     g_backdrop.Forget();
     g_boxBackdrop.has = false;
     g_boxMinimapSet = false;
-    g_aroundMapRows = -1;
+    g_boxMinimapLog = BoxMinimapLog{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
     *kScreenRedraw = 1;
     core_log("side panel: %s", want ? "active (no tabs, the column moved up, the box at the bottom)"
                                     : "the game's own side panel here");
@@ -1012,46 +1017,75 @@ int MouseCol()
 // The box's minimap: the last one drawn (the army panels have none of their own at the top any more), so the
 // game's own input on those panels asks it where it is. Around a map smaller than the box, the inset is put back
 // over the game's filler (side_panel_layout PutBackAroundMap).
+//
+// A map larger than the place: minimap_center would stop the origin outside the map at its edges (its bounds come
+// from the map's cells, some way past the map's range, and that distance differs from map to map), leaving filler
+// that the inset then covers: a gap between the map and the place's edge. For the call its bounds are the map's own
+// range (minimap_part BoundsForMap), so the map reaches the place's edges on every map; they are put back right
+// after. Only minimap_center reads them, and the origin it leaves (what minimap_hover, minimap_click and the view's
+// frame use) is the one the drawing used. Such a map is drawn a column wider than the place (kMinimapDrawCols), so
+// that its odd rows reach the place's last pixel too.
 void DrawBoxMinimap(const Sidebar16 &s)
 {
-    const lay::MinimapDrawing place{*kSidebarX + lay::kMinimapX, lay::kMinimapY, lay::kMinimapCols,
-                                    lay::kMinimapRows};
-    const zeus::minimap_part::MapRange m{*kMapColMin, *kMapColMax, *kMapRowMin, *kMapRowMax};
-    const zeus::minimap_part::CenterInputs c{*kMinimapColLo, *kMinimapColHi, *kMinimapRowLo, *kMinimapRowHi,
-                                             *kViewportCols,  *kViewportRows, *kViewDrawnX,   *kViewDrawnY};
-    // A map larger than the place, at its edge: drawn moved and larger so that the map reaches the place's edge
-    // (inside the box; what is outside the place is put back below).
-    lay::MinimapDrawing d{};
-    const bool redrawn = lay::FitMinimap(place, c, m, &d);
-    Function<MinimapDraw_fn>(kMinimapDraw)(d.x, d.y, d.cols, d.rows);
+    namespace mp = zeus::minimap_part;
+    const long px = *kSidebarX + lay::kMinimapX, py = lay::kMinimapY;
+    const mp::MapRange m{*kMapColMin, *kMapColMax, *kMapRowMin, *kMapRowMax};
+    const mp::CenterInputs game{*kMinimapColLo, *kMinimapColHi, *kMinimapRowLo, *kMinimapRowHi,
+                                *kViewportCols, *kViewportRows, *kViewDrawnX,   *kViewDrawnY};
+    const int cols = (m.colMax - m.colMin) - lay::kMinimapDrawCols >= 0 ? lay::kMinimapDrawCols : lay::kMinimapCols;
+    bool changed = false;
+    const mp::CenterInputs c = mp::BoundsForMap(game, m, cols, lay::kMinimapRows, &changed);
+    if (changed) {
+        *kMinimapColLo = c.colLo;
+        *kMinimapColHi = c.colHi;
+        *kMinimapRowLo = c.rowLo;
+        *kMinimapRowHi = c.rowHi;
+    }
+    Function<MinimapDraw_fn>(kMinimapDraw)(static_cast<int>(px), static_cast<int>(py), cols, lay::kMinimapRows);
+    if (changed) {
+        *kMinimapColLo = game.colLo;
+        *kMinimapColHi = game.colHi;
+        *kMinimapRowLo = game.rowLo;
+        *kMinimapRowHi = game.rowHi;
+    }
     const int originCol = *kMinimapOriginCol, originRow = *kMinimapOriginRow;
-    if ((originCol != zeus::minimap_part::CenterCol(c, d.cols) ||
-         originRow != zeus::minimap_part::CenterRow(c, d.rows)) &&
-        !g_loggedOrigin) {
+    const int wantCol = mp::CenterCol(c, cols), wantRow = mp::CenterRow(c, lay::kMinimapRows);
+    if ((originCol != wantCol || originRow != wantRow) && !g_loggedOrigin) {
         g_loggedOrigin = true;
         core_log("side panel: the box's minimap: the game's origin (%d,%d) is not the one worked out (%d,%d): the map's "
                  "part follows the game's",
-                 originCol, originRow, zeus::minimap_part::CenterCol(c, d.cols),
-                 zeus::minimap_part::CenterRow(c, d.rows));
+                 originCol, originRow, wantCol, wantRow);
     }
-    const RECT part = zeus::minimap_part::MapPart(d.x, d.y, originCol, originRow, m);
+    const RECT part = mp::MapPart(static_cast<int>(px), static_cast<int>(py), originCol, originRow, m);
     SavePlace(&g_boxMinimap);
     g_boxMinimapSet = true;
     // Only the map, and only within the place.
-    const long pr = place.x + 2L * place.cols, pb = place.y + place.rows;
-    const long l = std::max<long>(part.left, place.x), t = std::max<long>(part.top, place.y);
+    const long pr = px + 2L * lay::kMinimapCols, pb = py + lay::kMinimapRows;
+    const long l = std::max<long>(part.left, px), t = std::max<long>(part.top, py);
     const long r = std::min<long>(part.right, pr), b = std::min<long>(part.bottom, pb);
     const long bx = *kSidebarX + lay::kBoxX, by = lay::kBoxY;
     const int rows = lay::PutBackAroundMap(s.px + lay::kBoxY * s.pitch + lay::kBoxX, s.pitch, g_boxBackdrop.px,
                                            l - bx, t - by, r - bx, b - by);
-    const int logged = rows * 2 + (redrawn ? 1 : 0);
-    if (logged != g_aroundMapRows) {
-        g_aroundMapRows = logged;
-        core_log("side panel: the box's minimap: the map at (%ld,%ld)-(%ld,%ld) of the box (columns %d..%d, half rows "
-                 "%d..%d, origin %d,%d%s): the inset put back on %d row(s) around it",
-                 part.left - bx, part.top - by, part.right - bx, part.bottom - by, m.colMin, m.colMax, m.rowMin,
-                 m.rowMax, *kMinimapOriginCol, *kMinimapOriginRow,
-                 redrawn ? "; drawn moved and larger to reach the place's edges" : "", rows);
+    // One line for each map and bounds (not for each origin while scrolling), and again when a map larger than the
+    // place in a direction does not reach the place's edges there on every row (the model of the drawing wrong):
+    // `part` is every row's rectangle, even rows start a pixel right of its left, odd rows end a pixel left of its
+    // right and within the drawing's own width.
+    const bool wide = c.colLo == m.colMin && c.colHi == m.colMax;
+    const bool tall = c.rowLo == ((m.rowMin + 1) & ~1) && c.rowHi == ((m.rowMax - 1) & ~1) + 1;
+    const long oddRight = std::min<long>(part.right - 1, px + 2L * cols - 1);
+    const int gap = (wide && (part.left + 1 > px || oddRight < pr)) || (tall && (t != py || b != pb)) ? 1 : 0;
+    const BoxMinimapLog now{m.colMin, m.colMax, m.rowMin, m.rowMax, game.colLo, game.colHi, game.rowLo, game.rowHi,
+                            rows, gap};
+    if (std::memcmp(&now, &g_boxMinimapLog, sizeof(now)) != 0) {
+        g_boxMinimapLog = now;
+        core_log("side panel: the box's minimap: the map's columns %d..%d, half rows %d..%d; the game's minimap bounds "
+                 "%d..%d, %d..%d, drawn with %d..%d, %d..%d (%s), %d columns; origin %d,%d; the map at "
+                 "(%ld,%ld)-(%ld,%ld) of the box; the inset put back on %d row(s) around it%s",
+                 m.colMin, m.colMax, m.rowMin, m.rowMax, game.colLo, game.colHi, game.rowLo, game.rowHi, c.colLo,
+                 c.colHi, c.rowLo, c.rowHi,
+                 changed ? "the map's own range where the map is larger than the place" : "the game's", cols,
+                 originCol, originRow, part.left - bx, part.top - by, part.right - bx, part.bottom - by, rows,
+                 now.gap ? "; the map does not reach the place's edges" : "");
     }
 }
 

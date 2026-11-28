@@ -73,4 +73,30 @@ inline int CenterRow(const CenterInputs &c, int h)
     return o & 0xfffe;
 }
 
+// minimap_center's bounds come from the cells 0x449ff0 counts on each map, not from the map's range, so at a large
+// map's edge the origin stops some way outside the map (the distance differs from map to map). The bounds that put
+// the origin on the map's own range instead, so that a drawing w columns by h half rows is the map up to its edges:
+// columns colMin .. colMax - w (the drawing's columns all the map's); half rows from rowMin made even (the origin is
+// made even) to the last row MapPart keeps, plus one. minimap_draw draws w columns on every row, odd rows 1 px
+// further left, so their last pixel of the drawing's width is empty: a drawing that has to fill a place to its right
+// edge is a column wider than the place. A direction in which the map is smaller than the drawing keeps the game's bounds (its origin is then the
+// view table's middle). `changed` (optional): whether any bound differs from the game's.
+inline CenterInputs BoundsForMap(const CenterInputs &game, const MapRange &m, int w, int h, bool *changed = nullptr)
+{
+    CenterInputs c = game;
+    if ((m.colMax - m.colMin) - w >= 0) {
+        c.colLo = m.colMin;
+        c.colHi = m.colMax;
+    }
+    const int rowLo = (m.rowMin + 1) & ~1, rowHi = ((m.rowMax - 1) & ~1) + 1;
+    if ((rowHi - rowLo) - h >= 0) {
+        c.rowLo = rowLo;
+        c.rowHi = rowHi;
+    }
+    if (changed) {
+        *changed = c.colLo != game.colLo || c.colHi != game.colHi || c.rowLo != game.rowLo || c.rowHi != game.rowHi;
+    }
+    return c;
+}
+
 } // namespace zeus::minimap_part

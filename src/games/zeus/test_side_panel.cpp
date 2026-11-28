@@ -1669,9 +1669,10 @@ void BoxRules()
                   b.bottom == 515 - 4 + 338 - 116 + 1,
               "the map's part: an origin inside the map (no x lead, y lead origin - 4)");
     }
-    // minimap_center as the game has it, and the drawing fitted to a large map's edges. The cases seen in the game's
-    // log: Thebes (columns 59..171, half rows 116..340) with the bounds 58..171 and 114..341 (origins 58..88 and
-    // 114..128 seen at its edges), Thera smaller than the place (origin 74, 122).
+    // minimap_center as the game has it, and the bounds that put a large map's edges at the place's. The cases seen
+    // in the game's log: Thebes (columns 59..171, half rows 116..340) with the bounds 58..171 and 114..341 (origins
+    // 58..88 and 114..128 seen at its edges), a campaign map with the same range whose origin stopped at 112 at the
+    // top and another at 132 at the bottom (4 and 5 rows of gap), Thera smaller than the place (origin 74, 122).
     {
         namespace mp = zeus::minimap_part;
         const mp::MapRange thebes{59, 171, 116, 340};
@@ -1687,29 +1688,63 @@ void BoxRules()
         Check(mp::CenterCol(thera, 83) == 74 && mp::CenterRow(thera, 212) == 122,
               "a map smaller than the place: the view table's middle (Thera's 74, 122)");
 
-        const lay::MinimapDrawing place{100, 515, 83, 212};
-        lay::MinimapDrawing d{};
-        Check(!lay::FitMinimap(place, Inputs(91, 211), thebes, &d) && d.x == 100 && d.y == 515 && d.cols == 83 &&
-                  d.rows == 212,
-              "inside a large map: drawn as placed");
-        Check(lay::FitMinimap(place, Inputs(91, 0), thebes, &d) && d.x == 100 && d.cols == 83 && d.y == 513 &&
-                  d.rows == 214,
-              "at its top (origin half row 114, the map 2 rows down): 2 rows up and 2 more");
-        Check(lay::FitMinimap(place, Inputs(91, 400), thebes, &d) && d.y == 515 && d.rows == 214,
-              "at its bottom (origin 128, the map 1 row short): 2 rows more, the origin 126");
-        Check(lay::FitMinimap(place, Inputs(0, 211), thebes, &d) && d.x == 99 && d.cols == 84 && d.y == 515 &&
-                  d.rows == 212,
-              "at its left (origin column 58, the map 1 px in): 1 px left and a column more");
-        Check(!lay::FitMinimap(place, Inputs(400, 211), thebes, &d), "at its right edge the map reaches the place");
-        Check(!lay::FitMinimap(place, thera, {81, 149, 158, 298}, &d), "a map smaller than the place: as placed");
-        for (const auto &v : {Inputs(91, 0), Inputs(91, 400), Inputs(0, 211), Inputs(0, 0), Inputs(400, 400)}) {
-            lay::FitMinimap(place, v, thebes, &d);
-            const RECT a = mp::MapPart(d.x, d.y, mp::CenterCol(v, d.cols), mp::CenterRow(v, d.rows), thebes);
-            Check(a.left <= 100 && a.right >= 266 && a.top <= 515 && a.bottom >= 727 && d.x >= 97 && d.y >= 512 &&
-                      d.x + 2 * d.cols <= 269 && d.y + d.rows <= 730 && d.x <= 100 && d.y <= 515 &&
-                      d.x + 2 * d.cols >= 266 && d.y + d.rows >= 727,
-                  "every edge and corner: the map covers the place, the drawing covers it and stays in the box");
+        // The place at (100, 515), 83 x 212, drawn `cols` columns wide. MapPart's rectangle is every row's: even rows
+        // start a pixel right of its left; odd rows end a pixel left of its right, and within the drawing's own
+        // width less a pixel (minimap_draw draws its columns on every row, odd rows 1 px further left). A map that
+        // covers the place on every row: left + 1 <= 100, min(right - 1, 100 + 2 cols - 1) >= 266.
+        auto Covers = [](const RECT &a, int cols) {
+            return a.left + 1 <= 100 && std::min<long>(a.right - 1, 100 + 2 * cols - 1) >= 266 && a.top <= 515 &&
+                   a.bottom >= 727;
+        };
+        auto Part = [&](const mp::CenterInputs &v, const mp::MapRange &m, int cols) {
+            return mp::MapPart(100, 515, mp::CenterCol(v, cols), mp::CenterRow(v, 212), m);
+        };
+        auto Bounds = [](int colLo, int colHi, int rowLo, int rowHi, int viewX, int viewY) {
+            return mp::CenterInputs{colLo, colHi, rowLo, rowHi, 40, 40, viewX, viewY};
+        };
+        // The game's own bounds leave the gaps seen: 2 rows at Thebes' top, 4 at the campaign map's, 5 at the
+        // other's bottom; and 83 columns leave the place's last pixel empty on odd rows whatever the origin.
+        Check(Part(Bounds(58, 171, 114, 341, 91, 0), thebes, 83).top == 515 + 2 &&
+                  Part(Bounds(58, 171, 112, 345, 91, 0), thebes, 83).top == 515 + 4 &&
+                  Part(Bounds(58, 171, 112, 345, 91, 400), thebes, 83).bottom == 727 - 5 &&
+                  !Covers(Part(Bounds(59, 171, 116, 339, 91, 211), thebes, 83), 83),
+              "the game's bounds: the gaps seen in the game; 83 columns: odd rows a pixel short at the right");
+        bool changed = false;
+        mp::CenterInputs c = mp::BoundsForMap(Bounds(58, 171, 112, 345, 91, 211), thebes, 84, 212, &changed);
+        Check(changed && c.colLo == 59 && c.colHi == 171 && c.rowLo == 116 && c.rowHi == 339 && c.viewCols == 40 &&
+                  c.viewY == 211,
+              "a larger map: its own columns, its first half row made even to its last kept row plus one");
+        Check(mp::CenterRow(mp::BoundsForMap(Bounds(58, 171, 112, 345, 91, 0), thebes, 84, 212), 212) == 116 &&
+                  mp::CenterRow(mp::BoundsForMap(Bounds(58, 171, 112, 345, 91, 400), thebes, 84, 212), 212) == 126 &&
+                  mp::CenterCol(mp::BoundsForMap(Bounds(58, 171, 112, 345, 0, 211), thebes, 84, 212), 84) == 59 &&
+                  mp::CenterCol(mp::BoundsForMap(Bounds(58, 171, 112, 345, 400, 211), thebes, 84, 212), 84) == 87,
+              "the origin at the map's edges (84 columns): half rows 116 and 126, columns 59 and 87");
+        // Every edge and corner, with the bounds of Thebes, of the two campaign maps and wider ones, and a map
+        // whose first half row is odd, drawn 84 columns wide: the map covers the place on every row.
+        const mp::MapRange maps[] = {thebes, {60, 170, 117, 341}};
+        const int gameBounds[][4] = {{58, 171, 114, 341}, {58, 172, 112, 345}, {50, 180, 100, 360}};
+        int covered = 0, cases = 0;
+        for (const mp::MapRange &m : maps) {
+            for (const auto &b : gameBounds) {
+                for (int viewX : {-50, 0, 30, 91, 400}) {
+                    for (int viewY : {-50, 0, 100, 211, 400}) {
+                        ++cases;
+                        const mp::CenterInputs v =
+                            mp::BoundsForMap(Bounds(b[0], b[1], b[2], b[3], viewX, viewY), m, 84, 212);
+                        covered += Covers(Part(v, m, 84), 84) ? 1 : 0;
+                    }
+                }
+            }
         }
+        Check(cases == 150 && covered == cases, "every edge and corner of a larger map: the map covers the place");
+        // A map smaller than the place: the game's bounds (its origin the view table's middle).
+        c = mp::BoundsForMap(thera, {81, 149, 158, 298}, 83, 212, &changed);
+        Check(!changed && c.colLo == 80 && c.rowHi == 299 && mp::CenterCol(c, 83) == 74 && mp::CenterRow(c, 212) == 122,
+              "a map smaller than the place: the game's bounds, Thera's 74, 122");
+        // Larger in one direction only: that direction's bounds are the map's.
+        c = mp::BoundsForMap(Bounds(58, 171, 190, 310, 91, 211), {59, 171, 200, 300}, 83, 212, &changed);
+        Check(changed && c.colLo == 59 && c.colHi == 171 && c.rowLo == 190 && c.rowHi == 310,
+              "wider than the place but lower: the map's columns, the game's half rows");
     }
     // The inset put back around the map (a box of 1 for the inset, 2 for the game's drawing).
     {
@@ -1924,21 +1959,26 @@ void Box()
                   Px(mx, part.bottom) == InsetPx(mx, part.bottom) && Px(kSx + 12, 515) == InsetPx(kSx + 12, 515) &&
                   Px(kSx + 177, 726) == InsetPx(kSx + 177, 726),
               "a small map: the inset around it, not the game's filler");
-        // Thebes, larger than the box (bounds 58..171, 114..341).
+        // Thebes' range, larger than the box, with Thebes' bounds (58..171, 114..341) and a campaign map's
+        // (58..172, 112..345): drawn at the place a column wider (84), the map up to its edges, the game's bounds
+        // back after.
         Map(59, 171, 116, 340);
         struct Case {
-            int viewX, viewY;
-            int x, y, cols, rows; // the drawing expected
+            int colLo, colHi, rowLo, rowHi, viewX, viewY;
+            int originCol, originRow; // as drawn
             const char *what;
         } const cases[] = {
-            {91, 211, kSx + 12, 515, 83, 212, "Thebes in the middle: drawn as placed, the whole place the map"},
-            {91, 0, kSx + 12, 513, 83, 214, "at its top: 2 rows up and 2 more, the whole place the map"},
-            {91, 400, kSx + 12, 515, 83, 214, "at its bottom: 2 rows more, the whole place the map"},
-            {0, 211, kSx + 11, 515, 84, 212, "at its left: 1 px left and a column more, the whole place the map"},
-            {0, 0, kSx + 11, 513, 84, 214, "at its top left corner: both, the whole place the map"},
+            {58, 171, 114, 341, 91, 211, 69, 124, "Thebes in the middle: the whole place the map"},
+            {58, 171, 114, 341, 91, 0, 69, 116, "at its top: the whole place the map"},
+            {58, 171, 114, 341, 91, 400, 69, 126, "at its bottom: the whole place the map"},
+            {58, 171, 114, 341, 0, 211, 59, 124, "at its left: the whole place the map"},
+            {58, 171, 114, 341, 0, 0, 59, 116, "at its top left corner: the whole place the map"},
+            {58, 172, 112, 345, 91, 0, 69, 116, "a campaign map at its top (4 rows of gap before): the whole place"},
+            {58, 172, 112, 345, 400, 400, 87, 126,
+             "a campaign map at its bottom right corner (5 rows before): the whole place"},
         };
         for (const Case &k : cases) {
-            Bounds(58, 171, 114, 341, k.viewX, k.viewY);
+            Bounds(k.colLo, k.colHi, k.rowLo, k.rowHi, k.viewX, k.viewY);
             g_box.minimapDraw = 0;
             g_minimapPaint = true;
             ColumnFrame(false);
@@ -1960,8 +2000,11 @@ void Box()
                     margin = margin && Px(x, y) == InsetPx(x, y);
                 }
             }
-            Check(g_box.minimapDraw == 1 && g_box.minimapArgs[0] == k.x && g_box.minimapArgs[1] == k.y &&
-                      g_box.minimapArgs[2] == k.cols && g_box.minimapArgs[3] == k.rows && full && margin,
+            Check(g_box.minimapDraw == 1 && g_box.minimapArgs[0] == kSx + 12 && g_box.minimapArgs[1] == 515 &&
+                      g_box.minimapArgs[2] == 84 && g_box.minimapArgs[3] == 212 && full && margin &&
+                      At<int>(0x7d3b34) == k.originCol && At<int>(0x7d3b30) == k.originRow &&
+                      At<int>(0x7d3b84) == k.colLo && At<int>(0x7d3b7c) == k.colHi && At<int>(0x7d3b80) == k.rowLo &&
+                      At<int>(0x7d3b78) == k.rowHi,
                   k.what);
         }
         Bounds(58, 171, 114, 341, 91, 211); // back in the middle: drawn as placed for what follows

@@ -11,7 +11,6 @@
 #pragma once
 
 #include "core/ui/message_rows.h"
-#include "games/zeus/minimap_part.h"
 
 namespace zeus::side_panel_layout {
 
@@ -240,6 +239,10 @@ constexpr int kLowerTop = 512; // the first row laid out again (the old message 
 constexpr int kBoxX = 9, kBoxY = 512, kBoxW = 172, kBoxH = 218; // the inset panel, rows 512..729
 // The minimap: minimap_draw(sidebar_x + 12, 515, 83 columns of 2 px, 212 rows).
 constexpr int kMinimapX = 12, kMinimapY = 515, kMinimapCols = 83, kMinimapRows = 212, kMinimapW = kMinimapCols * 2;
+// minimap_draw draws its w columns on every row, odd rows 1 px further left, so the last pixel of its width is empty
+// on odd rows. The box's minimap is drawn a column wider than its place; the 2 px past the place (inside the box) are
+// put back with the inset.
+constexpr int kMinimapDrawCols = kMinimapCols + 1;
 // The toggle: the report button's picture (and the next one under the mouse), the box's top right corner.
 constexpr int kToggleX = 160, kToggleY = 515, kToggleSize = 18;
 // The messages: the game's text drawing (its width, its lines), one after another from the top, as many as fit.
@@ -270,18 +273,6 @@ void LowerHalf(Px *sidebar, int pitch, int height);
 // Returns the number of rows touched.
 int PutBackAroundMap(Px *box, int pitch, const Px *backdrop, long partLeft, long partTop, long partRight,
                      long partBottom);
-
-// At the map's edges minimap_center keeps its origin a little outside the map (2 half rows above it, 1 or 2 below,
-// a column to the left: its bounds, not the map's range), so a map larger than the place leaves a gap of filler on
-// that side. The drawing that closes it: the origin worked out as minimap_center will (games/zeus/minimap_part),
-// for each direction the smallest move and growth, within the box's margins around the place, that puts the map's
-// edges at or beyond the place's on both sides. A map smaller than the place in a direction, or no such drawing:
-// that direction as placed. Returns false when the drawing is the place itself.
-struct MinimapDrawing {
-    int x, y, cols, rows;
-};
-bool FitMinimap(const MinimapDrawing &place, const zeus::minimap_part::CenterInputs &c,
-                const zeus::minimap_part::MapRange &m, MinimapDrawing *out);
 
 // Where a point (sidebar column, screen row) is.
 bool OnToggle(int col, int y);

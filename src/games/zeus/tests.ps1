@@ -28,7 +28,11 @@
 #               written)
 #   offline_compare --self-test  core/reimpl/offline: the offline comparison's own counter-examples on a fake exe of
 #               its own (every kind of difference, fault, stuck call, import, declared-memory error and tool error it
-#               says it finds) (no DLL, no game's exe; it starts itself again once)
+#               says it finds; the calls a function makes, the imports it reaches, memory handed in or allocated, the
+#               pass with every registration ours, the measurement of the original's code) (no DLL, no game's exe; it
+#               starts itself again once)
+#   offline_compare --hang-test  the same program's whole-run time limit: a child that never ends is ended and the
+#               run is INVALID (about 2 s)
 #   offline_compare --exe  games/zeus/reimpl/offline_compare: every registration of this build against the player's
 #               own Zeus.exe's machine code, the quick run on the exe's own data (no DLL; the exe only read, its
 #               SHA-256 checked); needs -GamePath, else listed as not run
@@ -41,6 +45,7 @@ Run 'test_building_day' 'emulated' @()
 Run 'test_building_queries' 'emulated' @()
 Run 'test_desirability_route' 'emulated' @()
 Run 'offline_compare' 'emulated' @('--self-test')
+Run 'offline_compare' 'emulated' @('--hang-test')
 # Our implementations against the player's own Zeus.exe 2.1.4.0 (run_tests.ps1 -GamePath): the quick run, which must
 # say OFFLINE: SAME (the program checks the exe's SHA-256 and refuses another build).
 $zeusExe = if ($GamePath) { Join-Path $GamePath 'Zeus.exe' } else { '' }

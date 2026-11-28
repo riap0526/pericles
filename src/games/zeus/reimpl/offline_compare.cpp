@@ -28,6 +28,8 @@ int main()
         static_cast<int>(sizeof kList / sizeof kList[0]),
         zeus::reimpl::offline::kInputs,
         zeus::reimpl::offline::kInputCount,
+        zeus::reimpl::offline::kCalleeArgs,
+        zeus::reimpl::offline::kCalleeArgCount,
     };
     return core::reimpl::offline::Main(game);
 }
