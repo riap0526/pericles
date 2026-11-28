@@ -102,13 +102,43 @@ void Directions(Feed &f, int n)
         }
     }
 }
+// A value in a bucket picked at random: the 64 buckets that double in size (0; 1; 2 .. 3; ... 2^30 .. 2^31 - 1, and
+// the same below 0) each as likely, and a value anywhere in it.
+int Banded(Feed &f)
+{
+    const int b = f.Rnd(0, 63);
+    if (b == 32) {
+        return 0;
+    }
+    const int k = b > 32 ? b - 33 : 31 - b;
+    const u32 low = 1u << k, room = k == 31 ? 0u : low - 1u;
+    const u32 v = low + (room ? f.Bits() % (room + 1u) : 0u);
+    return b > 32 ? static_cast<int>(v) : static_cast<int>(0u - v);
+}
+
+// Every argument in a bucket of its own picked at random (after the inputs above, which stay as they are): the
+// arguments the game gives are checked against the compared ones bucket by bucket.
+void DirectionsBanded(Feed &f, int n)
+{
+    for (int i = 0; i < n; ++i) {
+        Input in;
+        for (int a = 0; a < 4; ++a) {
+            in.args[a] = Banded(f);
+        }
+        if (!f.Compare(in)) {
+            return;
+        }
+    }
+}
 void DirectionsSynthetic(Feed &f)
 {
     Directions(f, 40000 * f.Scale());
+    DirectionsBanded(f, 4000 * f.Scale());
 }
 void DirectionsReal(Feed &f)
 {
     Directions(f, 1000 * f.Scale());
+    DirectionsBanded(f, 100 * f.Scale());
 }
 
 // --- the building array
@@ -233,29 +263,57 @@ void Queries(Feed &f, int kind, int epochs, int perEpoch)
         }
     }
 }
+// The small numbers of each argument, which the inputs above seldom give (after them, which stay as they are; on a
+// fresh set of records when the state is the generator's): the arguments the game gives are checked against the
+// compared ones bucket by bucket, and the buckets of 0, 1, 2 .. 3 hold few numbers.
+void SmallQueries(Feed &f, int kind, int n)
+{
+    if (!f.Snapshot()) {
+        RandomBuildings(f);
+    }
+    for (int i = 0; i < n; ++i) {
+        Input in;
+        if (kind == 2) {
+            in.args[0] = f.Rnd(0, 1) ? f.Rnd(0, 63) : f.Rnd(0, 255);
+        }
+        else {
+            in.args[0] = f.Rnd(0, 1) ? f.Rnd(0, 15) : f.Rnd(0, 3999);
+            in.args[1] = f.Rnd(0, 31);
+        }
+        if (!f.Compare(in)) {
+            return;
+        }
+    }
+}
 void BuildingSynthetic(Feed &f)
 {
     Queries(f, 0, 8 * f.Scale(), 4000);
+    SmallQueries(f, 0, 2000 * f.Scale());
 }
 void BuildingReal(Feed &f)
 {
     Queries(f, 0, 1, 1500 * f.Scale());
+    SmallQueries(f, 0, 100 * f.Scale());
 }
 void StorageSynthetic(Feed &f)
 {
     Queries(f, 1, 8 * f.Scale(), 4000);
+    SmallQueries(f, 1, 2000 * f.Scale());
 }
 void StorageReal(Feed &f)
 {
     Queries(f, 1, 1, 1500 * f.Scale());
+    SmallQueries(f, 1, 100 * f.Scale());
 }
 void TypeSynthetic(Feed &f)
 {
     Queries(f, 2, 1, 20000 * f.Scale());
+    SmallQueries(f, 2, 2000 * f.Scale());
 }
 void TypeReal(Feed &f)
 {
     Queries(f, 2, 1, 500 * f.Scale());
+    SmallQueries(f, 2, 100 * f.Scale());
 }
 
 // --- the two daily steps (no arguments)
