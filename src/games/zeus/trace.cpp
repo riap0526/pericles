@@ -40,11 +40,15 @@ bool g_crtOk = false;
 // hashed (every other byte of these blocks is):
 //   block 67 (the city's ambient sounds, 70 records of 128 bytes) +0x50: when each sound last played, the real time
 //     in ms (set to the time of loading; Julius's city sound channels save last_played_time at the same offset);
-//   block 101 (232 records of 324 bytes) +0x4: an address of memory allocated at run time (it moves with the heap).
+//   block 101 (232 records of 324 bytes) +0x4: an address of memory allocated at run time (it moves with the heap);
+//   block 134 (2,000 records of 16 bytes at 0x7796d4) +0xe: the two bytes after each record's last field. No
+//     instruction of the game writes or reads them: a record is built on the caller's stack (0x42ee10 sets
+//     +0x0 .. +0xd) and copied in whole by 0x42eec0, so they keep whatever that stack held.
 constexpr DWORD kFrameTime = 0xf9c0f4; // frame_time: timeGetTime() at the start of game_frame
 const core::diag::trace::Mask kMasks[] = {
     {67, 0x50, 4, "time", kFrameTime, "when each city sound last played (real time, set when the game is loaded)"},
     {101, 0x4, 4, "pointer", 0, "an address of memory allocated at run time"},
+    {134, 0xe, 2, "padding", 0, "the two bytes after each record's last field, never written or read by the game"},
 };
 
 const char kOptions[] = "fixed step (k ticks a frame, no frame cap, the ticks' animation clock on game time); every "

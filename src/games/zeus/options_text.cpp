@@ -35,8 +35,14 @@ CHOICES(kWorldMapBackground,
         {"map", "The same map, blurred and darkened.", "Blurred map"},
         {"city", "Your city as it was when you opened the map, standing still, as if the map were a window over it."});
 
+CHOICES(kSidePanel,
+        {"pericles", "Modeled on the side panel of Emperor: Rise of the Middle Kingdom. The minimap stays on the side "
+                     "panel, in a box shared with the messages (Tab switches them)."},
+        {"original", "Zeus's own side panel."});
+
 const Text kTexts[] = {
     {"ui", "intro_movie", "Whether the game plays its intro movie when it starts.", kIntro, N(kIntro), true},
+    {"ui", "side_panel", "How the side panel looks.", kSidePanel, N(kSidePanel)},
     {"video", "menu_screens", "What is around the main menu, the choice of leader and adventure, briefings, high "
                                 "scores, victory and defeat.",
      kMenus, N(kMenus)},

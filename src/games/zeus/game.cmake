@@ -27,6 +27,9 @@ set(GAME_SOURCES
     src/games/zeus/reimpl/building_queries.cpp
     src/games/zeus/reimpl/desirability_rect.cpp
     src/games/zeus/reimpl/routing_path.cpp
+    src/games/zeus/reimpl/storage_goods.cpp
+    src/games/zeus/reimpl/figure_services.cpp
+    src/games/zeus/reimpl/day_slot_helpers.cpp
     src/games/zeus/anim_clock.cpp
     src/games/zeus/diag.cpp
     src/games/zeus/state_check.cpp
@@ -97,6 +100,42 @@ macro(game_add_tests)
     target_include_directories(test_desirability_route PRIVATE src)
     target_link_options(test_desirability_route PRIVATE -static)
     target_link_libraries(test_desirability_route PRIVATE minhook)
+    # games/zeus/reimpl/storage_goods: the storage buildings' goods (putting in, the query, the three ledgers, taking
+    # out) on a copy of the game's address range with fake original callees, against the results the disassembly
+    # gives and a second model: the callees' calls, arguments and order; only the declared bytes change; every branch
+    # mark reached (no game, no DLL).
+    add_executable(test_storage_goods src/games/zeus/reimpl/test_storage_goods.cpp
+        src/games/zeus/reimpl/storage_goods.cpp src/games/zeus/reimpl/building_queries.cpp
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_storage_goods PRIVATE src)
+    target_link_options(test_storage_goods PRIVATE -static)
+    target_link_libraries(test_storage_goods PRIVATE minhook)
+    # games/zeus/reimpl/figure_services: what a walking figure gives the buildings around it (the coverage functions,
+    # the two that lower values, the market's handout, the food total, the tile mark) on a copy of the game's address
+    # range with fake original callees, against the results the disassembly gives and a second model: the callees'
+    # calls, arguments and order; only the declared bytes change; every branch mark reached (no game, no DLL).
+    add_executable(test_figure_services src/games/zeus/reimpl/test_figure_services.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/storage_goods.cpp
+        src/games/zeus/reimpl/building_queries.cpp
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_figure_services PRIVATE src)
+    target_link_options(test_figure_services PRIVATE -static)
+    target_link_libraries(test_figure_services PRIVATE minhook)
+    # games/zeus/reimpl/day_slot_helpers: the 19 helpers of the daily jobs on a copy of the game's address range with
+    # fake original callees, against the results the disassembly gives and a second model: the callees' calls,
+    # arguments and order; only the declared bytes change; every branch mark reached (no game, no DLL).
+    add_executable(test_day_slot_helpers src/games/zeus/reimpl/test_day_slot_helpers.cpp
+        src/games/zeus/reimpl/day_slot_helpers.cpp src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/storage_goods.cpp
+        src/games/zeus/reimpl/building_queries.cpp src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_day_slot_helpers PRIVATE src)
+    target_link_options(test_day_slot_helpers PRIVATE -static)
+    target_link_libraries(test_day_slot_helpers PRIVATE minhook)
     # games/zeus/reimpl/offline_compare and core/reimpl/offline: our implementations against Zeus.exe's own machine
     # code, call by call (no game, no DLL; it needs your own Zeus.exe 2.1.4.0, checked by its SHA-256, except for
     # --self-test). It links the very object files of games/zeus/reimpl/ that ddraw.dll is linked from, so what it
