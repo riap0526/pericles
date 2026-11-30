@@ -4,6 +4,7 @@
 #include "core/log.h"
 #include "core/ui/notice.h"
 #include "games/zeus/display_options.h"
+#include "games/zeus/message_list.h"
 #include "games/zeus/options_original.h"
 #include "games/zeus/site.h"
 
@@ -159,7 +160,7 @@ bool MenuLogos(char *why, int size)
 
 const char kActions[] =
     "win lose notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
-    "message_kinds display_options menu_logos";
+    "message_kinds message_list display_options menu_logos";
 
 bool Action(const char *name, char *why, int size)
 {
@@ -201,6 +202,10 @@ bool Action(const char *name, char *why, int size)
     }
     if (std::strcmp(name, "message_kinds") == 0) {
         zeus::options_original::LogMessageKinds();
+        return true;
+    }
+    if (std::strcmp(name, "message_list") == 0) {
+        zeus::message_list::LogState(); // the list's counts, for a run that fills it (message_list_full)
         return true;
     }
     // The Display options dialog, which play reaches only when the options window cannot open.

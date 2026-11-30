@@ -17,6 +17,7 @@
 #include "games/zeus/fullscreen.h"
 #include "games/zeus/intro.h"
 #include "games/zeus/keys.h"
+#include "games/zeus/message_list.h"
 #include "games/zeus/options_entry.h"
 #include "games/zeus/options_original.h"
 #include "games/zeus/sound.h"
@@ -126,6 +127,7 @@ bool ApplyResolution(int, const char *, bool initial)
 extern "C" void zeus_register_settings(void)
 {
     zeus::timing::RegisterSettings(); // [gameplay] keep_speed, full_speed, simulate_while_scrolling
+    zeus::message_list::RegisterSettings(); // [gameplay] message_list_full
     zeus::diag::RegisterSettings();   // retires [debug] draw_census
     zeus::state_check::RegisterSettings(); // [debug] state_check
     zeus::intro::RegisterSettings();       // [ui] intro_movie
@@ -238,6 +240,7 @@ extern "C" void zeus_attach(void)
     // calls (through scroll_arrows' hook afterwards, as the game's own calls go).
     zeus::side_panel::Attach();
     zeus::scroll_arrows::Attach(); // held scroll arrows at the original pace
+    zeus::message_list::Attach();  // [gameplay] message_list_full: the oldest message removed when the list is full
     // Screenshot file names and the present mode log's lines carry game_screen 0xf2a6dd (one byte, reads only).
     core::capture::SetTagProvider([](char *out, size_t size) {
         std::snprintf(out, size, "screen_0x%02x", *reinterpret_cast<volatile unsigned char *>(0xf2a6dd));
