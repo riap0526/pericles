@@ -40,12 +40,19 @@ CHOICES(kSidePanel,
                      "panel, in a box shared with the messages (Tab switches them)."},
         {"original", "Zeus's own side panel."});
 
+CHOICES(kColorblind,
+        {"off", "Green: you can build here. Red: you can't build here."},
+        {"on", "Blue: you can build here. Dark gray: you can't build here."});
+
 const Text kTexts[] = {
     {"ui", "intro_movie", "Whether the game plays its intro movie when it starts.", kIntro, N(kIntro), true},
     {"ui", "side_panel", "How the side panel looks.", kSidePanel, N(kSidePanel)},
     {"video", "menu_screens", "What is around the main menu, the choice of leader and adventure, briefings, high "
                                 "scores, victory and defeat.",
      kMenus, N(kMenus)},
+    {"video", "colorblind_mode", "Colors that are easier to tell apart with color blindness, for the building preview "
+                                 "while you place a building.",
+     kColorblind, N(kColorblind)},
     {"video", "world_map", "How the world map is shown on a screen larger than the map.", kWorldMap, N(kWorldMap)},
     {"video", "world_map_scale", "How large the map is, in percent of its own size. Auto: as large as fits.", nullptr,
      0},

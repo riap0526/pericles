@@ -2,6 +2,7 @@
 
 #include "core/capture/city_picture.h"
 #include "core/log.h"
+#include "core/settings/settings.h"
 #include "core/ui/notice.h"
 #include "games/zeus/display_options.h"
 #include "games/zeus/message_list.h"
@@ -156,14 +157,43 @@ bool MenuLogos(char *why, int size)
     return true;
 }
 
+// The building preview (the colorblind mode's shots): the building tool as the sidebar sets it, with the cursor where the
+// script's last click left it; nothing is built without a click.
+const Var<int> kBuildTool{0x665dcc};
+const struct {
+    const char *name;
+    int tool;
+} kPreviews[] = {{"preview_small", 48}, {"preview_large", 82}, {"preview_none", 0}}; // 2 x 2 and 5 x 5 tiles
+
+bool Preview(const char *name)
+{
+    for (const auto &p : kPreviews) {
+        if (std::strcmp(name, p.name) == 0) {
+            *kBuildTool = p.tool;
+            return true;
+        }
+    }
+    for (const char *value : {"on", "off"}) {
+        if (std::strncmp(name, "colorblind_", 11) == 0 && std::strcmp(name + 11, value) == 0) {
+            core::settings::Request(core::settings::Find("video", "colorblind_mode"), value, false); // not saved
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 const char kActions[] =
     "win lose notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
-    "message_kinds message_list display_options menu_logos";
+    "message_kinds message_list display_options menu_logos "
+    "preview_small preview_large preview_none colorblind_on colorblind_off";
 
 bool Action(const char *name, char *why, int size)
 {
+    if (Preview(name)) {
+        return true;
+    }
     // The notice tests: texts for the smoke test only, never shown otherwise.
     static const struct {
         const char *name, *text;

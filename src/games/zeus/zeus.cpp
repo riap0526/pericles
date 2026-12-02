@@ -20,6 +20,7 @@
 #include "games/zeus/message_list.h"
 #include "games/zeus/options_entry.h"
 #include "games/zeus/options_original.h"
+#include "games/zeus/preview_colors.h"
 #include "games/zeus/sound.h"
 #include "games/zeus/notice.h"
 #include "games/zeus/resolution.h"
@@ -134,6 +135,7 @@ extern "C" void zeus_register_settings(void)
     zeus::resolution::RegisterSettings();  // [ui] info_window
     zeus::fullscreen::RegisterSettings();  // [video] loading_screen, menu_screens, background_blur, background_brightness
     zeus::zoom::RegisterSettings();        // [video] city_zoom, city_zoom_shrink (the core's, as Yongle's)
+    zeus::preview_colors::RegisterSettings(); // [video] colorblind_mode
     zeus::world_map::RegisterSettings();   // [video] world_map, world_map_scale, world_map_background
     zeus::city_picture::RegisterSettings(); // [ui] city_picture_key, minimap_picture_key, minimap_picture_scale
     zeus::sound::RegisterSettings(); // [audio] master_volume, master_sound, background_sound, ambient_sounds
@@ -241,6 +243,7 @@ extern "C" void zeus_attach(void)
     zeus::side_panel::Attach();
     zeus::scroll_arrows::Attach(); // held scroll arrows at the original pace
     zeus::message_list::Attach();  // [gameplay] message_list_full: the oldest message removed when the list is full
+    zeus::preview_colors::Attach(); // [video] colorblind_mode (after every module that checks image_draw's first bytes)
     // Screenshot file names and the present mode log's lines carry game_screen 0xf2a6dd (one byte, reads only).
     core::capture::SetTagProvider([](char *out, size_t size) {
         std::snprintf(out, size, "screen_0x%02x", *reinterpret_cast<volatile unsigned char *>(0xf2a6dd));

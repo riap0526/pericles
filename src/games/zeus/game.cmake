@@ -53,6 +53,7 @@ set(GAME_SOURCES
     src/games/zeus/options_entry.cpp
     src/games/zeus/options_original.cpp
     src/games/zeus/message_list.cpp
+    src/games/zeus/preview_colors.cpp
     src/games/zeus/display_options.cpp
     src/games/zeus/side_panel.cpp
     src/games/zeus/side_panel_layout.cpp
@@ -248,6 +249,7 @@ macro(game_add_tests)
         src/core/ui/info_window.cpp
         src/games/zeus/smoke.cpp src/games/zeus/notice.cpp src/core/ui/notice.cpp src/core/ui/notice_text.cpp
         src/games/zeus/message_list.cpp src/core/sim/message_list.cpp
+        src/games/zeus/preview_colors.cpp src/core/display/preview_colors.cpp
         src/games/zeus/scroll.cpp src/core/scroll/camera.cpp src/core/scroll/picture.cpp
         src/core/scroll/drag.cpp src/core/scroll/drag_system.cpp
         src/games/zeus/zoom.cpp src/core/scroll/zoom.cpp src/core/platform/parallel.cpp
