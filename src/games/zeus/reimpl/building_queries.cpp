@@ -177,23 +177,6 @@ int __cdecl BuildingIsSanctuary(int building)
     return static_cast<int>(high | 1u); // 0x4e8d72: al alone
 }
 
-// 0x40bcf0. Only the argument (all 32 bits) is compared; eax is set whole.
-int __cdecl BuildingTypeIsAgora(int type)
-{
-    const u32 eax = static_cast<u32>(type); // 0x40bcf0
-    if (eax == 0x3f) {                     // 0x40bcf7
-        Branch(0);
-        return 1; // 0x40bd01
-    }
-    Branch(1);
-    if (eax == 0x40) { // 0x40bcfc
-        Branch(2);
-        return 1; // 0x40bd01
-    }
-    Branch(3);
-    return 0; // 0x40bcfe
-}
-
 // 0x40bcc0: the type word is 0x40. eax is the argument times 35 (the index before the last * 8 of the address), its
 // low byte replaced by the result (made in cl and copied to al).
 int __cdecl BuildingIsGrandAgora(int building)
@@ -233,8 +216,6 @@ const Replaced kBuildingStorageAmount{"building_storage_amount", 0x48afa0,
                                       Pure(&BuildingStorageAmount), Branches(15)};
 const Replaced kBuildingIsSanctuary{"building_is_sanctuary", 0x4e8d50, {0x8b, 0x4c, 0x24, 0x04, 0x8d, 0x04, 0xcd, 0x00},
                                     Cdecl(1), Pure(&BuildingIsSanctuary), Branches(4)};
-const Replaced kBuildingTypeIsAgora{"building_type_is_agora", 0x40bcf0, {0x8b, 0x44, 0x24, 0x04, 0x83, 0xf8, 0x3f, 0x74},
-                                    Cdecl(1), Pure(&BuildingTypeIsAgora), Branches(4)};
 const Replaced kBuildingIsGrandAgora{"building_is_grand_agora", 0x40bcc0,
                                      {0x8b, 0x4c, 0x24, 0x04, 0x8d, 0x04, 0xcd, 0x00}, Cdecl(1),
                                      Pure(&BuildingIsGrandAgora), Branches(2)};

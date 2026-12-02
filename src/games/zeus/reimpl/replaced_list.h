@@ -14,29 +14,37 @@
 #include "games/zeus/reimpl/figure_services.h"
 #include "games/zeus/reimpl/routing_path.h"
 #include "games/zeus/reimpl/storage_goods.h"
+#if defined(ZEUS_MATCHED)
+#include "games/zeus/reimpl/matched/matched.h"
+#endif
 
-#define ZEUS_REPLACED_FUNCTIONS                                                                                       \
-    &::zeus::reimpl::kCalcGeneralDirection, &::zeus::reimpl::kCalcMissileShooterDirection,                            \
-        &::zeus::reimpl::kCalcMissileDirection, &::zeus::reimpl::kBuildingUpdateHighestId,                            \
-        &::zeus::reimpl::kHouseDecayTaxCoverage, &::zeus::reimpl::kBuildingMain,                                      \
-        &::zeus::reimpl::kBuildingStorageAmount, &::zeus::reimpl::kBuildingIsSanctuary,                               \
-        &::zeus::reimpl::kBuildingTypeIsAgora, &::zeus::reimpl::kBuildingIsGrandAgora,                                \
-        &::zeus::reimpl::kBuildingIsCommonAgora, &::zeus::reimpl::kDesirabilityAddRect,                               \
-        &::zeus::reimpl::kMapRoutingGetPathOnWater, &::zeus::reimpl::kMapRoutingGetPath,                              \
-        &::zeus::reimpl::kStorageRefusesGoods, &::zeus::reimpl::kCityStockAdd, &::zeus::reimpl::kCityStockRemove,     \
-        &::zeus::reimpl::kStorageAddGoods, &::zeus::reimpl::kStorageRemoveGoods,                                      \
-        &::zeus::reimpl::kFigureServiceCover6c, &::zeus::reimpl::kFigureServiceCover6d,                               \
-        &::zeus::reimpl::kFigureServiceCover6f, &::zeus::reimpl::kFigureServiceCover71,                               \
-        &::zeus::reimpl::kFigureServiceCover77, &::zeus::reimpl::kFigureServiceCover78,                               \
-        &::zeus::reimpl::kFigureServiceCover4e, &::zeus::reimpl::kFigureServiceReduceRisks,                           \
-        &::zeus::reimpl::kFigureServiceReduceF4, &::zeus::reimpl::kBuildingGoodsTotal,                                \
-        &::zeus::reimpl::kFigureMarketDistribute, &::zeus::reimpl::kFigureTrailMark,                                  \
-        &::zeus::reimpl::kBuildingPairRoadAccessTile, &::zeus::reimpl::kBuildingPairHasRoadAccess,                    \
-        &::zeus::reimpl::kWorkshopProgressFull, &::zeus::reimpl::kWorkshopStartNextBatch,                             \
-        &::zeus::reimpl::kWorkshopNeedsMaterial, &::zeus::reimpl::kFigureCountOfBuilding,                             \
-        &::zeus::reimpl::kBuildingCheckFigure, &::zeus::reimpl::kCountNonzeroPair,                                    \
-        &::zeus::reimpl::kStoragePickGoodToGet, &::zeus::reimpl::kStoragePickGoodToEmpty,                             \
-        &::zeus::reimpl::kAgoraGoodSetting, &::zeus::reimpl::kAgoraStallsStock,                                       \
-        &::zeus::reimpl::kAgoraStallsCostSum, &::zeus::reimpl::kHouseConsumeGoods, &::zeus::reimpl::kHouseCheckTile,  \
-        &::zeus::reimpl::kHouseResetDayCounters, &::zeus::reimpl::kCityResetPairIfValid,                              \
+#define ZEUS_REPLACED_FUNCTIONS_MAIN                                                                                   \
+    &::zeus::reimpl::kCalcGeneralDirection, &::zeus::reimpl::kCalcMissileShooterDirection,                             \
+        &::zeus::reimpl::kCalcMissileDirection, &::zeus::reimpl::kBuildingUpdateHighestId,                             \
+        &::zeus::reimpl::kHouseDecayTaxCoverage, &::zeus::reimpl::kBuildingMain,                                       \
+        &::zeus::reimpl::kBuildingStorageAmount, &::zeus::reimpl::kBuildingIsSanctuary,                                \
+        &::zeus::reimpl::kBuildingIsGrandAgora, &::zeus::reimpl::kBuildingIsCommonAgora,                               \
+        &::zeus::reimpl::kDesirabilityAddRect, &::zeus::reimpl::kMapRoutingGetPathOnWater,                             \
+        &::zeus::reimpl::kMapRoutingGetPath, &::zeus::reimpl::kStorageRefusesGoods, &::zeus::reimpl::kCityStockAdd,    \
+        &::zeus::reimpl::kCityStockRemove, &::zeus::reimpl::kStorageAddGoods, &::zeus::reimpl::kStorageRemoveGoods,    \
+        &::zeus::reimpl::kFigureServiceCover6c, &::zeus::reimpl::kFigureServiceCover6d,                                \
+        &::zeus::reimpl::kFigureServiceCover6f, &::zeus::reimpl::kFigureServiceCover71,                                \
+        &::zeus::reimpl::kFigureServiceCover77, &::zeus::reimpl::kFigureServiceCover78,                                \
+        &::zeus::reimpl::kFigureServiceCover4e, &::zeus::reimpl::kFigureServiceReduceRisks,                            \
+        &::zeus::reimpl::kFigureServiceReduceF4, &::zeus::reimpl::kBuildingGoodsTotal,                                 \
+        &::zeus::reimpl::kFigureMarketDistribute, &::zeus::reimpl::kFigureTrailMark,                                   \
+        &::zeus::reimpl::kBuildingPairRoadAccessTile, &::zeus::reimpl::kBuildingPairHasRoadAccess,                     \
+        &::zeus::reimpl::kWorkshopStartNextBatch, &::zeus::reimpl::kWorkshopNeedsMaterial,                             \
+        &::zeus::reimpl::kStoragePickGoodToGet, &::zeus::reimpl::kStoragePickGoodToEmpty,                              \
+        &::zeus::reimpl::kAgoraGoodSetting, &::zeus::reimpl::kAgoraStallsStock, &::zeus::reimpl::kAgoraStallsCostSum,  \
+        &::zeus::reimpl::kHouseConsumeGoods, &::zeus::reimpl::kHouseCheckTile,                                         \
+        &::zeus::reimpl::kHouseResetDayCounters, &::zeus::reimpl::kCityResetPairIfValid,                               \
         &::zeus::reimpl::kDayResetScratch, &::zeus::reimpl::kFigureCountType57
+
+// The matched functions (matched/) are in this build only with ZEUS_MATCHED: ddraw.dll when the build option is on,
+// the offline comparison always.
+#if defined(ZEUS_MATCHED)
+#define ZEUS_REPLACED_FUNCTIONS ZEUS_REPLACED_FUNCTIONS_MAIN, ZEUS_MATCHED_FUNCTIONS
+#else
+#define ZEUS_REPLACED_FUNCTIONS ZEUS_REPLACED_FUNCTIONS_MAIN
+#endif

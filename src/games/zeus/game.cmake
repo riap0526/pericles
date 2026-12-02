@@ -58,8 +58,37 @@ set(GAME_SOURCES
     src/games/zeus/side_panel_layout.cpp
 )
 
+# The matched functions (src/games/zeus/reimpl/matched/): each body is the text the original's compiler turns into the
+# original's bytes, compiled by clang too. Off by default: ddraw.dll then has none of them (a release has none); a
+# test build turns it on (proxy/ddraw/build.ps1 -Matched). The offline tests and the offline comparison always have
+# them. The object library itself is defined in game_add_tests below (after project()). The folder is not in the
+# public repository: without it everything here builds as before (and the option cannot be turned on).
+option(ZEUS_MATCHED "Build the matched functions (src/games/zeus/reimpl/matched/) into ddraw.dll" OFF)
+set(ZEUS_HAVE_MATCHED OFF)
+set(ZEUS_MATCHED_OBJECTS "")
+if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/reimpl/matched/matched.cpp)
+    set(ZEUS_HAVE_MATCHED ON)
+    set(ZEUS_MATCHED_OBJECTS $<TARGET_OBJECTS:zeus_matched>)
+elseif(ZEUS_MATCHED)
+    message(FATAL_ERROR "ZEUS_MATCHED is on, but src/games/zeus/reimpl/matched/ is not here")
+endif()
+if(ZEUS_MATCHED)
+    list(APPEND GAME_SOURCES $<TARGET_OBJECTS:zeus_matched>)
+    set_source_files_properties(src/games/zeus/replaced.cpp PROPERTIES COMPILE_DEFINITIONS ZEUS_MATCHED)
+endif()
+
 # The offline tests of this game layer (run by src/games/zeus/tests.ps1 through proxy/ddraw/run_tests.ps1).
 macro(game_add_tests)
+    # The matched functions as one object library: the same objects go into ddraw.dll (with ZEUS_MATCHED), the offline
+    # tests and the offline comparison. Compiled with ddraw's own options plus five that keep clang from reading the
+    # text differently from the original's compiler (signed and pointer overflow wraps, no type-based aliasing, null checks
+    # kept, loops without side effects may run forever), for these files only.
+    if(ZEUS_HAVE_MATCHED)
+        add_library(zeus_matched OBJECT src/games/zeus/reimpl/matched/matched.cpp)
+        target_include_directories(zeus_matched PRIVATE src)
+        target_compile_options(zeus_matched PRIVATE -Wall -Wextra -g -fno-exceptions
+            -fwrapv -fwrapv-pointer -fno-strict-aliasing -fno-delete-null-pointer-checks -fno-finite-loops)
+    endif()
     # games/zeus/reimpl/calc_direction: our three direction functions against the results the disassembly gives,
     # every branch mark reached (no game, no DLL).
     add_executable(test_calc_direction src/games/zeus/reimpl/test_calc_direction.cpp
@@ -83,7 +112,8 @@ macro(game_add_tests)
     # the results the disassembly gives and a second model; no byte written; every branch mark reached (no game, no
     # DLL).
     add_executable(test_building_queries src/games/zeus/reimpl/test_building_queries.cpp
-        src/games/zeus/reimpl/building_queries.cpp src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/games/zeus/reimpl/building_queries.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
         src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
         src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
     target_include_directories(test_building_queries PRIVATE src)
@@ -131,7 +161,8 @@ macro(game_add_tests)
     # arguments and order; only the declared bytes change; every branch mark reached (no game, no DLL).
     add_executable(test_day_slot_helpers src/games/zeus/reimpl/test_day_slot_helpers.cpp
         src/games/zeus/reimpl/day_slot_helpers.cpp src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/storage_goods.cpp
-        src/games/zeus/reimpl/building_queries.cpp src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/games/zeus/reimpl/building_queries.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
         src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
         src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
     target_include_directories(test_day_slot_helpers PRIVATE src)
@@ -159,8 +190,14 @@ macro(game_add_tests)
         src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp
         src/core/log.cpp src/core/platform/affinity.cpp src/core/platform/exe_identity.cpp src/core/game.cpp
         src/core/ui/notice_text.cpp
-        $<FILTER:$<TARGET_OBJECTS:ddraw>,INCLUDE,/src/games/zeus/reimpl/[a-z_]+\.cpp\.obj$>)
+        $<FILTER:$<TARGET_OBJECTS:ddraw>,INCLUDE,/src/games/zeus/reimpl/[a-z_]+\.cpp\.obj$>
+        ${ZEUS_MATCHED_OBJECTS})
     add_dependencies(offline_compare ddraw)
+    if(ZEUS_HAVE_MATCHED)
+        target_compile_definitions(offline_compare PRIVATE ZEUS_MATCHED)
+        target_compile_definitions(test_building_queries PRIVATE ZEUS_MATCHED_TESTS)
+        target_compile_definitions(test_day_slot_helpers PRIVATE ZEUS_MATCHED_TESTS)
+    endif()
     target_include_directories(offline_compare PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated/offline
         third_party/minhook/src/hde)
     target_link_options(offline_compare PRIVATE -static -Wl,--image-base=0x60000000 -Wl,--disable-dynamicbase)
@@ -198,6 +235,7 @@ macro(game_add_tests)
         src/games/zeus/game_menu.cpp src/games/zeus/painter.cpp src/core/options/pause_menu.cpp
         src/core/options/menu.cpp src/core/options/menu_text.cpp src/core/options/option_text.cpp
         src/core/options/game_options.cpp src/core/options/display_dialog.cpp
+        src/core/options/updates.cpp src/core/platform/shell_open.cpp
         src/core/options/setting_rows.cpp src/core/options/hotkeys_page.cpp src/core/options/options_host.cpp src/core/options/window.cpp src/core/display/common_sizes.cpp
         src/games/zeus/options_window.cpp src/games/zeus/options_text.cpp src/games/zeus/options_entry.cpp
         src/core/ui/dropdown_hit.cpp src/games/zeus/options_original.cpp src/games/zeus/display_options.cpp

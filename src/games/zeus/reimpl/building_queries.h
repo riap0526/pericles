@@ -1,7 +1,7 @@
-// Six queries of Zeus.exe 2.1.4.0 over the building array, our own implementation (core/reimpl): which building is
-// the main one of a building spread over several tiles, how many loads of one good a storage building holds, and four
-// building type predicates. They read the building array (or only their argument) and write nothing. Without the
-// environment variables core/reimpl reads, none of this runs.
+// Five queries of Zeus.exe 2.1.4.0 over the building array, our own implementation (core/reimpl): which building is
+// the main one of a building spread over several tiles, how many loads of one good a storage building holds, and
+// three building type predicates (the fourth, 0x40bcf0, is a matched function: matched/). They read the building
+// array and write nothing. Without the environment variables core/reimpl reads, none of this runs.
 #pragma once
 
 #include "core/reimpl/reimpl.h"
@@ -24,8 +24,6 @@ int __cdecl BuildingMain(int building);
 int __cdecl BuildingStorageAmount(int building, int resource);
 // 0x4e8d50 (building): al = 1 when the type is 0x54 .. 0x62; the rest of eax is the sign-extended type's.
 int __cdecl BuildingIsSanctuary(int building);
-// 0x40bcf0 (type): eax = 1 when the argument is 0x3f or 0x40, else 0.
-int __cdecl BuildingTypeIsAgora(int type);
 // 0x40bcc0 (building): al = 1 when the type word is 0x40; the rest of eax is the argument times 35's.
 int __cdecl BuildingIsGrandAgora(int building);
 // 0x40bc90 (building): al = 1 when the type word is 0x3f; the rest of eax as above.
@@ -34,7 +32,6 @@ int __cdecl BuildingIsCommonAgora(int building);
 extern const core::reimpl::Replaced kBuildingMain;
 extern const core::reimpl::Replaced kBuildingStorageAmount;
 extern const core::reimpl::Replaced kBuildingIsSanctuary;
-extern const core::reimpl::Replaced kBuildingTypeIsAgora;
 extern const core::reimpl::Replaced kBuildingIsGrandAgora;
 extern const core::reimpl::Replaced kBuildingIsCommonAgora;
 

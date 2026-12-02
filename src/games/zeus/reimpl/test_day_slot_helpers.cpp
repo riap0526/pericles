@@ -5,8 +5,12 @@
 // (by what each function means, not instruction by instruction), with the callees' calls, their arguments and their
 // order; after every call, every byte that changed in the watched ranges must be one the registration declares; every
 // branch mark reached. This checks our code against our reading of the original; that it is the same as the original
-// is shown by the comparison with the exe's own code and in the game.
+// is shown by the comparison with the exe's own code and in the game. Four of the 19 are matched functions
+// (matched/): the same cases and model, without branch marks.
 #include "games/zeus/reimpl/day_slot_helpers.h"
+#if defined(ZEUS_MATCHED_TESTS)
+#include "games/zeus/reimpl/matched/matched.h"
+#endif
 
 #include "core/diag/autorun.h"
 #include "core/hook/site.h"
@@ -205,12 +209,27 @@ enum Fn {
     kCount57,
     kFnCount,
 };
+// The four matched functions (matched/) are in this test only when that folder is (not in the public repository).
+#if defined(ZEUS_MATCHED_TESTS)
+#define MATCHED_REG(x) &zr::x
+#else
+#define MATCHED_REG(x) nullptr
+#endif
+constexpr bool Present(int f)
+{
+#if defined(ZEUS_MATCHED_TESTS)
+    static_cast<void>(f);
+    return true;
+#else
+    return f != kProgress && f != kFigureCount && f != kCheckFigure && f != kNonzero;
+#endif
+}
 const ri::Replaced &Reg(int f)
 {
     static const ri::Replaced *const all[kFnCount] = {
-        &zr::kBuildingPairRoadAccessTile, &zr::kBuildingPairHasRoadAccess, &zr::kWorkshopProgressFull,
-        &zr::kWorkshopStartNextBatch,     &zr::kWorkshopNeedsMaterial,     &zr::kFigureCountOfBuilding,
-        &zr::kBuildingCheckFigure,        &zr::kCountNonzeroPair,          &zr::kStoragePickGoodToGet,
+        &zr::kBuildingPairRoadAccessTile, &zr::kBuildingPairHasRoadAccess, MATCHED_REG(kWorkshopProgressFull),
+        &zr::kWorkshopStartNextBatch,     &zr::kWorkshopNeedsMaterial,     MATCHED_REG(kFigureCountOfBuilding),
+        MATCHED_REG(kBuildingCheckFigure), MATCHED_REG(kCountNonzeroPair), &zr::kStoragePickGoodToGet,
         &zr::kStoragePickGoodToEmpty,     &zr::kAgoraGoodSetting,          &zr::kAgoraStallsStock,
         &zr::kAgoraStallsCostSum,         &zr::kHouseConsumeGoods,         &zr::kHouseCheckTile,
         &zr::kHouseResetDayCounters,      &zr::kCityResetPairIfValid,      &zr::kDayResetScratch,
@@ -222,12 +241,16 @@ int Ours(int f, int a, int b, int c)
     switch (f) {
     case kRoadTile: return zr::BuildingPairRoadAccessTile(a, b, c);
     case kRoadHas: return zr::BuildingPairHasRoadAccess(a, b, c);
-    case kProgress: return zr::WorkshopProgressFull(a);
+#if defined(ZEUS_MATCHED_TESTS)
+    case kProgress: return zr::matched::workshop_progress_full(a);
+#endif
     case kNextBatch: return zr::WorkshopStartNextBatch(a);
     case kMaterial: return zr::WorkshopNeedsMaterial(a);
-    case kFigureCount: return zr::FigureCountOfBuilding(a, b);
-    case kCheckFigure: return zr::BuildingCheckFigure(a, b, c);
-    case kNonzero: return zr::CountNonzeroPair(a, b);
+#if defined(ZEUS_MATCHED_TESTS)
+    case kFigureCount: return zr::matched::figure_count_of_building(a, b);
+    case kCheckFigure: return zr::matched::building_check_figure(a, b, c);
+    case kNonzero: return zr::matched::count_nonzero_pair(a, b);
+#endif
     case kGet: return zr::StoragePickGoodToGet(a, b);
     case kEmpty: return zr::StoragePickGoodToEmpty(a, b);
     case kSetting: return zr::AgoraGoodSetting(a, b);
@@ -600,6 +623,9 @@ Outcome RunOurs(int f, int a, int b, int c)
 // Ours against the model on the current state; the state put back. False when anything differs.
 bool Against(int f, int a, int b, int c, bool inDomain, const char *what)
 {
+    if (!Present(f)) {
+        return true;
+    }
     const std::vector<u8> before = Save();
     const Outcome o = RunOurs(f, a, b, c);
     Load(before);
@@ -623,6 +649,9 @@ bool Against(int f, int a, int b, int c, bool inDomain, const char *what)
 // One hand-written case: the whole eax as a literal, and the model agreeing.
 void Case(int f, int a, int b, int c, u32 eax, const char *what)
 {
+    if (!Present(f)) {
+        return;
+    }
     const std::vector<u8> before = Save();
     const Outcome o = RunOurs(f, a, b, c);
     Load(before);
@@ -1067,9 +1096,9 @@ int main()
         {"workshop_progress_full", 0x4855d0, {0x8b, 0x4c, 0x24, 0x04, 0x8d, 0x04, 0xcd, 0x00}, 1, ri::Kind::kPure, 0},
         {"workshop_start_next_batch", 0x485610, {0x8b, 0x4c, 0x24, 0x04, 0x8d, 0x04, 0xcd, 0x00}, 1, ri::Kind::kStateful, 6},
         {"workshop_needs_material", 0x485310, {0x8b, 0x4c, 0x24, 0x04, 0x8d, 0x04, 0xcd, 0x00}, 1, ri::Kind::kPure, 9},
-        {"figure_count_of_building", 0x48ced0, {0x8b, 0x54, 0x24, 0x08, 0x53, 0x56, 0x8b, 0x74}, 2, ri::Kind::kPure, 8},
-        {"building_check_figure", 0x48cf10, {0x56, 0x8b, 0x74, 0x24, 0x08, 0x57, 0x8d, 0x04}, 3, ri::Kind::kStateful, 10},
-        {"count_nonzero_pair", 0x48a120, {0x8b, 0x4c, 0x24, 0x04, 0x33, 0xc0, 0x85, 0xc9}, 2, ri::Kind::kPure, 4},
+        {"figure_count_of_building", 0x48ced0, {0x8b, 0x54, 0x24, 0x08, 0x53, 0x56, 0x8b, 0x74}, 2, ri::Kind::kPure, 0},
+        {"building_check_figure", 0x48cf10, {0x56, 0x8b, 0x74, 0x24, 0x08, 0x57, 0x8d, 0x04}, 3, ri::Kind::kStateful, 0},
+        {"count_nonzero_pair", 0x48a120, {0x8b, 0x4c, 0x24, 0x04, 0x33, 0xc0, 0x85, 0xc9}, 2, ri::Kind::kPure, 0},
         {"storage_pick_good_to_get", 0x48a580, {0x83, 0xec, 0x08, 0x53, 0x8b, 0x5c, 0x24, 0x10}, 2, ri::Kind::kStateful, 65},
         {"storage_pick_good_to_empty", 0x48aeb0, {0x53, 0x8b, 0x5c, 0x24, 0x08, 0x56, 0x57, 0x8d}, 2, ri::Kind::kStateful, 20},
         {"agora_good_setting", 0x40cd60, {0x8b, 0x4c, 0x24, 0x04, 0x8b, 0x54, 0x24, 0x08}, 2, ri::Kind::kStateful, 8},
@@ -1083,6 +1112,9 @@ int main()
         {"figure_count_type_57", 0x4df3c0, {0x32, 0xd2, 0x32, 0xc9, 0x88, 0x15, 0xb9, 0xb0}, 0, ri::Kind::kStateful, 10},
     };
     for (int f = 0; f < kFnCount; ++f) {
+        if (!Present(f)) {
+            continue;
+        }
         const R &x = regs[f];
         const ri::Replaced &r = Reg(f);
         char line[200];
@@ -1098,6 +1130,9 @@ int main()
     {
         bool ok = true;
         for (int f = 0; f < kFnCount; ++f) {
+            if (!Present(f)) {
+                continue;
+            }
             const ri::Replaced &r = Reg(f);
             for (int k = 0; k < r.calls.count; ++k) {
                 ok = ok && !(r.calls.list[k].kind == ri::CalleeKind::kTwice && r.impl.kind == ri::Kind::kPure);
@@ -1151,6 +1186,9 @@ int main()
     Check(wrong == 0, line);
 
     for (int f = 0; f < kFnCount; ++f) {
+        if (!Present(f)) {
+            continue;
+        }
         const ri::Replaced &r = Reg(f);
         std::string unreached;
         for (int k = 0; k < r.branches.count; ++k) {

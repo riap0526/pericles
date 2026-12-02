@@ -62,21 +62,12 @@ constexpr DWORD kCityPair = 0xfeb27c;             // two dwords
 int __cdecl BuildingPairRoadAccessTile(int x, int y, int direction);
 // 0x4a3c90 (x, y, direction): the same two questions; eax = 1 when either answers non-zero, else 0.
 int __cdecl BuildingPairHasRoadAccess(int x, int y, int direction);
-// 0x4855d0 (building): eax = 1 when +0x54 is at least 0xa0 (0x140 when +0x12 is not 0).
-int __cdecl WorkshopProgressFull(int building);
 // 0x485610 (building): +0x54 = 0; with +0x12 and +0x3c both non-zero, +0x3c is lowered by 100 (400 for type 0x37).
 // eax is the record's offset (building * 0x118).
 int __cdecl WorkshopStartNextBatch(int building);
 // 0x485310 (building): al = 1 when +0x12 is not 0 and +0x3c is below a batch (400 for type 0x37, else 100); the rest
 // of eax is the record's offset's.
 int __cdecl WorkshopNeedsMaterial(int building);
-// 0x48ced0 (building, type): how many figures 1 .. 1999 are in state 1, of that type and belong to the building.
-int __cdecl FigureCountOfBuilding(int building, int type);
-// 0x48cf10 (building, type a, type b): 1 when the figure in +0xb8 is in use, of one of the two types and belongs to
-// the building; else 0, and +0xb8 is cleared unless it was 0 or less already.
-int __cdecl BuildingCheckFigure(int building, int typeA, int typeB);
-// 0x48a120 (a, b): how many of the two are not 0.
-int __cdecl CountNonzeroPair(int a, int b);
 // 0x48a580 (building, flag): -1 when the storage building fetches nothing; 0 after writing the good to fetch into
 // 0x91ea0c (only with a non-zero flag); else the good of the first space to empty, or -1.
 int __cdecl StoragePickGoodToGet(int building, int flag);
@@ -109,12 +100,8 @@ extern const core::site::Site kTypeIsStallSite;      // 0x40aa20 (building type)
 
 extern const core::reimpl::Replaced kBuildingPairRoadAccessTile;
 extern const core::reimpl::Replaced kBuildingPairHasRoadAccess;
-extern const core::reimpl::Replaced kWorkshopProgressFull;
 extern const core::reimpl::Replaced kWorkshopStartNextBatch;
 extern const core::reimpl::Replaced kWorkshopNeedsMaterial;
-extern const core::reimpl::Replaced kFigureCountOfBuilding;
-extern const core::reimpl::Replaced kBuildingCheckFigure;
-extern const core::reimpl::Replaced kCountNonzeroPair;
 extern const core::reimpl::Replaced kStoragePickGoodToGet;
 extern const core::reimpl::Replaced kStoragePickGoodToEmpty;
 extern const core::reimpl::Replaced kAgoraGoodSetting;

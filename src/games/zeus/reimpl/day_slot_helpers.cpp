@@ -78,11 +78,6 @@ constexpr u32 Field(u32 building, DWORD field)
 {
     return Rec(building) + kBuildings + field;
 }
-// figure * 0x184 as the original computes it (* 3, << 5, + figure, << 2).
-constexpr u32 FigureRec(u32 figure)
-{
-    return figure * 97u * 4u;
-}
 // A storage record's setting of a good: [good + record * 67 * 4 + 0x921502].
 constexpr u32 Setting(u32 record, u32 good)
 {
@@ -154,16 +149,6 @@ int __cdecl BuildingPairHasRoadAccess(int x, int y, int direction)
     return second != 0 ? 1 : 0;                                       // 0x4a3ce1: the answer made 0 or 1
 }
 
-// 0x4855d0. No conditional jump.
-int __cdecl WorkshopProgressFull(int building)
-{
-    const u32 rec = Rec(U(building));
-    const u16 ax = Word(rec + kBuildings + kBuildingResource);          // 0x4855e3
-    const s32 ecx = SignedWord(rec + kBuildings + kBuildingProgress);   // 0x4855ea
-    const s32 limit = ax != 0 ? 0x140 : 0xa0;                           // 0x4855f1: without a jump, on the 16 bits
-    return ecx >= limit ? 1 : 0;                                        // 0x485602: signed, without a jump
-}
-
 // 0x485610.
 int __cdecl WorkshopStartNextBatch(int building)
 {
@@ -230,109 +215,6 @@ int __cdecl WorkshopNeedsMaterial(int building)
     }
     Branch(8);
     return S(high | 1u); // 0x485356
-}
-
-// 0x48ced0. A loop of a fixed length tested at the bottom.
-int __cdecl FigureCountOfBuilding(int building, int type)
-{
-    u32 edi = 0;
-    u32 ecx = kFigures + kFigureSize; // 0x48cedd: figure 1 (0xdbd916)
-    const u32 end = kFigures + kFigureCount * kFigureSize; // 0xe7aed2
-    for (;;) {
-        if (Byte(ecx + kFigureState) != 1) { // 0x48cee7
-            Branch(0);
-        }
-        else {
-            Branch(1);
-            if (static_cast<u32>(Byte(ecx + kFigureType)) != U(type)) { // 0x48ceef
-                Branch(2);
-            }
-            else {
-                Branch(3);
-                if (SignedWord(ecx + kFigureBuilding) != building) { // 0x48cef7
-                    Branch(4);
-                }
-                else {
-                    Branch(5);
-                    ++edi; // 0x48cef9
-                }
-            }
-        }
-        ecx += kFigureSize;       // 0x48cefa
-        if (S(ecx) < S(end)) {    // 0x48cf06
-            Branch(6);
-            continue;
-        }
-        Branch(7);
-        break;
-    }
-    return S(edi);
-}
-
-// 0x48cf10.
-int __cdecl BuildingCheckFigure(int building, int typeA, int typeB)
-{
-    const u32 field = Field(U(building), kBuildingFigure);
-    const s32 figure = SignedWord(field); // 0x48cf22
-    if (figure > 0) {                     // 0x48cf2d (signed)
-        Branch(0);
-    }
-    else {
-        Branch(1);
-        return 0;
-    }
-    const u32 rec = FigureRec(U(figure)); // 0x48cf34 .. 0x48cf3f
-    if (Byte(rec + kFigures + kFigureState) != 0) { // 0x48cf4a
-        Branch(2);
-    }
-    else {
-        Branch(3);
-        SetWord(field, 0); // 0x48cf4d
-        return 0;
-    }
-    const u32 type = Byte(rec + kFigures + kFigureType); // 0x48cf61
-    if (type == U(typeA)) {                              // 0x48cf69
-        Branch(4);
-    }
-    else {
-        Branch(5);
-        if (type == U(typeB)) { // 0x48cf6f
-            Branch(6);
-        }
-        else {
-            Branch(7);
-            SetWord(field, 0); // 0x48cf72
-            return 0;
-        }
-    }
-    if (SignedWord(rec + kFigures + kFigureBuilding) == building) { // 0x48cf89
-        Branch(8);
-        return 1;
-    }
-    Branch(9);
-    SetWord(field, 0); // 0x48cf8c
-    return 0;
-}
-
-// 0x48a120.
-int __cdecl CountNonzeroPair(int a, int b)
-{
-    u32 eax = 0;
-    if (a == 0) { // 0x48a128
-        Branch(0);
-    }
-    else {
-        Branch(1);
-        eax = 1;
-    }
-    if (b == 0) { // 0x48a135
-        Branch(2);
-    }
-    else {
-        Branch(3);
-        ++eax;
-    }
-    return S(eax);
 }
 
 // 0x48a580. The spaces of a storage building are walked through +0x3a, 8 of them or 15 (types 0x3d and 0x3e). With a
@@ -1115,7 +997,6 @@ const Region kRoadWrites[] = {{kRoadAccessResult, 8}};
 // One field of every building.
 const Region kBatchWrites[] = {{kBuildings + kBuildingLoads, 2, kBuildingSize, kBuildingCount},
                                {kBuildings + kBuildingProgress, 2, kBuildingSize, kBuildingCount}};
-const Region kFigureFieldWrites[] = {{kBuildings + kBuildingFigure, 2, kBuildingSize, kBuildingCount}};
 const Region kGoodToGetWrites[] = {{kStorageGoodToGet, 4}};
 // Four of the queries write nothing themselves and call originals that write nothing (building_cost with kind 5,
 // the 1 .. 8 test, the stall type test, science_names: their code reads only). They are registered as stateful all
@@ -1153,21 +1034,12 @@ const Replaced kBuildingPairHasRoadAccess{"building_pair_has_road_access", 0x4a3
                                           {0x8b, 0x44, 0x24, 0x0c, 0x53, 0x8b, 0x5c, 0x24}, Cdecl(3),
                                           Stateful(&BuildingPairHasRoadAccess, kRoadWrites), Calls(kRoadCallees),
                                           Branches(2)};
-const Replaced kWorkshopProgressFull{"workshop_progress_full", 0x4855d0, {0x8b, 0x4c, 0x24, 0x04, 0x8d, 0x04, 0xcd, 0x00},
-                                     Cdecl(1), Pure(&WorkshopProgressFull), Branches(0)};
 const Replaced kWorkshopStartNextBatch{"workshop_start_next_batch", 0x485610,
                                        {0x8b, 0x4c, 0x24, 0x04, 0x8d, 0x04, 0xcd, 0x00}, Cdecl(1),
                                        Stateful(&WorkshopStartNextBatch, kBatchWrites), Branches(6)};
 const Replaced kWorkshopNeedsMaterial{"workshop_needs_material", 0x485310,
                                       {0x8b, 0x4c, 0x24, 0x04, 0x8d, 0x04, 0xcd, 0x00}, Cdecl(1),
                                       Pure(&WorkshopNeedsMaterial), Branches(9)};
-const Replaced kFigureCountOfBuilding{"figure_count_of_building", 0x48ced0,
-                                      {0x8b, 0x54, 0x24, 0x08, 0x53, 0x56, 0x8b, 0x74}, Cdecl(2),
-                                      Pure(&FigureCountOfBuilding), Branches(8)};
-const Replaced kBuildingCheckFigure{"building_check_figure", 0x48cf10, {0x56, 0x8b, 0x74, 0x24, 0x08, 0x57, 0x8d, 0x04},
-                                    Cdecl(3), Stateful(&BuildingCheckFigure, kFigureFieldWrites), Branches(10)};
-const Replaced kCountNonzeroPair{"count_nonzero_pair", 0x48a120, {0x8b, 0x4c, 0x24, 0x04, 0x33, 0xc0, 0x85, 0xc9},
-                                 Cdecl(2), Pure(&CountNonzeroPair), Branches(4)};
 const Replaced kStoragePickGoodToGet{"storage_pick_good_to_get", 0x48a580,
                                      {0x83, 0xec, 0x08, 0x53, 0x8b, 0x5c, 0x24, 0x10}, Cdecl(2),
                                      Stateful(&StoragePickGoodToGet, kGoodToGetWrites), Calls(kGetCallees),

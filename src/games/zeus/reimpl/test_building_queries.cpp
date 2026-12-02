@@ -6,7 +6,11 @@
 // arrays against a model written a second way (the record address as building * 0x118 in 64 bits, taken modulo 2^32);
 // no byte of the copy changes in any call; every branch mark reached. This checks our code against our reading of the
 // original; that it is the same as the original is shown in the game (the comparison and the scan of core/reimpl).
+// The type test of 0x40bcf0 is a matched function (matched/): the same cases, no branch marks.
 #include "games/zeus/reimpl/building_queries.h"
+#if defined(ZEUS_MATCHED_TESTS)
+#include "games/zeus/reimpl/matched/matched.h"
+#endif
 
 #include "core/diag/autorun.h"
 #include "core/hook/site.h"
@@ -325,27 +329,28 @@ void SanctuaryCases(std::vector<long> &t)
     One(n, "building 4000", 4, t, 0, {1, 0, 0, 0}, f, 4000);
 }
 
+#if defined(ZEUS_MATCHED_TESTS)
 void AgoraTypeCases(std::vector<long> &t)
 {
-    // marks 0 is 0x3f, 1 not, 2 is 0x40, 3 not
-    const auto f = &zr::BuildingTypeIsAgora;
+    // A matched function (matched/): no branch marks; the offline comparison reaches every run of the original's code.
+    const auto f = &zr::matched::building_type_is_agora;
     const char *n = "agora type";
     Clear();
     const struct {
         s32 type;
         u32 eax;
-        std::vector<long> marks;
     } kCases[] = {
-        {0x3e, 0, {0, 1, 0, 1}}, {0x3f, 1, {1, 0, 0, 0}},         {0x40, 1, {0, 1, 1, 0}},
-        {0x41, 0, {0, 1, 0, 1}}, {0x1003f, 0, {0, 1, 0, 1}},      {0x10040, 0, {0, 1, 0, 1}},
-        {-1, 0, {0, 1, 0, 1}},   {static_cast<s32>(0x8000003f), 0, {0, 1, 0, 1}}, {0, 0, {0, 1, 0, 1}},
+        {0x3e, 0}, {0x3f, 1},      {0x40, 1},    {0x41, 0},
+        {0x1003f, 0}, {0x10040, 0}, {-1, 0},     {static_cast<s32>(0x8000003f), 0},
+        {0, 0},
     };
     char what[80];
     for (const auto &c : kCases) {
         std::snprintf(what, sizeof what, "type 0x%08x (only the argument, all 32 bits)", static_cast<u32>(c.type));
-        One(n, what, 4, t, c.eax, c.marks, f, c.type);
+        One(n, what, 0, t, c.eax, {}, f, c.type);
     }
 }
+#endif
 
 void AgoraCases(std::vector<long> &tg, std::vector<long> &tc)
 {
@@ -426,10 +431,12 @@ u32 ModelSanctuary(u32 b)
     const s32 type = static_cast<s16>(Word(Field(b, kLitType)));
     return (static_cast<u32>(type) & 0xffffff00u) | (type >= 0x54 && type <= 0x62 ? 1u : 0u);
 }
+#if defined(ZEUS_MATCHED_TESTS)
 u32 ModelAgoraType(u32 type)
 {
     return type == 0x3f || type == 0x40 ? 1u : 0u;
 }
+#endif
 u32 ModelTypeIs(u32 b, u16 value)
 {
     const u32 high = static_cast<u32>((static_cast<u64>(b) * 35u) & 0xffffff00u);
@@ -473,7 +480,12 @@ void Random()
             wrong[1] += static_cast<u32>(zr::BuildingStorageAmount(static_cast<int>(b), static_cast<int>(good))) !=
                         ModelStorage(b, good);
             wrong[2] += static_cast<u32>(zr::BuildingIsSanctuary(static_cast<int>(b))) != ModelSanctuary(b);
-            wrong[3] += static_cast<u32>(zr::BuildingTypeIsAgora(static_cast<int>(type))) != ModelAgoraType(type);
+#if defined(ZEUS_MATCHED_TESTS)
+            wrong[3] +=
+                static_cast<u32>(zr::matched::building_type_is_agora(static_cast<int>(type))) != ModelAgoraType(type);
+#else
+            static_cast<void>(type);
+#endif
             wrong[4] += static_cast<u32>(zr::BuildingIsGrandAgora(static_cast<int>(b))) != ModelTypeIs(b, 0x40);
             wrong[5] += static_cast<u32>(zr::BuildingIsCommonAgora(static_cast<int>(b))) != ModelTypeIs(b, 0x3f);
             calls += 6;
@@ -526,8 +538,10 @@ int main()
          reinterpret_cast<const void *>(&zr::BuildingStorageAmount)},
         {&zr::kBuildingIsSanctuary, "building_is_sanctuary", 0x4e8d50, {0x8b, 0x4c, 0x24, 0x04, 0x8d, 0x04, 0xcd, 0x00},
          1, 4, reinterpret_cast<const void *>(&zr::BuildingIsSanctuary)},
+#if defined(ZEUS_MATCHED_TESTS)
         {&zr::kBuildingTypeIsAgora, "building_type_is_agora", 0x40bcf0, {0x8b, 0x44, 0x24, 0x04, 0x83, 0xf8, 0x3f, 0x74},
-         1, 4, reinterpret_cast<const void *>(&zr::BuildingTypeIsAgora)},
+         1, 0, reinterpret_cast<const void *>(&zr::matched::building_type_is_agora)},
+#endif
         {&zr::kBuildingIsGrandAgora, "building_is_grand_agora", 0x40bcc0,
          {0x8b, 0x4c, 0x24, 0x04, 0x8d, 0x04, 0xcd, 0x00}, 1, 2,
          reinterpret_cast<const void *>(&zr::BuildingIsGrandAgora)},
@@ -562,8 +576,10 @@ int main()
     AllMarks("storage", tStorage, zr::kBuildingStorageAmount.branches.count);
     SanctuaryCases(tSanctuary);
     AllMarks("sanctuary", tSanctuary, zr::kBuildingIsSanctuary.branches.count);
+#if defined(ZEUS_MATCHED_TESTS)
     AgoraTypeCases(tAgoraType);
     AllMarks("agora type", tAgoraType, zr::kBuildingTypeIsAgora.branches.count);
+#endif
     AgoraCases(tGrand, tCommon);
     AllMarks("grand agora", tGrand, zr::kBuildingIsGrandAgora.branches.count);
     AllMarks("common agora", tCommon, zr::kBuildingIsCommonAgora.branches.count);
