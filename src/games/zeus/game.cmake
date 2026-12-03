@@ -30,6 +30,7 @@ set(GAME_SOURCES
     src/games/zeus/reimpl/storage_goods.cpp
     src/games/zeus/reimpl/figure_services.cpp
     src/games/zeus/reimpl/day_slot_helpers.cpp
+    src/games/zeus/reimpl/warning_checks.cpp
     src/games/zeus/anim_clock.cpp
     src/games/zeus/diag.cpp
     src/games/zeus/state_check.cpp
@@ -58,6 +59,7 @@ set(GAME_SOURCES
     src/games/zeus/side_panel.cpp
     src/games/zeus/side_panel_layout.cpp
     src/games/zeus/side_extras.cpp
+    src/games/zeus/side_info.cpp
     src/games/zeus/sidebar_space.cpp
 )
 
@@ -171,6 +173,16 @@ macro(game_add_tests)
     target_include_directories(test_day_slot_helpers PRIVATE src)
     target_link_options(test_day_slot_helpers PRIVATE -static)
     target_link_libraries(test_day_slot_helpers PRIVATE minhook)
+    # games/zeus/reimpl/warning_checks: the five checks that post a city warning on a copy of the game's address range
+    # with fake original callees, against the results the disassembly gives: the warnings posted and their arguments,
+    # the reason check asked, only the declared byte changes; every branch mark reached (no game, no DLL).
+    add_executable(test_warning_checks src/games/zeus/reimpl/test_warning_checks.cpp
+        src/games/zeus/reimpl/warning_checks.cpp src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_warning_checks PRIVATE src)
+    target_link_options(test_warning_checks PRIVATE -static)
+    target_link_libraries(test_warning_checks PRIVATE minhook)
     # games/zeus/reimpl/offline_compare and core/reimpl/offline: our implementations against Zeus.exe's own machine
     # code, call by call (no game, no DLL; it needs your own Zeus.exe 2.1.4.0, checked by its SHA-256, except for
     # --self-test). It links the very object files of games/zeus/reimpl/ that ddraw.dll is linked from, so what it
@@ -233,7 +245,7 @@ macro(game_add_tests)
         src/games/zeus/timing.cpp src/games/zeus/anim_clock.cpp src/games/zeus/state_check.cpp
         src/games/zeus/trace.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/platform/exe_identity.cpp
         src/games/zeus/resolution.cpp src/games/zeus/side_panel_layout.cpp src/core/ui/message_rows.cpp
-        src/games/zeus/side_extras.cpp src/games/zeus/sidebar_space.cpp src/core/ui/side_extras.cpp
+        src/games/zeus/side_extras.cpp src/games/zeus/sidebar_space.cpp src/games/zeus/side_info.cpp src/core/ui/side_extras.cpp src/core/ui/side_rows.cpp
         src/games/zeus/world_map.cpp
         src/games/zeus/intro.cpp
         src/games/zeus/keys.cpp src/core/input/keys.cpp

@@ -32,6 +32,10 @@
 #               building of two parts, workshops, figures, storage choices, agora stalls, houses, daily resets) on a
 #               copy of the game's address range with fake original callees: hand-written cases, random states
 #               against a second model, only the declared bytes written, every branch mark reached (no DLL)
+#   test_warning_checks games/zeus/reimpl/warning_checks: the five checks that post a city warning (food, unrest,
+#               hygiene, popularity, encounters of figures) on a copy of the game's address range with fake
+#               original callees: hand-written cases, the warnings posted and their arguments, only the declared
+#               byte written, every branch mark reached (no DLL)
 #   test_sg3   core/assets/sg3 on the player's own DATA\Zeus_Interface.sg3, if present (no DLL; nothing
 #               written)
 #   offline_compare --self-test  core/reimpl/offline: the offline comparison's own counter-examples on a fake exe of
@@ -60,6 +64,7 @@ Run 'test_desirability_route' 'emulated' @()
 Run 'test_storage_goods' 'emulated' @()
 Run 'test_figure_services' 'emulated' @()
 Run 'test_day_slot_helpers' 'emulated' @()
+Run 'test_warning_checks' 'emulated' @()
 Run 'offline_compare' 'emulated' @('--self-test')
 Run 'offline_compare' 'emulated' @('--hang-test')
 # Our implementations against the player's own Zeus.exe 2.1.4.0 (run_tests.ps1 -GamePath): the quick run, which must

@@ -13,5 +13,9 @@ extern const int kInputCount;
 // arguments each side calls them with are compared too.
 extern const core::reimpl::offline::CalleeArgs kCalleeArgs[];
 extern const int kCalleeArgCount;
+// The dwords in which an Effect callee leaves the address of a local variable of its own, which counts as the same
+// local in both sides although the number differs (core/reimpl/offline, StackAddress).
+extern const core::reimpl::offline::StackAddress kStackAddresses[];
+extern const int kStackAddressCount;
 
 } // namespace zeus::reimpl::offline

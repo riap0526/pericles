@@ -6,6 +6,7 @@
 #include "games/zeus/options_original.h"
 #include "games/zeus/painter.h"
 #include "games/zeus/resolution.h"
+#include "games/zeus/side_info.h"
 #include "games/zeus/side_panel.h"
 #include "games/zeus/sidebar_space.h"
 
@@ -39,6 +40,7 @@ constexpr int kScreenCity = 1;
 constexpr int kTextSpeedGroup = 45, kTextSpeed = 2; // Zeus_Text.eng: "Game speed"
 
 core::diag::Feature g_feature{"side panel extras (games/zeus/side_extras)"};
+core::diag::Feature g_rowsFeature{"side panel rows (games/zeus/side_info)"};
 
 bool ShownNow()
 {
@@ -95,11 +97,13 @@ void Redraw()
     *kScreenRedraw = 1;
 }
 
-// The information panel's small letters set close, as on the rest of the side panel. The inset panel is there already
+// The information panel's small letters set close, as on the rest of the side panel; the rows in the same letters (they are
+// drawn 3 higher than the top of their row, and so are the lines between them). The inset panel is there already
 // (games/zeus/resolution, games/zeus/side_panel).
 const se::Game kGame("zeus", g_feature, se::Look(se::Pads(10, 10, 8, 8, 8, 8), -3, 14, 5, 5, 0, 32), &ShownNow, &City,
                      &Canvas, nullptr, &Mouse, &zeus::options_original::GameSpeed, &zeus::options_original::SetGameSpeed,
-                     &Paused, &TogglePause, &SpeedLabel, &Begin, &Redraw);
+                     &Paused, &TogglePause, &SpeedLabel, &Begin, &Redraw, g_rowsFeature,
+                     core::ui::side_rows::Look(13, 13, 13, -3, -3, 8), &zeus::side_info::Read);
 
 const zeus::side_panel::Extras kExtras{&se::EveryDraw, &se::Input};
 

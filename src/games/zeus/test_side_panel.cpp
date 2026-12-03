@@ -78,6 +78,7 @@
 #include "core/log.h"
 #include "games/zeus/minimap_part.h"
 #include "games/zeus/side_panel.h"
+#include "games/zeus/sidebar_space.h"
 #include "games/zeus/side_panel_layout.h"
 #include "games/zeus/site.h"
 
@@ -2174,6 +2175,7 @@ void Box()
 void BoxTall()
 {
     BoxSetup();
+    zeus::sidebar_space::SetPanelWanted([] { return true; });
     At<int>(aDdHeight) = 1024;
     ColumnFrame(true);
     Check(TileAt(kSx + 9, 512) && TileAt(kSx + 11, 768) && TileAt(kSx + 11 + 172 - 16, 1024 - 16),

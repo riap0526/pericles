@@ -107,8 +107,11 @@ int FontOf(co::Font f)
     case co::Font::Accent:
     case co::Font::Disabled: return FontId(kFontGold); // no red font the size of the others
     case co::Font::Small:
-    case co::Font::SideLabel: return FontId(kFontSmall);
-    case co::Font::SideValue: return FontId(kFontSideValue);
+    case co::Font::SideLabel:
+    case co::Font::SideRowName: return FontId(kFontSmall);
+    case co::Font::SideValue:
+    case co::Font::SideRowValue:
+    case co::Font::SideRowWarning: return FontId(kFontSideValue); // no red of this size
     case co::Font::SideButton: return FontId(kFontSideButton);
     default: return FontId(kFontNormal); // Normal, Value, MenuItem, MenuItemHover
     }

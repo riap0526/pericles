@@ -229,6 +229,7 @@
 #include "games/zeus/resolution.h"
 #include "games/zeus/scroll.h"
 #include "games/zeus/side_extras.h"
+#include "games/zeus/side_info.h"
 #include "games/zeus/sidebar_space.h"
 #include "core/ui/side_extras.h"
 #include "core/assets/sg3.h"
@@ -250,6 +251,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstdio>
+#include <climits>
 #include <cstring>
 #include <string>
 
@@ -4600,6 +4602,460 @@ void SideExtras()
           "768 high: nothing, and no redraw asked for");
 }
 
+// The rows below the side panel from Zeus's memory (games/zeus/side_info): the unemployed, which invasions are shown (only
+// what the game has told: its +0x57) and the number its messages say, the sanctuaries. Nothing is written.
+BYTE *SideMem(DWORD address)
+{
+    return const_cast<BYTE *>(&At<BYTE>(address));
+}
+const char *__cdecl FakeLangSide(int group, int index)
+{
+    static const char *const kTexts[] = {"Zeus", "Poseidon", "Demeter", "Apollo", "Artemis", "Ares", "Aphrodite",
+                                         "Hermes", "Athena", "Hephaestus", "Dionysus", "Hades", "Hera", "Atlas"};
+    static const char *const kHeroes[] = {"Achilles", "Hercules", "Jason", "Odysseus", "Perseus", "Theseus", "Atalanta", "Bellerophon"};
+    if (group == 185 && index >= 0 && index < 8) {
+        return kHeroes[index];
+    }
+    return group == 157 && index >= 0 && index < 14 ? kTexts[index] : "";
+}
+
+// The heroes' rows: who is listed, and each of the eight statuses of 0x57c630. Leaves none behind.
+void SideHeroes()
+{
+    namespace sr = core::ui::side_rows;
+    const auto rows = [] {
+        sr::Data d;
+        zeus::side_info::Read(&d);
+        for (const sr::Block &b : d.blocks) {
+            if (b.title == "Heroes") {
+                return b.rows;
+            }
+        }
+        return std::vector<sr::Row>{};
+    };
+    const auto record = [](int h) { return SideMem(0xf0e4e8 + h * 0x1c); };
+    const auto figure = [](int f) { return SideMem(0xdbd788 + f * 0x184); };
+    const auto put = [](BYTE *at, int value) { *reinterpret_cast<int *>(at) = value; };
+    const auto put16 = [](BYTE *at, int value) { *reinterpret_cast<short *>(at) = static_cast<short>(value); };
+    for (int i = 0; i < 3; ++i) {
+        At<int>(0xffa450 + (i < 2 ? i * 4 : 0x60)) = -1;
+    }
+    const int hero = 4; // Perseus: hostile Demeter's monster 5, or monster 1 in the third place
+    BYTE *r = record(hero);
+    BYTE *hall = SideMem(0x92e658 + 300 * 0x118);
+    put(r + 4, 300);
+    r[0xc] = 1;
+    hall[0] = 1;
+    put16(hall + 0x10, 0x7d);
+    put16(hall + 0x12, hero);
+    Check(rows().empty(), "heroes: asked for, but not of this adventure: no row");
+    At<int>(0xffa450) = 2;
+    Check(rows().size() == 1 && rows()[0] == sr::Row{"Perseus", "Not ready"}, "heroes: a hostile god's monster's hero: listed, not ready");
+    At<int>(0xffa450) = 99;
+    At<int>(0xffa454) = 2;
+    Check(rows().size() == 1, "... in the second place");
+    At<int>(0xffa454) = -1;
+    At<int>(0xffa4b0) = 1;
+    Check(rows().size() == 1, "... a monster in the third");
+    At<int>(0xffa450) = 2;
+    Check(rows().size() == 1, "... in two places: once");
+    r[0xc] = 0;
+    Check(rows().empty(), "... not asked for: no row");
+    r[0xc] = 1;
+    put(r + 4, 0);
+    Check(rows().empty(), "... no hall: no row");
+    put(r + 4, 300);
+    put16(hall + 0x12, 5);
+    Check(rows().empty(), "... another hero's hall: no row");
+    put16(hall + 0x12, hero);
+    hall[0] = 0;
+    Check(rows().empty(), "... a hall no longer in use: no row");
+    hall[0] = 1;
+    const auto status = [&] { return rows().size() == 1 ? rows()[0].value : std::string("?"); };
+    r[0x12] = 1;
+    Check(status() == "Can come", "every condition met: can come");
+    r[0x18] = 1;
+    Check(status() == "Traveling", "sent for: traveling");
+    put(r, 77);
+    BYTE *f = figure(77);
+    f[0xa] = 0x45;
+    f[0xb] = hero;
+    f[0xe] = 0;
+    put16(f + 0x132, -1);
+    Check(status() == "Traveling", "a figure not in use: as without one");
+    f[0xe] = 1;
+    f[0xb] = 3;
+    Check(status() == "Traveling", "another hero's figure: as without one");
+    f[0xb] = hero;
+    f[0x38] = 8;
+    Check(status() == "In the city", "walking: in the city");
+    f[0x38] = 7;
+    Check(status() == "Resting", "in the hall: resting");
+    f[0x38] = 6;
+    Check(status() == "Resting", "just there: resting");
+    f[0x38] = 5;
+    put16(f + 0x82, 88);
+    figure(88)[0xa] = 0x43;
+    Check(status() == "In the city", "fighting a god: in the city");
+    figure(88)[0xa] = 0x44;
+    Check(status() == "Fighting", "fighting a monster");
+    put16(f + 0x82, 2000);
+    Check(status() == "In the city", "fighting a figure that cannot be: in the city");
+    BYTE *event = SideMem(0x9173f4 + 0x7c);
+    const BYTE kind = event[2];
+    put16(f + 0x132, 1);
+    event[2] = 4;
+    Check(status() == "On a quest", "its event a quest");
+    event[2] = 2;
+    Check(status() == "At war", "another event: at war");
+    event[2] = kind;
+    put16(f + 0x132, 2);
+    Check(status() == "In the city", "an event past the number of events: in the city");
+    put16(f + 0x132, 0x8c);
+    SideMem(0x91b7c4)[2] = 4;
+    Check(status() == "On a quest", "the fixed event");
+    SideMem(0x91b7c4)[2] = 0;
+    put(r, 2000);
+    Check(rows().empty() && LogContains("not shown: the heroes"), "a figure that cannot be: no heroes, one line in the log");
+    put(r, 0);
+    put(r + 4, -3);
+    Check(rows().empty(), "a hall that cannot be: no heroes");
+    put(r + 4, 0);
+    r[0xc] = 0;
+}
+
+// The heroes' rows for the fields real cities have, for every god and monster that brings a hero, and at the fields' limits.
+// Leaves none behind.
+void SideHeroSaves()
+{
+    namespace sr = core::ui::side_rows;
+    const auto set = [](DWORD at, int v) { *reinterpret_cast<int *>(SideMem(at)) = v; };
+    const auto set16 = [](DWORD at, int v) { *reinterpret_cast<short *>(SideMem(at)) = static_cast<short>(v); };
+    constexpr DWORD kRecords = 0xf0e4e8, kPeople = 0xdbd788, kHouses = 0x92e658, kEventList = 0x9173f4;
+    const std::vector<BYTE> events(SideMem(kEventList), SideMem(kEventList + 0x8d * 0x7c));
+    const int eventCount = At<int>(0x9173f0);
+    const auto clear = [&] {
+        std::memset(SideMem(kRecords), 0, 8 * 0x1c);
+        std::memset(SideMem(kEventList), 0, 0x8d * 0x7c);
+        set(0xffa450, -1);
+        set(0xffa454, -1);
+        set(0xffa4b0, -1);
+    };
+    const auto shown = [] {
+        sr::Data d;
+        zeus::side_info::Read(&d);
+        std::string s;
+        for (const sr::Block &b : d.blocks) {
+            for (const sr::Row &r : b.rows) {
+                if (b.title == "Heroes") {
+                    s += (s.empty() ? "" : "; ") + r.name + "=" + r.value;
+                }
+            }
+        }
+        return s;
+    };
+    struct Hero {
+        int hero, asked, worthy, sent, figure, hall; // the record; figure and hall 0: none
+        int act, event, target;                      // the figure
+    };
+    const auto put = [&](const Hero &h) {
+        const DWORD r = kRecords + h.hero * 0x1c;
+        set(r, h.figure);
+        set(r + 4, h.hall);
+        set(r + 8, h.hero);
+        *SideMem(r + 0xc) = static_cast<BYTE>(h.asked);
+        *SideMem(r + 0x12) = static_cast<BYTE>(h.worthy);
+        *SideMem(r + 0x18) = static_cast<BYTE>(h.sent);
+        if (h.hall) {
+            const DWORD b = kHouses + h.hall * 0x118;
+            *SideMem(b) = 1;
+            set16(b + 0x10, 0x7d);
+            set16(b + 0x12, h.hero);
+        }
+        if (h.figure) {
+            const DWORD f = kPeople + h.figure * 0x184;
+            *SideMem(f + 0xa) = 0x45;
+            *SideMem(f + 0xb) = static_cast<BYTE>(h.hero);
+            *SideMem(f + 0xe) = 1;
+            *SideMem(f + 0x38) = static_cast<BYTE>(h.act);
+            set16(f + 0x132, h.event);
+            set16(f + 0x82, h.target);
+        }
+    };
+
+    const struct {
+        const char *city;
+        int places[3], events, eventAt, eventKind;
+        std::vector<Hero> heroes;
+        const char *rows;
+    } cities[] = {
+        {"three heroes, two abroad", {12, 2, 11}, 120, 118, 1,
+         {{0, 1, 0, 0, 0, 1082, 0, 0, 0}, {4, 1, 1, 1, 391, 1083, 16, 118, 0}, {6, 1, 1, 1, 1050, 1084, 16, 118, 0}},
+         "Achilles=Not ready; Perseus=At war; Atalanta=At war"},
+        {"the same later: one back, one whose hall is gone", {12, 2, 11}, 122, 118, 1,
+         {{0, 1, 0, 0, 0, 1082, 0, 0, 0}, {4, 1, 1, 1, 391, 1083, 9, -1, 0}, {6, 1, 0, 0, 0, 0, 0, 0, 0}},
+         "Achilles=Not ready; Perseus=In the city"},
+        {"... and roaming", {12, 2, 11}, 122, 118, 1,
+         {{0, 1, 0, 0, 0, 1082, 0, 0, 0}, {4, 1, 1, 1, 391, 1083, 8, -1, 0}, {6, 1, 0, 0, 0, 0, 0, 0, 0}},
+         "Achilles=Not ready; Perseus=In the city"},
+        {"one hero in two of the places", {1, 4, 5}, 54, 0, 0,
+         {{4, 1, 1, 1, 809, 163, 8, -1, 0}, {5, 1, 1, 1, 1098, 874, 9, -1, 0}},
+         "Perseus=In the city; Theseus=In the city"},
+        {"a full list of events", {0, 7, 0}, 140, 0, 0, {{1, 1, 1, 1, 592, 2246, 8, -1, 0}}, "Hercules=In the city"},
+        {"sent for, no figure", {8, 9, 14}, 140, 0, 4, {{2, 1, 1, 1, 0, 2, 0, 0, 0}}, "Jason=Traveling"},
+        {"nobody asked for, old fields left", {10, 9, 0}, 38, 0, 0, {{2, 0, 1, 0, 0, 0, 0, 0, 0}}, ""},
+    };
+    for (const auto &c : cities) {
+        clear();
+        set(0xffa450, c.places[0]);
+        set(0xffa454, c.places[1]);
+        set(0xffa4b0, c.places[2]);
+        set(0x9173f0, c.events);
+        *SideMem(kEventList + c.eventAt * 0x7c + 2) = static_cast<BYTE>(c.eventKind);
+        for (const Hero &h : c.heroes) {
+            put(h);
+        }
+        char what[120];
+        std::snprintf(what, sizeof(what), "a real city's fields: %s", c.city);
+        const std::string got = shown();
+        Check(got == c.rows, what);
+        if (got != c.rows) {
+            std::printf("    got \"%s\"\n", got.c_str());
+        }
+    }
+
+    // Every god and monster: all eight heroes asked for, each with a hall; who is listed is whom that place brings.
+    clear();
+    const char *const names[] = {"Achilles", "Hercules", "Jason", "Odysseus", "Perseus", "Theseus", "Atalanta", "Bellerophon"};
+    for (int h = 0; h < 8; ++h) {
+        put(Hero{h, 1, 0, 0, 0, 300 + h, 0, 0, 0});
+    }
+    const int ofGod[] = {3, 4, 4, 3, 5, 2, 0, 5, 1, 2, 0, 1, 6, 7};
+    const int ofMonster[] = {1, 4, 1, 3, 5, 4, 5, 2, 2, 0, 3, 0, 6, 7, 6, 7};
+    const auto only = [&](DWORD place, int value, int hero) {
+        set(place, value);
+        const std::string s = shown();
+        set(place, -1);
+        return s == (hero < 0 ? std::string() : std::string(names[hero]) + "=Not ready");
+    };
+    bool gods = true, monsters = true, outside = true;
+    for (int g = 0; g < 14; ++g) {
+        gods = gods && only(0xffa450, g, ofGod[g]) && only(0xffa454, g, ofGod[g]);
+    }
+    for (int m = 0; m < 16; ++m) {
+        monsters = monsters && only(0xffa4b0, m, ofMonster[m]);
+    }
+    for (const int v : {-2, 14, 16, 17, 1000, INT_MIN, INT_MAX}) {
+        outside = outside && only(0xffa450, v, -1) && only(0xffa454, v, -1) && (v == 14 || only(0xffa4b0, v, -1));
+    }
+    Check(gods, "each of the 14 gods in the first two places: its monster's hero");
+    Check(monsters, "each of the 16 monsters in the third: its hero");
+    Check(outside, "a god or monster that cannot be: nobody");
+
+    // The fields' limits: Perseus, figure 1999 (the last), hall 3999 (the last).
+    clear();
+    set(0xffa4b0, 1);
+    const auto word = [&](int act, int event, int count, int target) {
+        put(Hero{4, 1, 1, 1, 1999, 3999, act, event, target});
+        set(0x9173f0, count);
+        const std::string s = shown();
+        return s.rfind("Perseus=", 0) == 0 ? s.substr(8) : s;
+    };
+    bool acts = true;
+    for (int act = 0; act < 256; ++act) {
+        acts = acts && word(act, -1, 120, 0) == (act == 6 || act == 7 ? "Resting" : "In the city");
+    }
+    Check(acts, "every action, the last figure and the last hall: only 6 and 7 rest");
+    Check(word(7, -2, 120, 0) == "Resting" && word(7, -32768, 120, 0) == "Resting", "any event below 0: none");
+    *SideMem(kEventList + 2) = 4;
+    *SideMem(kEventList + 119 * 0x7c + 2) = 4;
+    *SideMem(kEventList + 139 * 0x7c + 2) = 4;
+    Check(word(7, 0, 1, 0) == "On a quest" && word(7, 0, 0, 0) == "In the city", "event 0: one when there is one");
+    Check(word(5, 119, 120, 0) == "On a quest" && word(5, 119, 119, 0) == "In the city" && word(5, 120, 120, 0) == "In the city",
+          "the last event and the one past it; an event goes before what he does");
+    Check(word(7, 139, 140, 0) == "On a quest" && word(7, 141, 140, 0) == "In the city" && word(7, 32767, 140, 0) == "In the city",
+          "... with a full list");
+    Check(word(7, 0x8c, 0, 0) == "At war", "the fixed event is there with no events at all");
+    Check(word(7, 0, -1, 0) == "In the city" && word(7, 0, 32767, 0) == "On a quest", "a number of events that cannot be");
+    *SideMem(kPeople + 1998 * 0x184 + 0xa) = 0x44;
+    Check(word(5, -1, 120, 1998) == "Fighting" && word(5, -1, 120, 0) == "In the city" && word(5, -1, 120, -1) == "In the city" &&
+              word(10, -1, 120, 1998) == "In the city",
+          "fighting: only action 5 with a monster as its target");
+    *SideMem(kPeople + 1999 * 0x184 + 0xb) = 0x84;
+    Check(shown() == "Perseus=Traveling", "a figure's kind of 0x80 + the hero: not his");
+    *SideMem(kPeople + 1999 * 0x184 + 0xa) = 0;
+    *SideMem(kPeople + 1999 * 0x184 + 0xe) = 0;
+    *SideMem(kPeople + 1998 * 0x184 + 0xa) = 0;
+    clear();
+    std::memcpy(SideMem(kEventList), events.data(), events.size());
+    set(0x9173f0, eventCount);
+}
+
+void SideInfo()
+{
+    namespace sr = core::ui::side_rows;
+    Thunk(0x507bf0, reinterpret_cast<void *>(&FakeLangSide));
+    zeus::keys::GameTextForTest();
+    const auto read = [] {
+        sr::Data d;
+        zeus::side_info::Read(&d);
+        return d;
+    };
+    sr::Data d = read();
+    Check(d.unemployed == sr::Row{"Unemployed", "0 (0%)"} && d.army == sr::Row{"No known threats", ""} && d.blocks.empty(),
+          "an empty city: no one unemployed, no threats, no block");
+    At<int>(0xfe9650) = 206;
+    At<int>(0xfe9654) = 8;
+    Check(read().unemployed == sr::Row{"Unemployed", "206 (8%)"}, "the unemployed and their percentage");
+    At<int>(0xfe9650) = 0;
+    At<int>(0xfe9654) = 0;
+    At<int>(0xfe965c) = 97;
+    Check(read().unemployed == sr::Row{"Workers needed", "97"}, "the workers needed");
+
+    // One invasion: leaves in month 4 of year +2, travels 6 months; the first year -1200.
+    At<short>(0x902928) = -1200;
+    At<int>(0x9173f0) = 3;
+    const auto event = [](int i) { return SideMem(0x9173f4 + i * 0x7c); };
+    BYTE *e = event(1);
+    e[2] = 2;
+    e[3] = 4;
+    *reinterpret_cast<short *>(e + 0x14) = 2;
+    *reinterpret_cast<short *>(e + 0x2c) = 6;
+    const auto months = [&](int year, int month, int said, unsigned flags) {
+        At<int>(0x91ec04) = year;
+        At<int>(0x91ec08) = month;
+        e[0x57] = static_cast<BYTE>(said);
+        *reinterpret_cast<unsigned *>(e + 0x28) = flags;
+        const sr::Row row = read().army;
+        return row.name == "Enemy army" ? row.value : row.name;
+    };
+    const std::string none = "No known threats";
+    Check(months(-1198, 3, 0x1f, 0) == none, "not left yet: not shown, whatever was said");
+    Check(months(-1198, 4, 0, 0) == none, "the month it leaves, before the message at its end: not shown");
+    // The message at the end of that month says 6; the month goes up right after it.
+    Check(months(-1198, 5, 1, 0) == "6 months", "after the message: the number it said (one more than 0x472000)");
+    Check(months(-1198, 9, 8, 0) == "2 months" && months(-1198, 10, 0x10, 0) == "1 month",
+          "... down to 1 month in the month at whose end it comes");
+    Check(months(-1198, 11, 0x1f, 0) == none, "past its months: not shown");
+    Check(months(-1197, 0, 0x1f, 0) == none, "month 0 is the first, not the twelfth");
+    Check(months(-1198, 6, 2, 0) == "5 months" && months(-1198, 6, 4, 0) == "5 months", "the marks of 24 and 12 months: shown too");
+    Check(months(-1198, 6, 0x40, 0) == none && months(-1198, 6, 0x20, 0) == none, "only a landing (0x40): not shown");
+    Check(months(-1198, 6, 0x1f, 4) == none && months(-1198, 6, 0x1f, 1) == none && months(-1198, 6, 0x1f, 0x20000) == none,
+          "over, called off, no event of its own: not shown");
+    BYTE *other = event(2);
+    std::memcpy(other, e, 0x7c);
+    *reinterpret_cast<short *>(other + 0x2c) = 3;
+    *reinterpret_cast<unsigned *>(other + 0x28) = 0;
+    other[0x57] = 1;
+    Check(months(-1198, 6, 1, 0) == "2 months", "two armies: the nearest");
+    At<int>(0x9173f0) = 2;
+    Check(months(-1198, 6, 1, 0) == "5 months", "past the number of events: not looked at");
+    At<int>(0xfeb084) = 2;
+    Check(months(-1198, 6, 1, 0) == "Enemies attacking!" && read().army.warnName, "soldiers in the city: attacking");
+    At<int>(0xfeb084) = 0;
+
+    // Ares (5): a sanctuary of three parts, buildings 100 to 102, the main one the second; models 61 (3 stages), 2 (2), 123 (1).
+    const auto building = [](int i) { return SideMem(0x92e658 + i * 0x118); };
+    static BYTE layout[8 * 0x48], large[8 * 0x48];
+    const auto god = [](int g) { return SideMem(0xef5dd8 + g * 0x34); };
+    const auto part = [&](int id, int kind, int k, int stage) {
+        BYTE *b = building(id);
+        b[0] = 1;
+        *reinterpret_cast<short *>(b + 0x10) = static_cast<short>(kind);
+        *reinterpret_cast<short *>(b + 0x12) = static_cast<short>(k);
+        *reinterpret_cast<int *>(b + 0x58) = stage;
+    };
+    const auto table = [&](BYTE *t, int k, int model, int elevation) {
+        *reinterpret_cast<int *>(t + k * 0x48 + 8) = model;
+        *reinterpret_cast<int *>(t + k * 0x48 + 0x10) = elevation;
+    };
+    At<BYTE *>(0xfe5100 + 0x270 + 0x59 * 4) = layout;
+    At<int>(0xfe5100 + 0x958 + 0x59 * 4) = 3;
+    table(layout, 0, 61, 0);
+    table(layout, 1, 2, 0);
+    table(layout, 2, 123, 0);
+    part(100, 0x59, 0, 2);
+    part(101, 0x59, 1, 1);
+    part(102, 0x59, 2, 0);
+    *reinterpret_cast<int *>(god(5) + 8) = 101;
+    const auto word = [&] {
+        const sr::Data r = read();
+        return r.blocks.size() == 1 && r.blocks[0].rows.size() == 1 && r.blocks[0].title == "Gods" && r.blocks[0].rows[0].name == "Ares"
+                   ? r.blocks[0].rows[0].value
+                   : std::string("?");
+    };
+    BYTE *main = building(101);
+    Check(word() == "needs priests", "complete, no priests");
+    *reinterpret_cast<short *>(main + 0x40) = 4;
+    Check(word() == "needs sacrifice", "complete, with priests, nothing sacrificed");
+    main[0xa8] = 1;
+    Check(word() == "awaiting sacrifice", "... the sacrifice on its way");
+    main[0x32] = 1;
+    const struct {
+        int months;
+        const char *word;
+    } kWilling[] = {{37, "just blessed"}, {36, "with others"}, {25, "with others"}, {24, "too busy"}, {13, "too busy"},
+                    {12, "not yet"}, {7, "not yet"}, {6, "finishing up"}, {4, "finishing up"}, {3, "almost ready"},
+                    {1, "almost ready"}, {0, "will help"}, {-5, "will help"}};
+    for (const auto &w : kWilling) {
+        *reinterpret_cast<int *>(god(5) + 0xc) = 122 + w.months; // Ares's own base
+        char what[80];
+        std::snprintf(what, sizeof(what), "sacrificing, %d months: %s", w.months, w.word);
+        Check(word() == w.word, what);
+    }
+    *reinterpret_cast<int *>(building(100) + 0x58) = 1;
+    Check(word() == "being built", "a part before its last stage: being built, whatever the priests do");
+    *reinterpret_cast<int *>(building(100) + 0x58) = 0;
+    Check(word() == "being built", "a part struck down (its stage 0): being built");
+    *reinterpret_cast<int *>(building(100) + 0x58) = 2;
+    main[0] = 0;
+    Check(read().blocks.empty(), "no longer in use: no row");
+    main[0] = 1;
+    *reinterpret_cast<short *>(main + 0x10) = 9;
+    Check(read().blocks.empty(), "its number used by another building: no row");
+    *reinterpret_cast<short *>(main + 0x10) = 0x59;
+
+    // Poseidon: kind 0x62 only with both variables 1; its model 0x7a has more stages the higher it stands.
+    At<BYTE *>(0xfe5100 + 0x270 + 0x62 * 4) = large;
+    At<int>(0xfe5100 + 0x958 + 0x62 * 4) = 1;
+    table(large, 0, 0x7a, 5); // (5 - 1) / 2 * 4 + 2 stages
+    part(200, 0x62, 0, 8);
+    *reinterpret_cast<int *>(god(1) + 8) = 200;
+    Check(read().blocks[0].rows.size() == 1, "Poseidon's large sanctuary while the game uses the other kind: no row");
+    At<int>(0x6aa4e0) = 1;
+    At<short>(0x902bb0) = 1;
+    d = read();
+    Check(d.blocks[0].rows.size() == 2 && d.blocks[0].rows[0] == sr::Row{"Poseidon", "being built"} && d.blocks[0].rows[1].name == "Ares",
+          "... with both variables: shown, in the gods' order; stage 8 of 9 is not the last");
+    *reinterpret_cast<int *>(building(200) + 0x58) = 9;
+    Check(read().blocks[0].rows[0].value == "needs priests", "... stage 9 is");
+
+    SideHeroes();
+    SideHeroSaves();
+
+    // Numbers that make no sense: that block is left out, one line in the log.
+    At<BYTE *>(0xfe5100 + 0x270 + 0x59 * 4) = nullptr;
+    Check(read().blocks.empty() && LogContains("not shown: the gods"), "no layout yet: no gods");
+    At<BYTE *>(0xfe5100 + 0x270 + 0x59 * 4) = layout;
+    At<int>(0xfe5100 + 0x958 + 0x59 * 4) = 0;
+    Check(read().blocks.empty(), "a layout of no parts: no gods");
+    At<int>(0xfe5100 + 0x958 + 0x59 * 4) = 3;
+    *reinterpret_cast<int *>(god(5) + 8) = 4000;
+    Check(read().blocks.empty(), "a building that cannot be: no gods");
+    *reinterpret_cast<int *>(god(5) + 8) = 101;
+    Check(read().blocks.size() == 1, "... back again: shown");
+    At<int>(0xfe9654) = -1;
+    Check(read().unemployed.name.empty() && read().army.name == "Enemy army" && LogContains("not shown: the unemployed"),
+          "-1%: no row of the unemployed, the rest as before");
+    At<int>(0xfe9654) = 0;
+    At<int>(0x9173f0) = -1;
+    Check(read().army.name.empty() && LogContains("not shown: the enemy's army"), "-1 events: no row of the army");
+    At<int>(0x9173f0) = 2;
+    const std::vector<BYTE> before(SideMem(0x92e658), SideMem(0x92e658 + 300 * 0x118));
+    read();
+    Check(std::memcmp(before.data(), SideMem(0x92e658), before.size()) == 0, "nothing of the buildings is written");
+}
+
 // The stone below the sidebars from the player's own pack (argument: the game's folder; without it the rules only).
 unsigned long Crc32(const std::vector<unsigned short> &px)
 {
@@ -4733,6 +5189,7 @@ void SidebarFiller()
 {
     using Units_fn = void(__cdecl *)(int);
     SetupResolution();
+    zeus::sidebar_space::SetPanelWanted([] { return true; });
     ToCity();
     static std::vector<WORD> buf(1920 * (1080 + 64));
     At<BYTE *>(aDrawBuffer) = reinterpret_cast<BYTE *>(buf.data());
@@ -7024,6 +7481,7 @@ const Scenario kScenarios[] = {
     {"esc_fault", &EscFault},
     {"options_menus", &OptionsMenus},
     {"side_extras", &SideExtras},
+    {"side_info", &SideInfo},
     {"sidebar_stone", &SidebarStone},
     {"original_options", &OriginalOptions},
     {"original_options_missing", &OriginalOptionsMissing},

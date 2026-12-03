@@ -14,6 +14,7 @@
 #include "games/zeus/reimpl/figure_services.h"
 #include "games/zeus/reimpl/routing_path.h"
 #include "games/zeus/reimpl/storage_goods.h"
+#include "games/zeus/reimpl/warning_checks.h"
 #if defined(ZEUS_MATCHED)
 #include "games/zeus/reimpl/matched/matched.h"
 #endif
@@ -39,7 +40,10 @@
         &::zeus::reimpl::kAgoraGoodSetting, &::zeus::reimpl::kAgoraStallsStock, &::zeus::reimpl::kAgoraStallsCostSum,  \
         &::zeus::reimpl::kHouseConsumeGoods, &::zeus::reimpl::kHouseCheckTile,                                         \
         &::zeus::reimpl::kHouseResetDayCounters, &::zeus::reimpl::kCityResetPairIfValid,                               \
-        &::zeus::reimpl::kDayResetScratch, &::zeus::reimpl::kFigureCountType57
+        &::zeus::reimpl::kDayResetScratch, &::zeus::reimpl::kFigureCountType57,                                        \
+        &::zeus::reimpl::kCityWarningCheckFood, &::zeus::reimpl::kCityWarningCheckUnrest,                              \
+        &::zeus::reimpl::kCityWarningCheckHygiene, &::zeus::reimpl::kCityWarningCheckPopularity,                       \
+        &::zeus::reimpl::kFigureWarningEncounter
 
 // The matched functions (matched/) are in this build only with ZEUS_MATCHED: ddraw.dll when the build option is on,
 // the offline comparison always.

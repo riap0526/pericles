@@ -28,6 +28,7 @@
 #include "games/zeus/reimpl/figure_services.h"
 #include "games/zeus/reimpl/routing_path.h"
 #include "games/zeus/reimpl/storage_goods.h"
+#include "games/zeus/reimpl/warning_checks.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -1555,6 +1556,220 @@ void TileReal(Feed &f) { DayRealInputs(f, kDayTile, 300); }
 void NoArgumentsSynthetic(Feed &f) { DayNoArguments(f, 40); }
 void NoArgumentsReal(Feed &f) { DayNoArguments(f, 3); }
 
+// --- the five warning checks (warning_checks.cpp)
+//
+// Each posts through the original's city_warning_show (0x5231e0), which reads the game's text file and font: memory
+// the game allocates when it starts, so neither the exe's own data nor a snapshot has it, and a call that posts
+// faults there in both sides (it is then not compared). The synthetic state below gives the posting function what it
+// reads, so that it runs to its end: a text table (the buffer's pointer 0xf29f64 and the two groups' offsets in the
+// index at 0xf27f30) in which string i is 1 + i % 6 spaces, and a font record of zeros (0x12afbec). A string of
+// spaces passes the function's own steps without anything else: the substitution of [names] copies it, its width is
+// a fixed number a space, its length is counted and it is copied into the slot. So a posted warning writes a slot's
+// words and i-dependent text, and another warning number writes other bytes.
+constexpr DWORD kWarnTextBuffer = 0xf29f64, kWarnTextIndex = 0xf27f30, kWarnFont = 0x12afbec;
+constexpr DWORD kWarnOn = 0xf2a7c9, kWarnScreen = 0xf2a6dd, kWarnSlots = 0xfd343e, kWarnSlotSize = 0x78;
+constexpr int kWarnStrings = 4096;
+DWORD g_warnText = 0, g_warnFont = 0, g_warnPointers = 0;
+
+void Put32(Feed &f, DWORD address, s32 v)
+{
+    *f.At<s32>(address) = v;
+    f.Commit(address, 4);
+}
+void Put8(Feed &f, DWORD address, u8 v)
+{
+    *f.At<u8>(address) = v;
+    f.Commit(address, 1);
+}
+
+// The state every warning check's synthetic inputs start from. False when there is no room for the text.
+bool WarningState(Feed &f)
+{
+    f.Reset();
+    const DWORD textSize = 1 + kWarnStrings * 7;
+    g_warnText = f.Scratch(textSize);
+    g_warnFont = f.Scratch(0x80);
+    g_warnPointers = f.Scratch(0x40);
+    if (!g_warnText || !g_warnFont || !g_warnPointers) {
+        f.Note("the warning checks: no room for the text table, the posting function will fault");
+        return false;
+    }
+    u8 *t = f.At<u8>(g_warnText);
+    std::memset(t, 0, textSize);
+    DWORD at = 1; // the byte before the first string is 0, as after a string
+    for (int i = 0; i < kWarnStrings; ++i) {
+        const int spaces = 1 + i % 6;
+        std::memset(t + at, ' ', static_cast<std::size_t>(spaces));
+        at += static_cast<DWORD>(spaces) + 1;
+    }
+    f.Commit(g_warnText, textSize);
+    std::memset(f.At<u8>(g_warnFont), 0, 0x80);
+    f.Commit(g_warnFont, 0x80);
+    std::memset(f.At<u8>(g_warnPointers), 0, 0x40);
+    f.Commit(g_warnPointers, 0x40);
+    Put32(f, kWarnTextBuffer, static_cast<s32>(g_warnText));
+    Put32(f, kWarnTextIndex + 8 * 0x13, 1);  // the warnings' group
+    Put32(f, kWarnTextIndex + 8 * 0x14c, 1); // the group of warning 0x3e9
+    Put32(f, kWarnFont, static_cast<s32>(g_warnFont));
+    return true;
+}
+
+// What the posting function looks at before it posts: the Warnings switch, the screen, the five slots (mostly on,
+// in the city, free; sometimes off, another screen, some or all slots taken).
+void WarningSwitches(Feed &f)
+{
+    Put8(f, kWarnOn, f.Rnd(0, 15) ? 1 : 0);
+    Put8(f, kWarnScreen, f.Rnd(0, 15) ? 1 : 0);
+    const int taken = f.Rnd(0, 7) ? 0 : f.Rnd(1, 5);
+    for (int s = 0; s < 5; ++s) {
+        *f.At<u16>(kWarnSlots + static_cast<DWORD>(s) * kWarnSlotSize) = s < taken ? 1 : 0;
+        f.Commit(kWarnSlots + static_cast<DWORD>(s) * kWarnSlotSize, 2);
+    }
+    Put32(f, kEditorMode, f.Rnd(0, 11) ? 0 : 1);
+}
+
+int Population(Feed &f, int edge)
+{
+    return Pick(f, {edge - 1, edge, edge + 1, f.Rnd(0, 5000), f.Rnd(edge + 1, 5000), f.Rnd(edge + 1, 5000), Wide(f)});
+}
+
+enum WarningCheck { kWarnFood, kWarnUnrest, kWarnHygiene, kWarnPopularity, kWarnEncounter };
+
+// The figures the encounter check is given in the synthetic state: 1 .. 12.
+constexpr int kWarnFigures = 12;
+
+Input WarningInput(Feed &f, int which, bool snapshot)
+{
+    Input in;
+    switch (which) {
+    case kWarnFood:
+        in.args[0] = Pick(f, {0, 0, 2, 2, 1, 3, -1, Wide(f)});
+        if (!snapshot) {
+            const int need = Pick(f, {f.Rnd(0, 4000), f.Rnd(0, 4000), f.Rnd(-9, 9), Wide(f)});
+            Put32(f, kFoodNeeded, need);
+            Put32(f, kFoodStock, Pick(f, {need / 2, Add(need / 2, 1), Add(need / 2, -1), f.Rnd(0, 4000), Wide(f)}));
+            Put32(f, kCityPopulation, Population(f, 300));
+        }
+        break;
+    case kWarnUnrest:
+        if (!snapshot) {
+            Put32(f, kUnrestLevel, f.Rnd(0, 9) ? f.Rnd(0x89, 0x90) : Wide(f));
+        }
+        {
+            // Besides the levels, every size of number up to them alike (the game gives 0 .. 143).
+            const int size = 1 << f.Rnd(0, 7);
+            in.args[0] = Pick(f, {0x8e, 0x8f, 0x8f, 0, f.Rnd(0x88, 0x91), size + f.Rnd(0, size - 1), Wide(f)});
+        }
+        break;
+    case kWarnHygiene: {
+        int now = snapshot ? *f.At<s32>(kHygiene) : Pick(f, {f.Rnd(0, 110), f.Rnd(0, 110), f.Rnd(0, 30), 0, 9, 10, 19, 20,
+                                                             f.Rnd(-30, 0), Wide(f)});
+        if (!snapshot) {
+            Put32(f, kHygiene, now);
+            Put32(f, kCityPopulation, Population(f, 300));
+        }
+        in.args[0] = Pick(f, {now, Add(now, 1), Add(now, -1), Add(now, 10), Add(now, -10), f.Rnd(0, 110), Wide(f)});
+        in.args[1] = Pick(f, {0, 0, 1, 1, 0x100, 0xff, 0x7fffff00, Wide(f)});
+        break;
+    }
+    case kWarnPopularity:
+        if (!snapshot) {
+            const int now = Pick(f, {f.Rnd(-20, 120), f.Rnd(0, 49), f.Rnd(0, 49), f.Rnd(50, 110), 0, 49, 50, Wide(f)});
+            Put32(f, kPopularity, now);
+            Put32(f, kPopularityBefore, Pick(f, {now, Add(now, 10), Add(now, 10), Add(now, -10), Add(now, 25), f.Rnd(-20, 120),
+                                                 Wide(f)}));
+            if (!f.Rnd(0, 39)) {
+                // The one way to warning number 0 (no warning is posted, the byte is still set): rising to -99 tens.
+                Put32(f, kPopularity, f.Rnd(-999, -990));
+                Put32(f, kPopularityBefore, f.Rnd(-1200, -1000));
+            }
+            Put32(f, kCityPopulation, Population(f, 0x15e));
+            Put32(f, kPopularityReason, f.Rnd(0, 11) ? f.Rnd(0, 7) : Wide(f));
+            // What the six reason checks read, each to answer either way.
+            Put32(f, 0xfe96e8, Pick(f, {0, 100000, f.Rnd(0, 5000)}));            // reason 1: against the population
+            Put32(f, 0xfe9654, Pick(f, {0, 4, 5, 10, 11, 17, 18, 25, 26, 40}));  // reason 2
+            Put8(f, 0xfeb0db, f.Rnd(0, 5) ? 0 : 1);
+            Put32(f, 0xfe6924, static_cast<s32>(g_warnPointers));                // reason 3: a list of no entries
+            Put32(f, 0xfe691c, 0);
+            Put32(f, 0xfe9690, 0);
+            Put32(f, 0xf2a988, 0);
+            Put32(f, 0xfe695c, Pick(f, {-3, -1, 0, 5}));
+            Put32(f, 0xfe6934, static_cast<s32>(g_warnPointers + 0x10));         // reason 4: six entries 0 .. 5
+            Put32(f, 0xfe6928, static_cast<s32>(g_warnPointers + 0x20));
+            Put32(f, 0xfe692c, 6);
+            for (int i = 0; i < 6; ++i) {
+                *f.At<s32>(g_warnPointers + 0x20 + 4u * static_cast<DWORD>(i)) = i;
+            }
+            *f.At<s32>(g_warnPointers + 0x10) = f.Rnd(0, 5);
+            f.Commit(g_warnPointers, 0x40);
+            Put32(f, 0xfeb280, Pick(f, {0, 0, 1, 2, 3}));                        // reason 5
+            Put32(f, 0xfe6a64, Pick(f, {0, 0, -1, 5}));
+            const int crowded = f.Rnd(0, 1);                                     // reason 6
+            Put32(f, 0xfe9578, crowded ? 2 : 0);
+            Put32(f, 0xfe957c, 2);
+            Put32(f, 0xfeb084, 0);
+            Put32(f, 0xfeb3ec, 0);
+            Put32(f, 0xfeb440, Pick(f, {0, 1, 3, 6, 9, 14}));
+            Put32(f, 0xfeb444, 0);
+            Put32(f, 0xfeb448, 0);
+        }
+        break;
+    default: // kWarnEncounter
+        if (snapshot) {
+            // (A large number would read outside the image, where this program's own memory is: not the same in every
+            // run. One of 0 or less reads nothing.)
+            in.args[0] = f.Rnd(0, 20) ? f.Rnd(-1, 1999) : static_cast<int>(f.Bits() | 0x80000000u);
+            in.args[1] = f.Rnd(0, 1999);
+        }
+        else {
+            for (int i = 1; i <= kWarnFigures; ++i) {
+                const DWORD record = static_cast<DWORD>(i) * kEncounterRecord;
+                Put8(f, kEncounterType + record, static_cast<u8>(Pick(f, {0x43, 0x43, 0x44, 0x45, 0x45, 0x42, 0x46, 0})));
+                Put8(f, kEncounterSubtype + record, static_cast<u8>(f.Rnd(0, 3) ? f.Rnd(0, 12) : f.Rnd(0, 255)));
+            }
+            in.args[0] = Pick(f, {f.Rnd(1, kWarnFigures), f.Rnd(1, kWarnFigures), f.Rnd(1, kWarnFigures), 0, -1,
+                                  f.Rnd(-3, kWarnFigures + 3)});
+            in.args[1] = Pick(f, {f.Rnd(1, kWarnFigures), f.Rnd(1, kWarnFigures), f.Rnd(0, kWarnFigures + 3)});
+        }
+        break;
+    }
+    return in;
+}
+
+void WarningSynthetic(Feed &f, int which, int n)
+{
+    if (!WarningState(f)) {
+        return;
+    }
+    n *= f.Scale();
+    for (int i = 0; i < n; ++i) {
+        WarningSwitches(f);
+        if (!f.Compare(WarningInput(f, which, false))) {
+            return;
+        }
+    }
+}
+
+void WarningReal(Feed &f, int which, int n)
+{
+    for (int i = 0; i < n; ++i) {
+        if (!f.Compare(WarningInput(f, which, true))) {
+            return;
+        }
+    }
+}
+
+void WarnFoodSynthetic(Feed &f) { WarningSynthetic(f, kWarnFood, 6000); }
+void WarnFoodReal(Feed &f) { WarningReal(f, kWarnFood, 40); }
+void WarnUnrestSynthetic(Feed &f) { WarningSynthetic(f, kWarnUnrest, 6000); }
+void WarnUnrestReal(Feed &f) { WarningReal(f, kWarnUnrest, 40); }
+void WarnHygieneSynthetic(Feed &f) { WarningSynthetic(f, kWarnHygiene, 12000); }
+void WarnHygieneReal(Feed &f) { WarningReal(f, kWarnHygiene, 200); }
+void WarnPopularitySynthetic(Feed &f) { WarningSynthetic(f, kWarnPopularity, 30000); }
+void WarnPopularityReal(Feed &f) { WarningReal(f, kWarnPopularity, 3); }
+void WarnEncounterSynthetic(Feed &f) { WarningSynthetic(f, kWarnEncounter, 12000); }
+void WarnEncounterReal(Feed &f) { WarningReal(f, kWarnEncounter, 2000); }
+
 } // namespace
 
 const core::reimpl::offline::Inputs kInputs[] = {
@@ -1608,6 +1823,11 @@ const core::reimpl::offline::Inputs kInputs[] = {
     {"city_reset_pair_if_valid", NoArgumentsSynthetic, NoArgumentsReal},
     {"day_reset_scratch", NoArgumentsSynthetic, NoArgumentsReal},
     {"figure_count_type_57", NoArgumentsSynthetic, NoArgumentsReal},
+    {"city_warning_check_food", WarnFoodSynthetic, WarnFoodReal},
+    {"city_warning_check_unrest", WarnUnrestSynthetic, WarnUnrestReal},
+    {"city_warning_check_hygiene", WarnHygieneSynthetic, WarnHygieneReal},
+    {"city_warning_check_popularity", WarnPopularitySynthetic, WarnPopularityReal},
+    {"figure_warning_encounter", WarnEncounterSynthetic, WarnEncounterReal},
 };
 const int kInputCount = static_cast<int>(sizeof kInputs / sizeof kInputs[0]);
 
@@ -1623,7 +1843,21 @@ const core::reimpl::offline::CalleeArgs kCalleeArgs[] = {
     {"map_has_road_access", 3},     // 0x4a3b40 (x, y, size); 0xc after it (0x4a4797)
     {"good_is_in_range_1_8", 1},    // 0x57b190 (good); 4 after it (0x40c828)
     {"building_type_is_agora_stall", 1}, // 0x40aa20 (building type); 4 after it (0x40c817)
+    {"popularity_reason_check_1", 0},    // 0x518a50 .. 0x518a70: no arguments (nothing taken off after them)
+    {"popularity_reason_check_2", 0},
+    {"popularity_reason_check_3", 0},
+    {"popularity_reason_check_4", 0},
+    {"popularity_reason_check_5", 0},
+    {"popularity_reason_check_6", 0},
 };
 const int kCalleeArgCount = static_cast<int>(sizeof kCalleeArgs / sizeof kCalleeArgs[0]);
+
+// city_warning_show (0x5231e0) has its text with the [names] filled in put into a buffer on its own stack (0x5232a7 .. 0x5232b7) and stores the
+// buffer's address in 0xf13a60 (0x5232be), the text to be drawn next (28 instructions of the exe store there). A dword
+// that is not listed here stays DIFFERENT; each entry is approved on its own.
+const core::reimpl::offline::StackAddress kStackAddresses[] = {
+    {0xf13a60, "city_warning_show"},
+};
+const int kStackAddressCount = static_cast<int>(sizeof kStackAddresses / sizeof kStackAddresses[0]);
 
 } // namespace zeus::reimpl::offline
