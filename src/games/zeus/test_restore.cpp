@@ -228,6 +228,11 @@
 #include "games/zeus/notice.h"
 #include "games/zeus/resolution.h"
 #include "games/zeus/scroll.h"
+#include "games/zeus/side_extras.h"
+#include "games/zeus/sidebar_space.h"
+#include "core/ui/side_extras.h"
+#include "core/assets/sg3.h"
+#include "games/zeus/side_panel.h"
 #include "games/zeus/site.h"
 #include "games/zeus/smoke.h"
 #include "games/zeus/state_check.h"
@@ -418,7 +423,10 @@ bool PicturesHooked() { return true; }
 namespace zeus::side_panel { // games/zeus/side_panel: its own test (test_side_panel)
 void BackdropDrawing(bool) {}
 void ArmyBackdropDrawn() {}
-bool Active() { return false; }
+bool g_active = false; // side_extras: Pericles's side panel is active
+bool Active() { return g_active; }
+const Extras *g_extrasGiven = nullptr;
+void SetExtras(const Extras *extras) { g_extrasGiven = extras; }
 bool g_worldLayout = false; // the world map sidebar laid out as Pericles's side panel has it
 bool WorldLayout() { return g_worldLayout; }
 } // namespace zeus::side_panel
@@ -4427,6 +4435,278 @@ void DebugPanelList()
     Check(!LogContains("the debug panel lists every setting"), "debug panel: not every setting");
 }
 
+// [ui] side_extras with Zeus's addresses (core/ui/side_extras has its own test): the block drawn through the game's
+// functions with the game's clip and line height put back, the speed and the pause flag changed as the game's own
+// Speed options and its P key change them (the flag's one byte, then centered_slots_reset), nothing in the editors or on other screens.
+struct SideFakes {
+    int resets = 0, texts = 0, images = 0, clips = 0;
+} g_side;
+int __cdecl FakeSideText(const char *, int, int, int, int, int)
+{
+    ++g_side.texts;
+    At<int>(0xf13960) = 12; // text_draw leaves the font's line height
+    return 0;
+}
+int __cdecl FakeSideWidth(const char *text, int)
+{
+    return static_cast<int>(std::strlen(text)) * 6;
+}
+void __cdecl FakeSideClip()
+{
+    ++g_side.clips;
+    for (DWORD a = 0xf139b0; a < 0xf139b0 + 16; a += 4) {
+        At<int>(a) = 7777;
+    }
+}
+void __cdecl FakeSideReset()
+{
+    ++g_side.resets;
+}
+int g_sideGroup[2] = {0, 500};
+BYTE *__fastcall FakeSideGroup(void *, void *, int)
+{
+    return reinterpret_cast<BYTE *>(g_sideGroup);
+}
+void __fastcall FakeSideImage(void *, void *, int, int, int, int, int, int)
+{
+    ++g_side.images;
+}
+
+void SideExtras()
+{
+    using Units_fn = void(__cdecl *)(int);
+    using EditorSidebar_fn = void(__fastcall *)(void *, void *);
+    SetupResolution();
+    ToCity();
+    Thunk(0x508800, reinterpret_cast<const void *>(&FakeSideText));
+    Thunk(0x507da0, reinterpret_cast<const void *>(&FakeSideWidth));
+    Thunk(0x59fcf0, reinterpret_cast<const void *>(&FakeSideClip));
+    Thunk(0x5233a0, reinterpret_cast<const void *>(&FakeSideReset));
+    Thunk(0x40fcf0, reinterpret_cast<const void *>(&FakeSideGroup));
+    Thunk(0x5acf50, reinterpret_cast<const void *>(&FakeSideImage));
+    Thunk(0x51e6c0, reinterpret_cast<const void *>(&FakeEditorCitySidebar));
+    static WORD back[1920 * (1080 + 64)];
+    At<BYTE *>(0xf9c100) = reinterpret_cast<BYTE *>(back);
+    At<int>(0xf2a698) = 1920 * 2;
+    At<int>(0xf2a6a0) = 1920;
+    At<int>(0xf2a69c) = 1080;
+    At<BYTE>(0xf2a6dd) = 1;
+    At<int>(0x665e2c) = 0;
+    At<int>(0x10dff60) = 0;
+    At<BYTE>(0xf2a768) = 0;
+    At<int>(0xf2a774) = 80;
+    Res<Tick_fn>("ui_set_sidebar_position")(); // 1734: against the right edge
+    zeus::scroll::StartForTest(true);
+    zeus::side_extras::AttachForTest();
+    const zeus::side_panel::Extras *x = zeus::side_panel::g_extrasGiven;
+    Check(x != nullptr, "given to the side panel");
+    if (!x) {
+        return;
+    }
+    const auto clip = [] {
+        At<int>(0xf13960) = 33;
+        for (int i = 0; i < 4; ++i) {
+            At<int>(0xf139b0 + 4 * i) = 100 + i;
+        }
+    };
+    const auto drawn = [&clip](void (*sidebar)()) { // the texts drawn with a sidebar
+        clip();
+        g_side.texts = 0;
+        sidebar();
+        return g_side.texts;
+    };
+    const auto click = [&](int mx, int my) {
+        At<int>(0xf2a738) = mx;
+        At<int>(0xf2a734) = my;
+        At<BYTE>(0xf2a707) = 1;
+        At<BYTE>(0xf2a704) = 1;
+        x->everyDraw(); // the game draws a frame, then asks for its input
+        const bool first = x->input();
+        At<BYTE>(0xf2a707) = 0;
+        At<BYTE>(0xf2a704) = 0;
+        At<BYTE>(0xf2a708) = 1;
+        x->everyDraw();
+        const bool r = x->input();
+        At<BYTE>(0xf2a708) = 0;
+        x->everyDraw();
+        return !first && r;
+    };
+    // No words from the game here: the arrows' row alone, 8 below the panel's top, the right arrow after a number 24 + 4
+    // wide (the fake's widths). The game's own side panel: the inset (1734 + 11, 600) 175 wide, above the picture;
+    // Pericles's: (1745, 768) 172 wide.
+    const struct {
+        bool pericles;
+        int top, w;
+        const char *what;
+    } kPanels[] = {{false, 600, 175, "the game's own side panel: in the inset above the picture (the percent, Pause)"},
+                   {true, 768, 172, "Pericles's side panel: in the inset below 768"}};
+    const int left = 1745 + 10;
+    for (const auto &p : kPanels) {
+        zeus::side_panel::g_active = p.pericles;
+        g_side = SideFakes();
+        Check(drawn([] { Res<Tick_fn>("sidebar_draw")(); }) == 2 && g_side.clips == 1 && g_side.images > 0, p.what);
+        Check(At<int>(0xf13960) == 33 && At<int>(0xf139b0) == 100 && At<int>(0xf139bc) == 103,
+              "... the game's clip and line height put back");
+        g_side.texts = 0;
+        x->everyDraw();
+        Check(g_side.texts == 0, "... nothing changed, nothing drawn");
+        const int y = p.top + 8 + 9, right = 1745 + p.w - 10 - 20;
+        Check(click(left + 5, y) && At<int>(0xf2a774) == 70, "... slower (game_speed_step)");
+        Check(click(left + 24 + 28 + 5, y) && At<int>(0xf2a774) == 80, "... faster");
+        At<BYTE>(0xf2a769) = 0x5a; // the byte after the flag
+        Check(click(right, y) && At<BYTE>(0xf2a768) == 1 && At<BYTE>(0xf2a769) == 0x5a && g_side.resets == 1,
+              "... pause: the flag's byte, then centered_slots_reset");
+        Check(click(right, y) && At<BYTE>(0xf2a768) == 0 && g_side.resets == 2, "... resume: the same");
+        Check(!click(left + 5, 400) && At<int>(0xf2a774) == 80, "... elsewhere: the game's");
+    }
+    // Every other screen of the city with the side panel: shown, not clicked.
+    for (const int screen : {3, 5, 7, 9, 0x11, 0x20, 0x48}) {
+        At<BYTE>(0xf2a6dd) = static_cast<BYTE>(screen);
+        const bool units = screen == 0x20 || screen == 0x48;
+        const int texts = units ? drawn([] { Res<Units_fn>("sidebar_draw_units")(0x48); })
+                                : drawn([] { Res<Tick_fn>("sidebar_draw")(); });
+        char what[80];
+        std::snprintf(what, sizeof(what), "screen 0x%02x: shown, not clicked", screen);
+        Check(texts == 2 && !click(left + 5, 785) && At<int>(0xf2a774) == 80, what);
+    }
+    At<BYTE>(0xf2a768) = 1; // the P key in front of the troops
+    At<BYTE>(0xf2a6ce) = 0;
+    core::ui::side_extras::EveryLoop();
+    Check(At<BYTE>(0xf2a6ce) == 1, "... paused there: the background asked for (screen_redraw)");
+    At<BYTE>(0xf2a768) = 0;
+    At<BYTE>(0xf2a6dd) = 0x14;
+    Check(drawn([] { Res<Tick_fn>("world_map_sidebars")(); }) == 2 && !click(left + 5, 617) && At<int>(0xf2a774) == 80,
+          "the world map: shown, not clicked");
+    At<int>(0x10dff60) = 1; // the city without its sidebar
+    Check(drawn([] { Res<Tick_fn>("world_map_sidebars")(); }) == 2, "... also when the city's sidebar is hidden");
+    At<BYTE>(0xf2a6dd) = 1;
+    At<BYTE>(0xf2a6ce) = 0;
+    Check(!click(left + 5, 617) && At<int>(0xf2a774) == 80 && At<BYTE>(0xf2a6ce) == 0,
+          "the city without its sidebar: not clicked, no redraw asked for");
+    At<int>(0x10dff60) = 0;
+    At<int>(0x665e2c) = 1; // an editor
+    At<BYTE>(0xf2a6dd) = 1;
+    zeus::side_panel::g_active = false;
+    g_side.images = 0;
+    Check(drawn([] {
+              Res<EditorSidebar_fn>("editor_city_sidebar_draw")(reinterpret_cast<void *>(0xfa0600), nullptr);
+          }) == 0 && !click(left + 5, 617) && At<int>(0xf2a774) == 80,
+          "an editor: nothing in the inset, not clicked");
+    At<int>(0x665e2c) = 0;
+    At<int>(aModeH) = 768;
+    At<int>(aDdHeight2) = 768;
+    At<BYTE>(0xf2a6ce) = 0;
+    Check(drawn([] { Res<Tick_fn>("sidebar_draw")(); }) == 0 && !click(left + 5, 617) && At<BYTE>(0xf2a6ce) == 0,
+          "768 high: nothing, and no redraw asked for");
+}
+
+// The stone below the sidebars from the player's own pack (argument: the game's folder; without it the rules only).
+unsigned long Crc32(const std::vector<unsigned short> &px)
+{
+    unsigned long crc = 0xffffffff;
+    for (const unsigned short v : px) {
+        const unsigned five = (v >> 11) << 10 | (v >> 6 & 31) << 5 | (v & 31); // as the pack has it
+        for (const unsigned byte : {five & 255, five >> 8}) {
+            crc ^= byte;
+            for (int i = 0; i < 8; ++i) {
+                crc = crc >> 1 ^ (crc & 1 ? 0xedb88320ul : 0);
+            }
+        }
+    }
+    return crc ^ 0xffffffff;
+}
+
+WORD PixelAt(int x, int y);
+int DrawsOf(int id, int x, int y);
+
+void SidebarStone()
+{
+    using EditorSidebar_fn = void(__fastcall *)(void *, void *);
+    namespace space = zeus::sidebar_space;
+    const char *name = std::getenv("TEST_RESTORE_PACK");
+    if (!name || !*name) {
+        std::printf("  (skipped: TEST_RESTORE_PACK does not name Zeus_Interface.sg3)\n");
+        return;
+    }
+    wchar_t path[MAX_PATH];
+    MultiByteToWideChar(CP_ACP, 0, name, -1, path, MAX_PATH);
+    core::assets::Sg3Pack pack;
+    std::vector<WORD> piece, world, editor;
+    Check(pack.Open(path) && pack.Decode565(1752, 0, &piece) && pack.Decode565(1600, 0, &world) &&
+              pack.Decode565(1675, 0, &editor),
+          "the entries read from the pack");
+    std::vector<WORD> source(static_cast<size_t>(space::kPieceW) * space::kPieceH);
+    for (int y = 0; y < space::kPieceH; ++y) {
+        std::copy_n(&piece[static_cast<size_t>(444 + y) * 186 + 84], space::kPieceW, &source[static_cast<size_t>(y) * space::kPieceW]);
+    }
+    const std::vector<WORD> tall = space::LayMarble(source.data(), 2160 - 768);
+    const unsigned long whole = Crc32(tall), part = Crc32(space::LayMarble(source.data(), 312));
+    char what[120];
+    std::snprintf(what, sizeof(what), "the marble: the picture approved, pixel for pixel (0x%08lx, 0x%08lx)", part, whole);
+    Check(part == 0xfba3b7db && whole == 0x8b674f30, what);
+    Check(space::LayMarble(source.data(), 4320 - 768).size() == static_cast<size_t>(space::kMarbleW) * (4320 - 768),
+          "... and for a screen 4320 high");
+
+    space::SetPackForTest(path);
+    SetupResolution();
+    ToCity();
+    static std::vector<WORD> buf(1920 * (1080 + 64));
+    At<BYTE *>(aDrawBuffer) = reinterpret_cast<BYTE *>(buf.data());
+    At<int>(aPitch) = 1920 * 2;
+    At<int>(aDdWidth) = 1920;
+    At<int>(aDdHeight2) = 1080;
+    Res<Tick_fn>("ui_set_sidebar_position")(); // 1734
+    zeus::scroll::StartForTest(true);
+    const int x = 1734, pictureY = 1080 - 168, inset = 0x1e4 + 0x4000;
+    static bool wanted = false;
+    space::SetPanelWanted([] { return wanted; });
+    g_cityLayout.draws = 0;
+    Res<Tick_fn>("sidebar_draw")();
+    bool same = true;
+    for (int y = 600; y < pictureY; ++y) {
+        for (int c = 0; c < space::kMarbleW; ++c) {
+            same = same && PixelAt(x + 11 + c, y) == tall[static_cast<size_t>(y - 600) * space::kMarbleW + c];
+        }
+    }
+    Check(same && DrawsOf(inset, x + 11, 600) == 0 && PixelAt(x + 10, 659) == 699 && PixelAt(x + 183, 600) == 512 &&
+              PixelAt(x + 50, pictureY) == 600,
+          "no panel wanted: the marble from 600 to the picture, both edges carried on, no inset");
+    wanted = true;
+    g_cityLayout.draws = 0;
+    Res<Tick_fn>("sidebar_draw")();
+    Check(DrawsOf(inset, x + 11, 600) == 1, "wanted: the inset as before");
+    wanted = false;
+    At<unsigned char>(aGameScreen) = 0x14;
+    g_cityLayout.draws = 0;
+    Res<Tick_fn>("world_map_sidebars")();
+    const auto at = [](const std::vector<WORD> &e, int c, int y) { return e[static_cast<size_t>(y) * 186 + c]; };
+    Check(PixelAt(x + 100, 600) == at(world, 100, 602) && PixelAt(x + 100, 638) == at(world, 100, 564) &&
+              PixelAt(x + 100, 639) == at(world, 100, 564) && PixelAt(x + 20, 600) == at(world, 64, 602) &&
+              DrawsOf(inset, x + 11, 600) == 0 && PixelAt(x + 3, 600) == 470 && PixelAt(x + 50, pictureY) == 600,
+          "the world map: its own stone (there and back, the light spot's columns mirrored), the gold edge, the picture");
+    zeus::side_panel::g_worldLayout = true;
+    g_cityLayout.draws = 0;
+    Res<Tick_fn>("world_map_sidebars")();
+    Check(PixelAt(x + 100, 768) == at(world, 100, 602) && PixelAt(x + 100, 1079) != 0 && PixelAt(x + 3, 768) == 470 &&
+              DrawsOf(inset, x + 11, 768) == 0,
+          "... laid out by Pericles's side panel: the same from 768 to the bottom");
+    zeus::side_panel::g_worldLayout = false;
+    Thunk(0x51e6c0, reinterpret_cast<void *>(&FakeEditorCitySidebar));
+    At<unsigned char>(aGameScreen) = 0x01;
+    At<int>(0x665e2c) = 1;
+    g_cityLayout.draws = 0;
+    Res<EditorSidebar_fn>("editor_city_sidebar_draw")(reinterpret_cast<void *>(0xfa0600), nullptr);
+    Check(PixelAt(x + 100, 600) == at(editor, 100, 551) && PixelAt(x + 185, 711) == at(editor, 185, 440) &&
+              PixelAt(x + 20, 712) == at(editor, 20, 440) && DrawsOf(inset, x + 11, 600) == 0,
+          "an editor: the editors' own marble");
+    space::SetPackForTest(L"no such pack.sg3");
+    g_cityLayout.draws = 0;
+    Res<EditorSidebar_fn>("editor_city_sidebar_draw")(reinterpret_cast<void *>(0xfa0600), nullptr);
+    Check(DrawsOf(inset, x + 11, 600) == 1 && LogContains("not read: the inset panel instead"),
+          "the pack cannot be read: the inset, logged");
+    At<int>(0x665e2c) = 0;
+}
+
 struct Scenario {
     const char *name;
     void (*run)();
@@ -6743,6 +7023,8 @@ const Scenario kScenarios[] = {
     {"esc_editor", &EscEditor},
     {"esc_fault", &EscFault},
     {"options_menus", &OptionsMenus},
+    {"side_extras", &SideExtras},
+    {"sidebar_stone", &SidebarStone},
     {"original_options", &OriginalOptions},
     {"original_options_missing", &OriginalOptionsMissing},
     {"difficulty_options", &DifficultyOptions},

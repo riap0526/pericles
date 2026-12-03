@@ -21,6 +21,9 @@ core::options::MenuLook MenuLook();
 // Before drawing: the game's clip reset to the screen, the origin at the game's dialog_offset.
 void BeginDraw();
 
+// The same painter for drawing at screen places: the game's clip reset to the screen, the origin at 0, 0.
+core::options::Painter &OnScreen();
+
 // A text button of the game's own dialogs (20 high, w a multiple of 16) as the Display options dialog draws its
 // buttons: the darker bar under the mouse. In the painter's coordinates (after BeginDraw).
 void DialogButton(int x, int y, int w, bool hovered);

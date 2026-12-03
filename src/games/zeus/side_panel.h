@@ -11,7 +11,7 @@
 // - no picture: below the Go to buttons one box shows the minimap or the messages (as many as fit, the one clicked
 //   opened), switched with the button in its corner or with Tab, and back to the minimap for every city started or
 //   loaded; a Condensed message brings it to the messages; the check, gem and globe below it; on taller screens an
-//   inset panel below 768. The army and ship panels have the same box;
+//   inset panel or the marble below 768. The army and ship panels have the same box;
 // - the army and ship panels' upper half as Emperor's: no minimap of its own at the top, the name box, the state and
 //   the command buttons moved up into its place, the inset panel below them taller;
 // - the category panels in the taller column: Military's lower block against the information panel's bottom edge
@@ -39,6 +39,15 @@ bool Attach();
 
 // The setting is pericles, the hooks are in, nothing has failed, a city is played with its sidebar.
 bool Active();
+
+// What is shown below the side panel, ours or the game's own (games/zeus/side_extras; nullptr: nothing). everyDraw: after
+// the column was drawn, on every frame of the city's screen; input: before the sidebar's own buttons on the city screen,
+// true when a click was used. Both work without the setting [ui] side_panel = pericles, and after an error in it.
+struct Extras {
+    void (*everyDraw)();
+    bool (*input)();
+};
+void SetExtras(const Extras *extras);
 
 // The world map's sidebar is laid out as ours (its buttons on the bottom row, the picture above them): the game's
 // code is ours now. games/zeus/resolution then fills below 768 without moving the picture.

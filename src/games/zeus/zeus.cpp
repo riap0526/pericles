@@ -10,6 +10,7 @@
 #include "core/hook/hook.h"
 #include "core/log.h"
 #include "core/settings/settings.h"
+#include "core/ui/side_extras.h"
 #include "games/zeus/city_picture.h"
 #include "games/zeus/debug_log.h"
 #include "games/zeus/diag.h"
@@ -26,6 +27,7 @@
 #include "games/zeus/resolution.h"
 #include "games/zeus/scroll.h"
 #include "games/zeus/scroll_arrows.h"
+#include "games/zeus/side_extras.h"
 #include "games/zeus/side_panel.h"
 #include "games/zeus/game_menu.h"
 #include "games/zeus/painter.h"
@@ -141,6 +143,7 @@ extern "C" void zeus_register_settings(void)
     zeus::sound::RegisterSettings(); // [audio] master_volume, master_sound, background_sound, ambient_sounds
     zeus::keys::RegisterSettings();  // [keys], one setting per action
     zeus::side_panel::RegisterSettings(); // [ui] side_panel
+    core::ui::side_extras::RegisterSettings(); // [ui] side_extras
     // The settings file this version ships: an older file gets its descriptions.
     core::settings::SetTemplate(zeus::kIniTemplate);
 }
@@ -240,7 +243,8 @@ extern "C" void zeus_attach(void)
     zeus::options_entry::Attach();
     // [ui] side_panel: all its hooks or none. Before scroll_arrows: it checks the bytes of buttons_update, which it
     // calls (through scroll_arrows' hook afterwards, as the game's own calls go).
-    zeus::side_panel::Attach();
+    const bool sidePanel = zeus::side_panel::Attach();
+    zeus::side_extras::Attach(layout, sidePanel, painter); // [ui] side_extras: below the side panel
     zeus::scroll_arrows::Attach(); // held scroll arrows at the original pace
     zeus::message_list::Attach();  // [gameplay] message_list_full: the oldest message removed when the list is full
     zeus::preview_colors::Attach(); // [video] colorblind_mode (after every module that checks image_draw's first bytes)

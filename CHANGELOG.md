@@ -7,6 +7,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 ### Added
 
 - **New messages when the message list is full.** The game keeps at most 1,000 messages. Once the list was full, the original dropped every new message, so requests, tributes and other news never appeared. Now the oldest message is removed to make room. You can switch back in Options > General > Messages.
+- **Game speed and pause below the side panel.** When the game is drawn taller than about 820 pixels, the space below the side panel shows the game speed, with arrows to change it, and a Pause button that works like the P key. Turn them off in Options > General > Interface, and the side panel's marble goes down to the bottom.
 - **Colorblind mode.** Colors that are easier to tell apart while you place a building. In the game, green and red show where you can and can't build. With the new setting on, they are blue and dark gray. Off by default: Options > Video > City.
 - **Check for updates.** Options > General shows your version of Pericles and has a button that opens the page of the latest version in your browser. Pericles itself does not use the internet.
 

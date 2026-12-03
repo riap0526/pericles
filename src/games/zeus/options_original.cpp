@@ -367,6 +367,16 @@ void ReapplyVolumes()
     go::ReapplyVolumes();
 }
 
+int GameSpeed()
+{
+    return Speed(0);
+}
+
+void SetGameSpeed(int percent)
+{
+    SetSpeed(0, percent);
+}
+
 void LogMessageKinds()
 {
     if (!g_ok) {

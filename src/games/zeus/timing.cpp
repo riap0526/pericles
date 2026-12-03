@@ -26,6 +26,7 @@
 #include "core/sound/sound.h"
 #include "core/ui/panel.h"
 #include "core/ui/settings_view.h"
+#include "core/ui/side_extras.h"
 #include "games/zeus/anim_clock.h"
 #include "games/zeus/diag.h"
 #include "games/zeus/display_options.h"
@@ -305,6 +306,7 @@ int DrawOnlyFrame()
     zeus::resolution::OnLoop(); // the new resolution is applied here
     zeus::fullscreen::OnLoop(); // ... and the framing of a front-end screen follows it
     DecideCountingFrame();
+    core::ui::side_extras::EveryLoop();
     core::diag::GameFrameBegin();
     Original(o_GameFrame, kGameFrame)();
     core::diag::GameFrameEnd();
@@ -348,6 +350,7 @@ void __cdecl GameFrame_detour()
     zeus::resolution::OnLoop(); // the 1024x768 frame of the front-end screens, the configured resolution
     zeus::fullscreen::OnLoop(); // the front-end screens framed (the menus pass here too)
     zeus::display_options::OnLoop(); // the Display options dialog closed without OK: the settings put back
+    core::ui::side_extras::EveryLoop(); // what it shows is out of date on another screen: drawn again
     DecideCountingFrame();
     core::diag::GameFrameBegin(); // frame check: presents within one frame
     core::diag::env::NoteCore(core::diag::env::Thread::Game);

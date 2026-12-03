@@ -2,6 +2,7 @@
 
 #include "core/capture/city_picture.h"
 #include "core/log.h"
+#include "core/ui/side_extras.h"
 #include "core/settings/settings.h"
 #include "core/ui/notice.h"
 #include "games/zeus/display_options.h"
@@ -185,7 +186,7 @@ bool Preview(const char *name)
 } // namespace
 
 const char kActions[] =
-    "win lose notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
+    "win lose side_pause notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
     "message_kinds message_list display_options menu_logos "
     "preview_small preview_large preview_none colorblind_on colorblind_off";
 
@@ -232,6 +233,14 @@ bool Action(const char *name, char *why, int size)
     }
     if (std::strcmp(name, "message_kinds") == 0) {
         zeus::options_original::LogMessageKinds();
+        return true;
+    }
+    // The game paused, or let go on, on a screen where the script has no button for it: what side_extras shows there.
+    if (std::strcmp(name, "side_pause") == 0) {
+        if (!core::ui::side_extras::PauseForRun()) {
+            std::snprintf(why, size, "side_pause: side_extras is not attached, or no city in progress");
+            return false;
+        }
         return true;
     }
     if (std::strcmp(name, "message_list") == 0) {

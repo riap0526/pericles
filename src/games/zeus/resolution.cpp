@@ -75,6 +75,7 @@
 #include "games/zeus/scroll.h"
 #include "games/zeus/side_panel.h"
 #include "games/zeus/side_panel_layout.h"
+#include "games/zeus/sidebar_space.h"
 #include "games/zeus/timing.h"
 #include "games/zeus/zoom.h"
 
@@ -624,7 +625,8 @@ void __cdecl MessagePanel_detour()
 //     them (whichever pack);
 //   - rows 600 .. bottom - 168: the backdrop's left edge (columns 0..6, its rows 640..699 repeated) and, right of it,
 //     an inset panel of the game's own tiles (group 0x84: inner_panel_draw 0x59f2a0's 7 x 7 set of 16 px tiles) edge
-//     to edge, for later information and the minimap; less than 32 rows: the plain marble;
+//     to edge, with the game speed and the pause button in it (games/zeus/side_extras), or, when that setting is off,
+//     the sidebar's own stone (games/zeus/sidebar_space);
 // and right of the sidebar (the sidebar is now against the right edge, so nothing at our sizes), and on the city
 // screens, while smooth scrolling is not working, between the city's clip and the sidebar (up to 59 px): the
 // backdrop's plain marble (entry 1232, x 50..185, y 30..419), mirrored tiles. The marble is read from the
@@ -633,6 +635,7 @@ void __cdecl MessagePanel_detour()
 // The world map's sidebar (world_map_sidebars 0x597e50, and the campaign map's, games/zeus/world_map) the same
 // way on its own picture (Zeus_Interface entry 1600: a gold beaded edge of 11 columns, its rows 470..529 repeated,
 // which stay where the game drew them), the city's marble right of it.
+namespace space = zeus::sidebar_space;
 constexpr int kBackdropH = 768, kPictureTop = 600, kPictureH = 768 - 600;
 
 // The sidebar's left edge carried down beside the inset panel: its width and the 60 rows repeated (on the screen:
@@ -766,7 +769,7 @@ void Plain(const core::display::Surface16 &s, const RECT &area, core::diag::Rest
 // the city's side panel has it below 768.
 constexpr int kWorldPlainRow = 469, kWorldInsetW = 172, kWorldBevelX = 183;
 
-void WorldBelow(const core::display::Surface16 &s, int x, int h, core::diag::Restore &r)
+void WorldBelow(const core::display::Surface16 &s, int x, int h, core::diag::Restore &r, RECT *panel)
 {
     const int band = kWorldEdge.bandTop;
     core::display::RepeatRows(s, RECT{x, band, x + kWorldEdge.w, band + 60}, kBackdropH, h);
@@ -774,6 +777,10 @@ void WorldBelow(const core::display::Surface16 &s, int x, int h, core::diag::Res
                               kBackdropH, h);
     core::display::RepeatRows(s, RECT{x + kWorldBevelX, band, x + kSidebarWidth, band + 60}, kBackdropH, h);
     const RECT inset{x + kWorldEdge.w, kBackdropH, x + kWorldEdge.w + kWorldInsetW, h};
+    if (!space::PanelWanted() && space::Stone(s, x, kBackdropH, h, space::Place::World)) {
+        return;
+    }
+    *panel = inset;
     int base = GroupImage(kGroupInset);
     if (base < 0) {
         Plain(s, inset, r);
@@ -783,7 +790,8 @@ void WorldBelow(const core::display::Surface16 &s, int x, int h, core::diag::Res
     }
 }
 
-void DrawFiller(core::diag::Restore &r, const Edge &edge)
+// panel: where the panel is, empty when there is none (768 high and lower, the stone).
+void DrawFiller(core::diag::Restore &r, const Edge &edge, space::Place place, RECT *panel)
 {
     const core::display::Surface16 s = Screen();
     const int w = *kModeWidth, h = *kModeHeight, x = *kSidebarX;
@@ -796,11 +804,16 @@ void DrawFiller(core::diag::Restore &r, const Edge &edge)
     if (&edge == &kCityEdge && !zeus::scroll::Working() && *kCityClipRight > 0 && *kCityClipRight < x) {
         Plain(s, RECT{*kCityClipRight, kTopBar, x, h}, r);
     }
-    if (h <= kBackdropH || (&edge == &kCityEdge && zeus::side_panel::Active())) {
-        return; // Pericles's side panel lays out its rows below 768 itself (no picture)
+    if (h <= kBackdropH) {
+        return;
+    }
+    if (&edge == &kCityEdge && zeus::side_panel::Active()) {
+        namespace lay = zeus::side_panel_layout; // Pericles's side panel lays out its rows below 768 itself (no picture)
+        *panel = RECT{x + lay::kTallX, lay::kLayoutH, x + lay::kTallX + lay::kTallW, h};
+        return;
     }
     if (&edge == &kWorldEdge && zeus::side_panel::WorldLayout()) {
-        WorldBelow(s, x, h, r); // the picture is above the buttons there: not moved
+        WorldBelow(s, x, h, r, panel); // the picture is above the buttons there: not moved
         return;
     }
     const int pictureY = h - kPictureH;
@@ -822,6 +835,17 @@ void DrawFiller(core::diag::Restore &r, const Edge &edge)
         core::display::RepeatRows(s, RECT{x + edge.w, end - 1, x + kSidebarWidth, end}, end, h);
     }
     const RECT inset{x + edge.w, kPictureTop, x + kSidebarWidth, pictureY};
+    if (!space::PanelWanted() && space::Stone(s, x, kPictureTop, pictureY, place)) {
+        if (place == space::Place::City) { // the right edge, as Pericles's side panel carries it down
+            namespace lay = zeus::side_panel_layout;
+            core::display::RepeatRows(s,
+                                      RECT{x + lay::kRightX, lay::kRightBandTop, x + kSidebarWidth,
+                                           lay::kRightBandTop + lay::kRightBandRows},
+                                      kPictureTop, pictureY);
+        }
+        return;
+    }
+    *panel = inset;
     int base = GroupImage(kGroupInset);
     if (base < 0) {
         Plain(s, inset, r);
@@ -855,30 +879,50 @@ bool Wanted(int w, int h)
     return !(StandardSize(w, h) || w < 1024) && (w > kMinW || h > kBackdropH) && core::diag::Enabled(g_filler);
 }
 
-void Filler(const Edge &edge)
+void (*g_afterSidebar)(const RECT &panel, bool controls) = nullptr;
+
+// controls: the sidebar of a city being played.
+void TellAfterSidebar(const RECT &panel, bool controls)
+{
+    if (g_afterSidebar) {
+        g_afterSidebar(panel, controls);
+    }
+}
+
+// The space of the sidebar just drawn filled where it is to be (wanted), then told to who draws on it.
+void Filler(bool wanted, const Edge &edge, space::Place place, bool controls)
 {
     struct Ctx {
         const Edge *edge;
+        space::Place place;
+        RECT panel;
         core::diag::Restore r;
-    } c{&edge, {}};
-    if (!core::diag::Guarded(
-            g_filler, [](void *p) { DrawFiller(static_cast<Ctx *>(p)->r, *static_cast<Ctx *>(p)->edge); }, &c,
-            &c.r)) {
+    } c{&edge, place, {}, {}};
+    if (wanted && !core::diag::Guarded(
+                      g_filler,
+                      [](void *p) {
+                          Ctx &c = *static_cast<Ctx *>(p);
+                          DrawFiller(c.r, *c.edge, c.place, &c.panel);
+                      },
+                      &c, &c.r)) {
         core_log("zeus: resolution: the space below and right of the sidebar is no longer filled after an error");
+        c.panel = RECT{}; // drawn by nobody: nothing is put on it
     }
+    TellAfterSidebar(c.panel, controls);
 }
 
 void __cdecl WorldSidebars_detour()
 {
     Original(o_WorldSidebars, kWorldSidebars)();
-    if (Wanted(*kModeWidth, *kModeHeight)) {
-        Filler(kWorldEdge);
-    }
+    Filler(Wanted(*kModeWidth, *kModeHeight), kWorldEdge, space::Place::World, true);
 }
 
-bool FillerWanted()
+// After the city's sidebar (or an editor's city's). On the world map it is drawn under the map's own.
+void CityFiller(space::Place place, bool controls)
 {
-    return Wanted(*kModeWidth, *kModeHeight) && *kGameScreen != kScreenWorldMap;
+    if (*kGameScreen != kScreenWorldMap) {
+        Filler(Wanted(*kModeWidth, *kModeHeight), kCityEdge, place, controls);
+    }
 }
 
 void __cdecl SidebarDraw_detour()
@@ -886,18 +930,14 @@ void __cdecl SidebarDraw_detour()
     zeus::side_panel::BackdropDrawing(true); // its column is taken while the backdrop is fresh
     Original(o_SidebarDraw, kSidebarDraw)();
     zeus::side_panel::BackdropDrawing(false);
-    if (FillerWanted()) {
-        Filler(kCityEdge);
-    }
+    CityFiller(space::Place::City, true);
 }
 
 void __cdecl SidebarUnits_detour(int screen)
 {
     Original(o_SidebarUnits, kSidebarUnits)(screen);
     zeus::side_panel::ArmyBackdropDrawn(); // its lower half, as the city's
-    if (FillerWanted()) {
-        Filler(kCityEdge);
-    }
+    CityFiller(space::Place::City, true);
 }
 
 // The editors' sidebars (Zeus_Interface entries 1752 and 1675, 186x768): the same red edge and plain blue as the city's
@@ -917,17 +957,13 @@ Void_fn o_EditorWorldSidebar;
 void __fastcall EditorCitySidebar_detour(void *self, void * /*edx*/)
 {
     Original(o_EditorCitySidebar, kEditorCitySidebar)(self, nullptr);
-    if (FillerWanted()) {
-        Filler(kCityEdge);
-    }
+    CityFiller(space::Place::Editor, false);
 }
 
 void __cdecl EditorWorldSidebar_detour()
 {
     Original(o_EditorWorldSidebar, kEditorWorldSidebar)();
-    if (Wanted(*kModeWidth, *kModeHeight)) {
-        Filler(kCityEdge);
-    }
+    Filler(Wanted(*kModeWidth, *kModeHeight), kCityEdge, space::Place::Editor, false);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1253,6 +1289,7 @@ SidebarMark MarkWorldSidebar()
 void WorldSidebarFiller(const SidebarMark &m)
 {
     if (!Wanted(*kModeWidth, *kModeHeight)) {
+        TellAfterSidebar(RECT{}, false);
         return;
     }
     if (m.set) {
@@ -1266,7 +1303,12 @@ void WorldSidebarFiller(const SidebarMark &m)
             return;
         }
     }
-    Filler(kWorldEdge);
+    Filler(true, kWorldEdge, space::Place::World, false);
+}
+
+void SetAfterSidebar(void (*after)(const RECT &panel, bool controls))
+{
+    g_afterSidebar = after;
 }
 
 void WideTopBar()

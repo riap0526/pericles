@@ -41,6 +41,10 @@ SidebarMark MarkWorldSidebar();
 void WorldSidebarFiller(const SidebarMark &mark);
 void WideTopBar();
 
+// Called each time a sidebar has been drawn and the space on it filled (nullptr: nothing): where the inset panel is
+// (empty: none), and whether it is the sidebar of a city being played (not the campaign map's, not an editor's).
+void SetAfterSidebar(void (*after)(const RECT &panel, bool controls));
+
 // The key filter's part (games/zeus/zeus.cpp): Shift+F7 cycles the resolution until the game ends. True when the key
 // is ours (the game does not see it).
 bool KeyFilter(UINT message, WPARAM key, LPARAM l);

@@ -5,6 +5,7 @@
 #include "core/settings/settings.h"
 #include "games/zeus/minimap_part.h"
 #include "games/zeus/side_panel_layout.h"
+#include "games/zeus/sidebar_space.h"
 
 #include "core/assets/sg3.h"
 #include "core/display/city_layout.h"
@@ -431,6 +432,7 @@ struct Stone {
 
 core::diag::Feature g_feature{"side panel (games/zeus/side_panel)"};
 bool g_installed = false;
+const Extras *g_extras = nullptr;
 bool g_pericles = true;
 bool g_fellBack = false;
 lay::TipMemo g_memo;
@@ -986,7 +988,13 @@ void LayOutLowerHalf()
     lay::LowerHalf(s.px, s.pitch, s.height);
     const int x = *kSidebarX;
     Inset(RECT{x + lay::kBoxX, lay::kBoxY, x + lay::kBoxX + lay::kBoxW, lay::kBoxY + lay::kBoxH});
-    if (s.height - lay::kLayoutH >= 32) { // lower than its two edges: the plain rows as laid out
+    const core::display::Surface16 whole{*kDrawBuffer, *kPitch, *kDdWidth, s.height,
+                                         static_cast<size_t>(*kPitch) * static_cast<size_t>(s.height)};
+    if (!zeus::sidebar_space::PanelWanted() &&
+        zeus::sidebar_space::Stone(whole, x, lay::kLayoutH, s.height, zeus::sidebar_space::Place::City)) {
+        // the marble goes on down
+    }
+    else if (s.height - lay::kLayoutH >= 32) { // lower than its two edges: the plain rows as laid out
         Inset(RECT{x + lay::kTallX, lay::kLayoutH, x + lay::kTallX + lay::kTallW, s.height});
     }
     for (int y = 0; y < lay::kBoxH; ++y) {
@@ -1359,6 +1367,15 @@ void DrawColumn(void *p)
     DrawBox();
 }
 
+// What is shown below the side panel, after every drawing of the column but the one inside sidebar_draw (the space below
+// is drawn after that one, and whoever draws on it is told then).
+void EveryDraw()
+{
+    if (g_extras && !g_backdropNow) {
+        g_extras->everyDraw();
+    }
+}
+
 int __cdecl PanelDraw_detour()
 {
     SyncPatches();
@@ -1367,6 +1384,7 @@ int __cdecl PanelDraw_detour()
         if (core::diag::Guarded(g_feature, &DrawColumn, &c)) {
             if (!c.game) {
                 NameBar_detour(); // the cost under the hovered build button
+                EveryDraw();
                 return 1;
             }
             if (c.giveUp) {
@@ -1377,7 +1395,9 @@ int __cdecl PanelDraw_detour()
             FallBack("drawing the side panel's column");
         }
     }
-    return Original(o_PanelDraw, kPanelDraw)();
+    const int r = Original(o_PanelDraw, kPanelDraw)();
+    EveryDraw();
+    return r;
 }
 
 // The title as the report button: hovered (hover number 200, the report button's name) and clicked as it is.
@@ -1443,6 +1463,9 @@ void PanelInputNow(void *p)
 
 int __cdecl PanelInput_detour()
 {
+    if (g_extras && g_extras->input()) {
+        return 1;
+    }
     if (ActiveNow()) {
         InputCall c{false, {}};
         if (core::diag::Guarded(g_feature, &PanelInputNow, &c, &c.r)) {
@@ -1846,6 +1869,11 @@ bool Attach()
 bool Active()
 {
     return ActiveNow();
+}
+
+void SetExtras(const Extras *extras)
+{
+    g_extras = extras;
 }
 
 bool WorldLayout()

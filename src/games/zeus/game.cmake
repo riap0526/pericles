@@ -57,6 +57,8 @@ set(GAME_SOURCES
     src/games/zeus/display_options.cpp
     src/games/zeus/side_panel.cpp
     src/games/zeus/side_panel_layout.cpp
+    src/games/zeus/side_extras.cpp
+    src/games/zeus/sidebar_space.cpp
 )
 
 # The matched functions (src/games/zeus/reimpl/matched/): each body is the text the original's compiler turns into the
@@ -214,6 +216,7 @@ macro(game_add_tests)
     # games/zeus/side_panel: the sidebar's names as tooltips and the cost under the build buttons, the rules and the
     # real detours on a copy of the game's address range with fake game functions (no game, no DLL).
     add_executable(test_side_panel src/games/zeus/test_side_panel.cpp src/games/zeus/side_panel.cpp
+        src/games/zeus/sidebar_space.cpp
         src/games/zeus/side_panel_layout.cpp src/core/ui/message_rows.cpp src/core/diag/guard.cpp src/core/log.cpp
         src/core/settings/settings.cpp src/core/settings/ini_text.cpp src/core/hook/hook.cpp
         src/core/platform/files.cpp src/core/game.cpp src/core/ui/hotkey.cpp src/core/assets/sg3.cpp
@@ -230,6 +233,7 @@ macro(game_add_tests)
         src/games/zeus/timing.cpp src/games/zeus/anim_clock.cpp src/games/zeus/state_check.cpp
         src/games/zeus/trace.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/platform/exe_identity.cpp
         src/games/zeus/resolution.cpp src/games/zeus/side_panel_layout.cpp src/core/ui/message_rows.cpp
+        src/games/zeus/side_extras.cpp src/games/zeus/sidebar_space.cpp src/core/ui/side_extras.cpp
         src/games/zeus/world_map.cpp
         src/games/zeus/intro.cpp
         src/games/zeus/keys.cpp src/core/input/keys.cpp

@@ -46,7 +46,12 @@
 #               SHA-256 checked); needs -GamePath, else listed as not run
 Run 'test_debug_log' 'emulated' @()
 Run 'test_anim_clock' 'emulated' @()
+# Its sidebar_stone scenario reads the player's own Zeus_Interface pack (run_tests.ps1 -GamePath).
+$stonePack = if ($GamePath) { Join-Path $GamePath 'DATA\Zeus_Interface.sg3' } else { '' }
+if ($stonePack -and (Test-Path $stonePack)) { $env:TEST_RESTORE_PACK = $stonePack }
+else { $script:notRun += "test_restore's sidebar_stone scenario: no DATA\Zeus_Interface.sg3" }
 Run 'test_restore' 'emulated' @()
+$env:TEST_RESTORE_PACK = $null
 Run 'test_side_panel' 'emulated' @()
 Run 'test_calc_direction' 'emulated' @()
 Run 'test_building_day' 'emulated' @()

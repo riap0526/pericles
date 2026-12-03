@@ -15,6 +15,10 @@ bool Attach();
 // master volume changed).
 void ReapplyVolumes();
 
+// Game thread: the game speed in percent, and changing it as the game's own Speed options do (no check of the value).
+int GameSpeed();
+void SetGameSpeed(int percent);
+
 // Game thread, once Zeus.inf has been read (config_load returned; resolution's detour calls it when resolution hooks
 // that function): a new player gets our starting speeds.
 void AfterInfRead();

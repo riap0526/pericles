@@ -74,6 +74,9 @@ constexpr int kThumbSize = 26;
 constexpr int kFontPak = 0;
 constexpr int kFontNormal = 1, kFontTitle = 6, kFontConfirmTitle = 7, kFontTitleWidth = 6;
 constexpr int kFontLight = 3, kFontYellow = 9, kFontGold = 4, kFontSmall = 13;
+// The side panel's own information panel: its light text is group 13 (as kFontSmall), its yellow 14, the small dark text
+// on its buttons ("See Supplies") 10 [confirmed: the groups drawn out and compared with a screenshot, pixel by pixel].
+constexpr int kFontSideValue = 14, kFontSideButton = 10;
 // text_draw puts the top of a letter's image 3 pixels above its y (text_draw_glyph 0x508b50: y - 3); the options
 // window's y is the top of the letters.
 constexpr int kTextDown = 3;
@@ -103,7 +106,10 @@ int FontOf(co::Font f)
     case co::Font::Label: return FontId(kFontLight);
     case co::Font::Accent:
     case co::Font::Disabled: return FontId(kFontGold); // no red font the size of the others
-    case co::Font::Small: return FontId(kFontSmall);
+    case co::Font::Small:
+    case co::Font::SideLabel: return FontId(kFontSmall);
+    case co::Font::SideValue: return FontId(kFontSideValue);
+    case co::Font::SideButton: return FontId(kFontSideButton);
     default: return FontId(kFontNormal); // Normal, Value, MenuItem, MenuItemHover
     }
 }
@@ -218,6 +224,14 @@ void BeginDraw()
     Function<Void_fn>(kClipReset)();
     g_painter.ox = *kDialogX;
     g_painter.oy = *kDialogY;
+}
+
+co::Painter &OnScreen()
+{
+    Function<Void_fn>(kClipReset)();
+    g_painter.ox = 0;
+    g_painter.oy = 0;
+    return g_painter;
 }
 
 // menu_button_frame_draw 0x512d80 (kind 2) draws through 0x59fba0 with its state argument as it is: image group 0x0e
