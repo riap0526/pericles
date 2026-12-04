@@ -2,18 +2,29 @@
 
 All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on the [Releases](https://github.com/riap0526/pericles/releases) page. To upgrade, replace `ddraw.dll` and `ddraw.syms` in the game folder and keep your `zeus_engine.ini`: new settings take their defaults when they are missing, and the file's descriptions are brought up to date at the first start, with your values kept.
 
-## Unreleased
+## 0.2.0 (2026-12-04)
 
 ### Added
 
-- **New messages when the message list is full.** The game keeps at most 1,000 messages. Once the list was full, the original dropped every new message, so requests, tributes and other news never appeared. Now the oldest message is removed to make room. You can switch back in Options > General > Messages.
+- **Old messages are deleted automatically when the message list is full.** The game keeps at most 1,000 messages. Once the list was full, the original dropped every new message, so requests, tributes and other news never appeared. Now the oldest message is removed to make room. You can switch back in Options > General > Messages.
 - **Game speed, pause and info below the side panel.** With the game drawn taller than about 820 pixels: the game speed, a Pause button, unemployment, enemy armies on their way, your sanctuaries and heroes. The taller, the more is shown. Turn it off in Options > General > Interface, and the side panel's marble goes down to the bottom.
 - **Colorblind mode.** Colors that are easier to tell apart while you place a building. In the game, green and red show where you can and can't build. With the new setting on, they are blue and dark gray. Off by default: Options > Video > City.
-- **Check for updates.** Options > General shows your version of Pericles and has a button that opens the page of the latest version in your browser. Pericles itself does not use the internet.
+- **A "Check for updates" button.** Options > General shows your version of Pericles and has a button that opens the page of the latest version in your browser. Pericles itself does not use the internet.
+
+### Changed
+
+- **Clearer speed and frame settings.** The two game speed settings and Frame output are now described in plain words. Your settings stay the same.
 
 ### Fixed
 
+- Items in the File and Options menus at the top of the screen could only be clicked near their left edge. Now the whole row works.
+- On some maps, the minimap in the side panel left a gap at the edge of its box. Now it always reaches the edges.
+- In Options > General > Interface, the Side panel setting and its two choices now have their own tooltips.
 - The log file could grow by gigabytes when the game stood at a menu or a message for several minutes. Now it stays small.
+
+### Upgrade notes
+
+- New settings: `message_list_full` in `[gameplay]`, `colorblind_mode` in `[video]` and `side_extras` in `[ui]`. They take their defaults when they are missing; no setting was renamed.
 
 ## 0.1.0 (2026-11-23)
 

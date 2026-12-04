@@ -37,6 +37,7 @@ See **[CHANGELOG.md](CHANGELOG.md)** for what changed in each release.
 - **Any resolution:** the side panel, top bar, city and dialogs fit your screen, and a display scale (100–250 % or *Auto*) makes every screen bigger.
 - **A side panel modeled on Emperor's**, with the minimap always shown. If you prefer the game's own side panel, switch back in Options > General > Interface.
 - **Game speed, pause and info below the side panel**, when the game is drawn taller than about 820 pixels.
+- **Colorblind mode** for the building preview: colors that are easier to tell apart (Options > Video > City).
 - **Animations at their designed speed** for every building and person. On today's computers, the original moves the gods too slowly and some buildings far too fast; Pericles fixes both.
 - **Menus, loading screens and the world map** are shown in a frame, over a blurred picture of your city.
 - **Windowed mode** (F5 or Alt+Enter). You can resize the window, and its size and position are remembered.

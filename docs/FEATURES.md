@@ -79,10 +79,13 @@ Everything here works in *Zeus* and in *Poseidon* alike.
   ![The city zoomed out to 50 %, with the zoom message](../screenshots/city-zoom.webp)
 
 - **Colorblind mode.** While you place a building, the original shows green where you can build and red where you can't build. With color blindness, these can be hard to tell apart. With Colorblind mode on (Options > Video > City), they are blue and dark gray. Off by default. Nothing else in the game changes color.
+
+  ![Colorblind mode: blue where you can build, dark gray where you can't](../screenshots/colorblind.webp)
+
 - **Steady game speed.** In the original, a big city at a high resolution runs slower, because the simulation waits for the drawing. Pericles catches up on the missed simulation steps (like Augustus), so the game runs at the speed you set at any resolution. Time spent in a window or the Pause menu is not caught up, so the city doesn't jump when you close it.
 - **Predictable 100 % speed.** In the original, 100 % runs as fast as your computer can draw. By default Pericles limits it to a steady speed, one step above 90 % (you can switch back to the original).
 - **The city keeps running while you scroll** (the original pauses it; you can switch this back).
-- **New messages keep coming when the message list is full.** The game keeps at most 1,000 messages. Once the list is full, the original drops every new message, so requests, tributes and other news never appear. Pericles removes the oldest message instead, so the list always has the newest 1,000. A message whose window has not opened yet, and the one you have open, are never removed. Nothing is shown when this happens. Saved games keep the same format and still load without Pericles. You can switch back to the original in Options > General > Messages (*Full message list*).
+- **Old messages are deleted automatically when the message list is full.** The game keeps at most 1,000 messages. Once the list is full, the original drops every new message, so requests, tributes and other news never appear. Pericles removes the oldest message instead, so the list always has the newest 1,000. A message whose window has not opened yet, and the one you have open, are never removed. Nothing is shown when this happens. Saved games keep the same format and still load without Pericles. You can switch back to the original in Options > General > Messages (*Full message list*).
 
 ## Sound
 
