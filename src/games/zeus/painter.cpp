@@ -5,6 +5,8 @@
 #include "core/log.h"
 #include "games/zeus/site.h"
 
+#include <string>
+
 // Evidence (Zeus.exe 2.1.4.0, SHA256 382bcd28...0a57):
 // calling conventions checked by disassembly.
 namespace zeus::painter {
@@ -35,6 +37,8 @@ const Site kRectDraw{"rect_draw", 0x509870, {0x53, 0x55, 0x56, 0x57, 0x8b, 0x7c,
 const Site kFillRect{"fill_rect", 0x509b20, {}};
 // dd_pixel_format_index 0xf9c0e4: 2 when the surfaces are RGB565 (the tooltip picks its colours by it).
 const Var<int> kPixelFormat{0xf9c0e4};
+// font_glyph_map 0x63be2c: a character - 0x20 -> its glyph's number in a font group (0: none); '_' is 80.
+const DWORD kGlyphMap = 0x63be2c;
 
 using ImageGroup_fn = BYTE *(__thiscall *)(void *, int);
 using ImageDraw_fn = void(__thiscall *)(void *, int, int, int, int, int, int);
@@ -147,6 +151,38 @@ public:
         Function<TextDraw_fn>(kTextDraw)(t, ox + x, oy + y + kTextDown, FontOf(f), 0, 0);
     }
     int TextWidth(const char *t, co::Font f) override { return Function<TextWidth_fn>(kTextWidth)(t, FontOf(f)); }
+    // A file's name with its '_' drawn: text_draw turns every '_' into a space (0x508900), so the pieces between
+    // them go through text_draw and each '_' is its own glyph, put where text_draw would put a glyph (its top at the
+    // text's y, as Text's). text_get_width measures '_' as its glyph, so the default width is the drawn one.
+    void NameText(const char *t, int x, int y, co::Font f) override
+    {
+        const std::string s(t);
+        const int n = At<unsigned char>(kGlyphMap)['_' - 0x20]; // the glyph's number in a font (0: none)
+        int cx = x;
+        size_t from = 0;
+        for (;;) {
+            const size_t u = s.find('_', from);
+            const std::string piece = s.substr(from, u == std::string::npos ? std::string::npos : u - from);
+            if (!piece.empty()) {
+                Text(piece.c_str(), cx, y, f);
+                cx += TextWidth(piece.c_str(), f);
+            }
+            if (u == std::string::npos) {
+                break;
+            }
+            if (n != 0) {
+                Image(FontOf(f) + n - 1, ox + cx, oy + y);
+            }
+            cx += TextWidth("_", f);
+            from = u + 1;
+        }
+    }
+    // The save window's text cursor, as the game's own text boxes (the leader's name): a white line 7 pixels wide and
+    // 2 high, 2 pixels under the line the letters stand on (13 pixels below y in the box's font).
+    void Caret(int x, int y, co::Font) override
+    {
+        Function<Rect_fn>(kFillRect)(ox + x, oy + y + 15, 7, 2, *kPixelFormat == 2 ? 0xffff : 0x7fff);
+    }
     void Inset(int x, int y, int w, int h) override
     {
         const int base = ArtId(kInset);

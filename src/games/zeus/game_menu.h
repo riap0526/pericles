@@ -9,6 +9,8 @@
 
 #include <windows.h>
 
+#include "core/options/pause_menu.h"
+
 namespace zeus::game_menu {
 
 // From zeus_attach after timing (screen_present's hook) and the painter, before keys (its Esc goes through here).
@@ -27,6 +29,9 @@ bool OnLoop();
 
 // Before the game's frame is presented: the pause menu over it. caller: the game address screen_present returns to.
 void OnPresent(unsigned long caller);
+
+// The pause menu's game (painter, origin, drawing, sounds), for the save window (games/zeus/save_window).
+const core::options::pause_menu::PauseGame &Pause();
 
 // Attached and not switched off after an error (games/zeus/options_entry puts our File menu items in only then).
 bool Available();

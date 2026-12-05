@@ -281,4 +281,9 @@ void OnPresent(unsigned long caller)
     oh::OnPresent(caller);
 }
 
+bool Frame(oh::GameFrame *out)
+{
+    return GameFrame(out);
+}
+
 } // namespace zeus::options_window

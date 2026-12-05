@@ -29,7 +29,9 @@
 #include "games/zeus/scroll_arrows.h"
 #include "games/zeus/side_extras.h"
 #include "games/zeus/side_panel.h"
+#include "core/options/save_host.h"
 #include "games/zeus/game_menu.h"
+#include "games/zeus/save_window.h"
 #include "games/zeus/painter.h"
 #include "games/zeus/replaced.h"
 #include "games/zeus/site.h"
@@ -140,6 +142,7 @@ extern "C" void zeus_register_settings(void)
     zeus::preview_colors::RegisterSettings(); // [video] colorblind_mode
     zeus::world_map::RegisterSettings();   // [video] world_map, world_map_scale, world_map_background
     zeus::city_picture::RegisterSettings(); // [ui] city_picture_key, minimap_picture_key, minimap_picture_scale
+    core::options::save_host::RegisterSettings(); // [ui] save_window_sort
     zeus::sound::RegisterSettings(); // [audio] master_volume, master_sound, background_sound, ambient_sounds
     zeus::keys::RegisterSettings();  // [keys], one setting per action
     zeus::side_panel::RegisterSettings(); // [ui] side_panel
@@ -227,6 +230,7 @@ extern "C" void zeus_attach(void)
     // Esc and the pause menu (drawn with the game's art in screen_present; before keys, whose Esc it is).
     const bool painter = zeus::painter::Attach();
     zeus::game_menu::Attach(painter, zeus::timing::PresentHooked());
+    zeus::save_window::Attach(); // our Load / Save / Delete window (the game menu's painter and input)
     zeus::keys::Attach();
     // The game's own options for the window (their texts through keys' lang_get_string hook).
     zeus::options_original::Attach();

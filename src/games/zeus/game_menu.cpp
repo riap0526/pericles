@@ -6,8 +6,10 @@
 #include "core/options/menu_text.h"
 #include "core/options/options_host.h"
 #include "core/options/pause_menu.h"
+#include "core/options/save_host.h"
 #include "games/zeus/options_window.h"
 #include "games/zeus/painter.h"
+#include "games/zeus/save_window.h"
 #include "games/zeus/site.h"
 
 #include <string>
@@ -28,13 +30,10 @@ const Site kModalDialog{"modal_dialog_run", 0x5a0980, {0x83, 0xec, 0x20, 0x53, 0
 using ModalDialog_fn = int(__cdecl *)(const char *title, const char *text, int buttons);
 constexpr int kYesNo = 4, kYes = 6;
 // The game's File menu (0x5efcc0): New adventure (to the game choice 0x30, as Yongle's Exit to main menu goes back to
-// the menus), Replay episode, Load / Save / Delete adventure. __cdecl, no arguments (the menu calls them with
-// button_param 0xf135f8 = 0, the items' +0xc).
+// the menus), Replay episode (Load / Save / Delete adventure: games/zeus/save_window). __cdecl, no arguments (the menu
+// calls them with button_param 0xf135f8 = 0, the items' +0xc).
 const Site kNewAdventure{"file_menu_new_adventure", 0x401170, {0x53, 0xe8, 0x3a, 0xee, 0x00, 0x00, 0xe8, 0x55}};
 const Site kReplay{"file_menu_replay_episode", 0x421730, {0x83, 0xec, 0x64, 0x53, 0x56, 0x57, 0x68, 0x92}};
-const Site kLoad{"file_menu_load", 0x4014d0, {0x81, 0xec, 0x04, 0x01, 0x00, 0x00, 0x55, 0x56}};
-const Site kSave{"file_menu_save", 0x401680, {0x81, 0xec, 0x04, 0x01, 0x00, 0x00, 0x53, 0x56}};
-const Site kDelete{"file_menu_delete", 0x401770, {0x81, 0xec, 0x04, 0x01, 0x00, 0x00, 0x53, 0x56}};
 // What a right click on the city calls (screen_handle_input): drops the building tool, back to game_screen 1;
 // __cdecl, no arguments, returns al.
 const Site kCityCancel{"city_cancel_tool", 0x404c70, {0x53, 0x8a, 0x1d, 0xdd, 0xa6, 0xf2, 0x00, 0xba}};
@@ -396,9 +395,14 @@ void RunPending(void *p)
     case Act::Replay: Replay(true); break;
     case Act::MainMenu: MainMenu(true); break;
     case Act::Exit: Exit(true); break;
-    case Act::Load: *kButtonParam = 0; Function<Void_fn>(kLoad)(); break;
-    case Act::Save: *kButtonParam = 0; Function<Void_fn>(kSave)(); break;
-    case Act::Delete: *kButtonParam = 0; Function<Void_fn>(kDelete)(); break;
+    // Our save window (or the game's dialog); closed, it brings the pause menu back.
+    case Act::Load: *kButtonParam = 0; core::options::save_host::FromPauseMenu(); zeus::save_window::MenuLoad(); break;
+    case Act::Save: *kButtonParam = 0; core::options::save_host::FromPauseMenu(); zeus::save_window::MenuSave(); break;
+    case Act::Delete:
+        *kButtonParam = 0;
+        core::options::save_host::FromPauseMenu();
+        zeus::save_window::MenuDelete();
+        break;
     case Act::Call: // as the File menu calls it (0x431fce): button_param = the item's +0xc
         core_log("game menu: editor %s", it.call->name);
         *kButtonParam = it.param;
@@ -561,7 +565,7 @@ bool Attach(bool painter, bool presentHooked)
     // so a site of Esc's below that does not match leaves the options window and its ways in (as Yongle's, which
     // checks its own sites).
     zeus::options_window::Attach(PauseGame());
-    const Site *sites[] = {&kModalDialog, &kNewAdventure, &kReplay, &kLoad, &kSave, &kDelete, &kCityCancel,
+    const Site *sites[] = {&kModalDialog, &kNewAdventure, &kReplay, &kCityCancel,
                            &kMapToCity, &kInputMouse, &kUiSound};
     for (const Site *s : sites) {
         if (!Matches(*s)) {
@@ -569,6 +573,10 @@ bool Attach(bool painter, bool presentHooked)
                      s->address);
             return false;
         }
+    }
+    if (!zeus::save_window::FileMenuMatches()) { // the pause menu's Load / Save / Delete call them
+        core_log("game menu: the File menu's Load / Save / Delete do not match; Esc and the pause menu stay the game's");
+        return false;
     }
     // The editors' items: one that does not match leaves the whole of Esc and the pause menu the game's (as the other
     // sites; the game's own menus work either way).
@@ -674,6 +682,11 @@ void AttachWithWindowForTest()
 void InputMouseForTest()
 {
     InputMouse_detour();
+}
+
+const pm::PauseGame &Pause()
+{
+    return PauseGame();
 }
 
 } // namespace zeus::game_menu

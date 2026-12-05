@@ -238,6 +238,7 @@
 #include "games/zeus/smoke.h"
 #include "games/zeus/state_check.h"
 #include "games/zeus/timing.h"
+#include "games/zeus/save_window.h"
 #include "games/zeus/trace.h"
 #include "core/diag/trace.h"
 #include "games/zeus/world_map.h"
@@ -299,6 +300,7 @@ void SetListedElsewhere(const int *indices, int count)
     ++g_listedCalls;
 }
 void SetOtherCapture(bool, unsigned) {}
+void SetTypingCapture(bool) {}
 // games/zeus/keys: the panel's note on Zeus's own keys
 using GameKeyNote = const char *(*)(unsigned, unsigned);
 GameKeyNote g_gameKeyNote = nullptr;
@@ -7434,7 +7436,50 @@ void CityPictureCheck()
           "a place the put-back misses: reported as left, with the picture's label");
 }
 
+// --- The save window's hand-over to the game (games/zeus/save_window): the fake file_dialog_confirm reads what was
+// written for it and, as the game's, writes current_save_name only when it finished (a save declined does not).
+constexpr DWORD aFileNameS = 0xf2a368, aLastNameS = 0xf2a324, aModeS = 0xf13620, aBuildToolS = 0x665dcc;
+bool g_confirmFinishes = true;
+int g_confirmCalls = 0, g_confirmMode = -1, g_confirmButton = -1;
+std::string g_confirmName;
+
+char *Buffer(DWORD address)
+{
+    return const_cast<char *>(&At<char>(address));
+}
+
+void __cdecl FakeConfirmS()
+{
+    ++g_confirmCalls;
+    g_confirmName = Buffer(aFileNameS);
+    g_confirmMode = At<char>(aModeS);
+    g_confirmButton = At<int>(aButtonParam);
+    if (g_confirmFinishes) {
+        std::snprintf(Buffer(aLastNameS), 65, "%s", g_confirmName.c_str());
+    }
+}
+
+void SaveWindowConfirm()
+{
+    namespace co = core::options;
+    Thunk(0x401860, reinterpret_cast<void *>(&FakeConfirmS));
+    std::snprintf(Buffer(aLastNameS), 65, "older");
+    std::snprintf(Buffer(aFileNameS), 65, "a longer name that was there before");
+    At<int>(aBuildToolS) = 7;
+    bool done = zeus::save_window::ConfirmForTest(co::SaveMode::Load, "Athens");
+    Check(done && g_confirmCalls == 1 && g_confirmName == "Athens" && g_confirmMode == 1 && g_confirmButton == 1,
+          "save window: Load: the name, mode 1 and button_param 1 for the game's confirm; done");
+    Check(At<int>(aBuildToolS) == 0, "save window: Load: the building tool let go first (as file_menu_load)");
+    g_confirmFinishes = false;
+    At<int>(aBuildToolS) = 7;
+    done = zeus::save_window::ConfirmForTest(co::SaveMode::Save, "Athens 2");
+    Check(!done && g_confirmMode == 0 && std::string(Buffer(aLastNameS)) == "Athens",
+          "save window: Save declined (No to saving over): not done, the last name put back");
+    Check(At<int>(aBuildToolS) == 7, "save window: Save: the building tool left as it was");
+}
+
 const Scenario kScenarios[] = {
+    {"save_window_confirm", &SaveWindowConfirm},
     {"pace_ok", &PaceOk},
     {"pace_fault", &PaceFault},
     {"extra_tick_fault", &ExtraTickFault},

@@ -8,6 +8,7 @@
 #include "games/zeus/display_options.h"
 #include "games/zeus/message_list.h"
 #include "games/zeus/options_original.h"
+#include "games/zeus/save_window.h"
 #include "games/zeus/site.h"
 
 #include <cstdio>
@@ -188,7 +189,7 @@ bool Preview(const char *name)
 const char kActions[] =
     "win lose side_pause notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
     "message_kinds message_list display_options menu_logos "
-    "preview_small preview_large preview_none colorblind_on colorblind_off";
+    "preview_small preview_large preview_none colorblind_on colorblind_off save_load save_save save_delete";
 
 bool Action(const char *name, char *why, int size)
 {
@@ -245,6 +246,19 @@ bool Action(const char *name, char *why, int size)
     }
     if (std::strcmp(name, "message_list") == 0) {
         zeus::message_list::LogState(); // the list's counts, for a run that fills it (message_list_full)
+        return true;
+    }
+    // The File menu's Load / Save / Delete, as the menu calls them: our save window (or the game's dialog).
+    if (std::strcmp(name, "save_load") == 0) {
+        zeus::save_window::MenuLoad();
+        return true;
+    }
+    if (std::strcmp(name, "save_save") == 0) {
+        zeus::save_window::MenuSave();
+        return true;
+    }
+    if (std::strcmp(name, "save_delete") == 0) {
+        zeus::save_window::MenuDelete();
         return true;
     }
     // The Display options dialog, which play reaches only when the options window cannot open.

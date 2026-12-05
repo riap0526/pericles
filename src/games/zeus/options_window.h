@@ -6,6 +6,7 @@
 // Threads: the game thread only.
 #pragma once
 
+#include "core/options/options_host.h"
 #include "core/options/pause_menu.h"
 #include "core/options/window.h"
 
@@ -27,6 +28,9 @@ bool OpenHotkeys(); // the Hotkeys window alone (the Options menus' Hotkeys); fa
 constexpr int kPageGeneral = 0, kPageVideo = 1, kPageAudio = 2;
 
 bool IsOpen(); // the window or the pause menu: the game is paused and draws frames only
+
+// The game's picture (draw_buffer, its pitch and size, game_screen), for the save window (games/zeus/save_window).
+bool Frame(core::options::options_host::GameFrame *out);
 
 // Before the game's frame is presented: the window (or the pause menu) over it. caller: the game address
 // screen_present returns to.

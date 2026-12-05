@@ -49,6 +49,7 @@ set(GAME_SOURCES
     src/games/zeus/scroll_arrows.cpp
     src/games/zeus/painter.cpp
     src/games/zeus/game_menu.cpp
+    src/games/zeus/save_window.cpp
     src/games/zeus/options_window.cpp
     src/games/zeus/options_text.cpp
     src/games/zeus/options_entry.cpp
@@ -249,11 +250,12 @@ macro(game_add_tests)
         src/games/zeus/world_map.cpp
         src/games/zeus/intro.cpp
         src/games/zeus/keys.cpp src/core/input/keys.cpp
-        src/games/zeus/game_menu.cpp src/games/zeus/painter.cpp src/core/options/pause_menu.cpp
+        src/games/zeus/game_menu.cpp src/games/zeus/save_window.cpp src/games/zeus/painter.cpp src/core/options/pause_menu.cpp
         src/core/options/menu.cpp src/core/options/menu_text.cpp src/core/options/option_text.cpp
         src/core/options/game_options.cpp src/core/options/display_dialog.cpp
         src/core/options/updates.cpp src/core/platform/shell_open.cpp
         src/core/options/setting_rows.cpp src/core/options/hotkeys_page.cpp src/core/options/options_host.cpp src/core/options/window.cpp src/core/display/common_sizes.cpp
+        src/core/options/save_host.cpp src/core/options/save_window.cpp src/core/options/save_files.cpp
         src/games/zeus/options_window.cpp src/games/zeus/options_text.cpp src/games/zeus/options_entry.cpp
         src/core/ui/dropdown_hit.cpp src/games/zeus/options_original.cpp src/games/zeus/display_options.cpp
         src/games/zeus/sound.cpp src/core/sound/sound.cpp src/core/sound/master_volume.cpp

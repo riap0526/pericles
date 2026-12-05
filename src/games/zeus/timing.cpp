@@ -21,6 +21,7 @@
 #include "core/sim/pace.h"
 #include "core/sim/panel_pause.h"
 #include "games/zeus/game_menu.h"
+#include "games/zeus/save_window.h"
 #include "core/scroll/drag.h"
 #include "core/sound/layer1.h"
 #include "core/sound/sound.h"
@@ -325,6 +326,10 @@ void __cdecl GameFrame_detour()
     }
     if (zeus::game_menu::OnLoop() && zeus::game_menu::IsOpen()) {
         return; // a confirmation answered No opened the pause menu again: no pass (the game stays paused)
+    }
+    zeus::save_window::OnLoop(); // a name chosen in our save window goes to the game now
+    if (zeus::game_menu::IsOpen()) {
+        return; // a save declined (No to saving over a file) opened the window again: no pass
     }
     if (!FrameDue()) {
         return;
