@@ -56,15 +56,21 @@ struct Region {
 Region g_regions[kMaxRegions];
 int g_regionCount = 0;
 
+// A save block's address as the game names it (a moved table's block is at its new place: core/hook/relocate.h).
+DWORD Named(const Descriptor &d)
+{
+    return core::site::Unmap(d.address);
+}
+
 // The save block an address is in (-1: none), and its range.
 int SaveBlock(DWORD address, DWORD *low, DWORD *high)
 {
     const Descriptor *d = At<const Descriptor>(kTable);
     for (int i = 0; i < kDescriptors; ++i) {
         const DWORD bytes = d[i].size * d[i].count;
-        if (d[i].size && d[i].count && bytes <= 0x2000000 && address >= d[i].address && address - d[i].address < bytes) {
-            *low = d[i].address;
-            *high = d[i].address + bytes;
+        if (d[i].size && d[i].count && bytes <= 0x2000000 && address >= Named(d[i]) && address - Named(d[i]) < bytes) {
+            *low = Named(d[i]);
+            *high = Named(d[i]) + bytes;
             return i;
         }
     }
@@ -76,7 +82,7 @@ void Place(const Region &r, DWORD address, char *out, std::size_t size)
 {
     const Descriptor *d = At<const Descriptor>(kTable);
     if (r.block >= 0 && d[r.block].size) {
-        const DWORD at = address - d[r.block].address;
+        const DWORD at = address - Named(d[r.block]);
         std::snprintf(out, size, "0x%lx (record %lu +0x%lx)", static_cast<unsigned long>(address),
                       static_cast<unsigned long>(at / d[r.block].size), static_cast<unsigned long>(at % d[r.block].size));
     }
@@ -102,7 +108,7 @@ void Describe(const Region &r, char *out, std::size_t size)
 {
     const Descriptor *d = At<const Descriptor>(kTable);
     if (r.block >= 0 && d[r.block].size) {
-        const DWORD at = r.first - d[r.block].address;
+        const DWORD at = r.first - Named(d[r.block]);
         std::snprintf(out, size, "save block %d, %lu x %lu, first in record %lu at +0x%lx", r.block,
                       static_cast<unsigned long>(d[r.block].size), static_cast<unsigned long>(d[r.block].count),
                       static_cast<unsigned long>(at / d[r.block].size), static_cast<unsigned long>(at % d[r.block].size));
@@ -173,16 +179,17 @@ void Note(DWORD low, DWORD high, int stage)
 int Compare(int stage)
 {
     int runs = 0;
-    const unsigned char *now = At<const unsigned char>(g_low);
+    unsigned char now[kPage]; // one page as the game names it (moved tables read at their new place)
     DWORD runLow = 0, runHigh = 0;
     bool open = false;
     for (DWORD page = 0; page < g_size; page += kPage) {
         const DWORD n = g_size - page < kPage ? g_size - page : kPage;
-        if (std::memcmp(now + page, g_copy + page, n) == 0) {
+        core::site::CopyFromGame(now, g_low + page, n);
+        if (std::memcmp(now, g_copy + page, n) == 0) {
             continue;
         }
         for (DWORD i = page; i < page + n; ++i) {
-            if (now[i] == g_copy[i]) {
+            if (now[i - page] == g_copy[i]) {
                 continue;
             }
             const DWORD a = g_low + i;
@@ -208,7 +215,7 @@ int Compare(int stage)
 
 void BeforeBody(void *)
 {
-    std::memcpy(g_copy, At<const void>(g_low), g_size);
+    core::site::CopyFromGame(g_copy, g_low, g_size); // the moved tables at their new place (core/hook/relocate.h)
 }
 
 void AfterDrawBody(void *p)

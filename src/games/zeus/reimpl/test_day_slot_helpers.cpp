@@ -71,9 +71,24 @@ constexpr DWORD kLitSizeFirst = 0x5f7408, kLitSizeSecond = 0x5f7428, kLitOffsetX
 constexpr DWORD kLitRoad = 0x4a3b40, kLitCost = 0x433d50, kLitValue = 0x433d80, kLitAmount = 0x48afa0;
 constexpr DWORD kLitFood = 0x57b190, kLitStall = 0x40aa20, kLitScience = 0x4200f0;
 
-// The copy of the game's range: from the image's base to past the agora's list.
-constexpr DWORD kLow = 0x400000, kHigh = 0x10e1000, kSize = kHigh - kLow;
+// The copy of the game's range: from the image's base to past the agora's list, and past the figure and path tables
+// moved by kMovedShift (the case of moved tables).
+constexpr DWORD kLow = 0x400000, kHigh = 0x2000000, kSize = kHigh - kLow;
 u8 *g_memory = nullptr;
+
+// The figure and path tables moved as core/hook/relocate publishes a move: one shift for both.
+constexpr DWORD kMovedShift = 0x1000000, kMovedLow = 0xdbd788, kMovedMid = 0xe7aec8, kMovedHigh = 0xef4fe8;
+const core::site::MovedRange kMovedTables[] = {{kMovedLow, kMovedMid, kMovedShift}, {kMovedMid, kMovedHigh, kMovedShift}};
+void PublishMove(bool on)
+{
+    namespace cs = core::site;
+    cs::g_moved = on ? kMovedTables : nullptr;
+    cs::g_movedCount = on ? 2 : 0;
+    cs::g_movedLow = on ? kMovedLow : 0;
+    cs::g_movedHigh = on ? kMovedHigh : 0;
+    cs::g_movedNewLow = on ? kMovedLow + kMovedShift : 0;
+    cs::g_movedNewHigh = on ? kMovedHigh + kMovedShift : 0;
+}
 
 u8 *Mem(DWORD address)
 {
@@ -934,6 +949,47 @@ void HandCases()
     Case(kCheckFigure, 7, 5, 0x39, 1, "the building's figure is in use, of the second type, and its own");
     Case(kCheckFigure, 7, 5, 6, 0, "the figure is of neither type: forgotten");
     Case(kCount57, 0, 0, 0, kLitFigures + 2000 * kLitFigureSize + 5, "the figures of type 0x39: 3, one with a negative +0x128");
+    // The two counts are bytes: 255, 256 and 300 counted figures, every one with a negative +0x128.
+    for (const int n : {255, 256, 300}) {
+        const std::vector<u8> keep = Save();
+        for (int i = 1; i <= n; ++i) {
+            Wr<u8>(FA(i, 0), 0x39);
+            Wr<u8>(FA(i, 4), 1);
+            Wr<u8>(FA(i, 5), 1);
+            Wr<s16>(FA(i, 0x128), -1);
+        }
+        char what[80];
+        std::snprintf(what, sizeof what, "%d figures of type 0x39, all with a negative +0x128: both bytes wrap", n);
+        Case(kCount57, 0, 0, 0, kLitFigures + 2000 * kLitFigureSize + 5, what);
+        Load(keep);
+    }
+    // The tables moved: the figures are read at their new place, and eax is the loop's end there (that end lies in
+    // the path table, moved by the same shift). The old place holds none of type 0x39.
+    {
+        const std::vector<u8> keep = Save();
+        for (int i : {3, 4, 1999}) {
+            Wr<u8>(FA(i, 0), 0);
+        }
+        for (int i : {5, 6, 1999}) {
+            const DWORD at = FA(i, 0) + kMovedShift;
+            Wr<u8>(at, 0x39);
+            Wr<u8>(at + 4, 1);
+            Wr<u8>(at + 5, 1);
+            Wr<s16>(at + 0x128, static_cast<s16>(i == 6 ? -2 : 0));
+        }
+        PublishMove(true);
+        const u32 eax = static_cast<u32>(zr::FigureCountType57());
+        PublishMove(false);
+        char line[200];
+        std::snprintf(line, sizeof line, "the tables moved: eax 0x%08x (expected 0x%08x), counts %u and %u (expected 3 and 1)",
+                      static_cast<unsigned>(eax), static_cast<unsigned>(kLitFigures + 2000 * kLitFigureSize + 5 + kMovedShift),
+                      Rd<u8>(0xfeb0b8), Rd<u8>(0xfeb0b9));
+        Check(eax == kLitFigures + 2000 * kLitFigureSize + 5 + kMovedShift && Rd<u8>(0xfeb0b8) == 3 &&
+                  Rd<u8>(0xfeb0b9) == 1,
+              line);
+        std::memset(Mem(kMovedLow + kMovedShift), 0, kMovedHigh - kMovedLow);
+        Load(keep);
+    }
     Case(kNonzero, 0, 5, 0, 1, "one of the two is not 0");
     Case(kNonzero, -1, 5, 0, 2, "both are not 0");
     // A storehouse (type 0x3b, record 2) with eight spaces 21 .. 28.

@@ -36,6 +36,33 @@
 #               hygiene, popularity, encounters of figures) on a copy of the game's address range with fake
 #               original callees: hand-written cases, the warnings posted and their arguments, only the declared
 #               byte written, every branch mark reached (no DLL)
+#   test_agora_vendor games/zeus/reimpl/agora_vendor: the agora vendor's six helpers (where it walks to fetch goods,
+#               whether it carries anything, the loads from three kinds of building, the release of a carrier) on a
+#               copy of the game's address range with fake original callees: hand-written cases, random states
+#               against a second model, the callees' calls and arguments, only the declared bytes written, every
+#               branch mark reached (no DLL)
+#   test_trade_helpers games/zeus/reimpl/trade_helpers: the trade caravan's and ship's twelve helpers (whether a city
+#               imports a good, whether a storage building takes or gives a good, buying and selling a load, paying
+#               for an import, the trader's record, the check of the storage building a trader goes to) on a copy of
+#               the game's address range with fake callees: hand-written cases, random states against a second
+#               model, the callees' calls and arguments, only the declared bytes written, every branch mark reached
+#               (no DLL)
+#   test_figure_errands games/zeus/reimpl/figure_errands: nine helpers of single kinds of figure (the nearest burning
+#               ruin and idle figure of kind 8, the wall sentry's patrol point, the priest's two searches, the
+#               homeless' house and count, the ambient counters, the action of kind 10) on a copy of the game's
+#               address range with fake callees: hand-written cases, random states against a second model, the
+#               callees' calls and arguments, only the declared bytes written, every branch mark reached (no DLL)
+#   test_figure_carriers games/zeus/reimpl/figure_carriers: sixteen helpers of single kinds of figure (the grower's
+#               four, the herder's two, the cart, the storehouseman's facing, the caravan donkey's two, the vendor's
+#               assistant's two, the figure that may be attacked and the missile's target, the horse's two) on a
+#               copy of the game's address range with fake callees: hand-written cases, random states against a
+#               second model, the callees' calls and arguments (this included), only the declared bytes written,
+#               every branch mark reached (no DLL)
+#   test_event_loop_helpers games/zeus/reimpl/event_loop_helpers: the helpers the event loop reaches (the flags of
+#               the tiles around the current tile, a point in the map, a tile's desirability class, a storage
+#               building's pool, figures' fields, the monthly finance and ratings, small tests) on a copy of the game's
+#               address range with fake callees: hand-written cases, random states against a second model, only the
+#               declared bytes written, every branch mark reached (no DLL)
 #   test_sg3   core/assets/sg3 on the player's own DATA\Zeus_Interface.sg3, if present (no DLL; nothing
 #               written)
 #   offline_compare --self-test  core/reimpl/offline: the offline comparison's own counter-examples on a fake exe of
@@ -65,6 +92,11 @@ Run 'test_storage_goods' 'emulated' @()
 Run 'test_figure_services' 'emulated' @()
 Run 'test_day_slot_helpers' 'emulated' @()
 Run 'test_warning_checks' 'emulated' @()
+Run 'test_agora_vendor' 'emulated' @()
+Run 'test_trade_helpers' 'emulated' @()
+Run 'test_figure_errands' 'emulated' @()
+Run 'test_figure_carriers' 'emulated' @()
+Run 'test_event_loop_helpers' 'emulated' @()
 Run 'offline_compare' 'emulated' @('--self-test')
 Run 'offline_compare' 'emulated' @('--hang-test')
 # Our implementations against the player's own Zeus.exe 2.1.4.0 (run_tests.ps1 -GamePath): the quick run, which must
@@ -74,6 +106,12 @@ if (-not ($zeusExe -and (Test-Path $zeusExe))) { $script:notRun += "offline_comp
 else {
     "  the game's exe: $zeusExe"
     Run 'offline_compare' 'emulated' @('--exe', (Resolve-Path $zeusExe).Path)
+}
+# Moving the limit tables: the mechanism always; the list on the player's own Zeus.exe 2.1.4.0 when -GamePath has it.
+if ($zeusExe -and (Test-Path $zeusExe)) { Run 'test_relocation' 'emulated' @('--exe', (Resolve-Path $zeusExe).Path) }
+else {
+    Run 'test_relocation' 'emulated' @()
+    $script:notRun += "test_relocation's list on Zeus.exe: no Zeus.exe"
 }
 # The framing's panel tiles from the player's own DATA\Zeus_Interface.sg3 (version 213; run_tests.ps1 -GamePath):
 # they must decode exactly as the Python reader decodes them (hashes from the Python reader, GOG Zeus 2.1.4.0;

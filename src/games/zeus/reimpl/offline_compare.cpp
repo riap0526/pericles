@@ -32,6 +32,8 @@ int main()
         zeus::reimpl::offline::kCalleeArgCount,
         zeus::reimpl::offline::kStackAddresses,
         zeus::reimpl::offline::kStackAddressCount,
+        zeus::reimpl::offline::kEndsDomain,
+        zeus::reimpl::offline::kEndsDomainCount,
     };
     return core::reimpl::offline::Main(game);
 }

@@ -6,7 +6,9 @@
 // original's own code never reaches has a mark on the other side only, with the reason next to it.
 //
 // Every game variable is reached through At, with the game's addresses, and the original's arithmetic on record
-// numbers is kept in 32 bits (a number outside the array reads what the original reads). Each write has the
+// numbers is kept in 32 bits (a number outside the array reads what the original reads; with the tables moved
+// (core/hook/relocate.h), At maps an address by its value, so a number far enough outside to leave every moved table
+// reaches the old place, where the original's rewritten code adds the shift whatever the number). Each write has the
 // original's width and order. eax is returned as the original leaves it, all 32 bits; ecx, edx and the flags are not
 // reproduced (no call site reads them). The functions of the game that are still the original's are called through
 // their addresses.
@@ -937,8 +939,11 @@ int __cdecl FigureCountType57()
     u8 cl = 0;
     SetByte(kCityFigureCount57 + 1, dl); // 0x4df3c4
     SetByte(kCityFigureCount57, cl);     // 0x4df3ca
-    u32 eax = kFigures + kFigureSize + kFigureByte5; // 0x4df3d0: figure 1's +5 (0xdbd91b)
-    const u32 end = kFigures + kFigureCount * kFigureSize + kFigureByte5; // 0xe7aed7
+    // eax is returned whole: with the figures moved (core/hook/relocate.h) it is their new place, as the game has it.
+    // The end, 0xe7aed7, lies in the path table, not the figures'; mapping it by its value is still right because
+    // every moved table has the same shift.
+    u32 eax = core::site::Map(kFigures + kFigureSize + kFigureByte5); // 0x4df3d0: figure 1's +5 (0xdbd91b)
+    const u32 end = core::site::Map(kFigures + kFigureCount * kFigureSize + kFigureByte5); // 0xe7aed7
     for (;;) {
         if (Byte(eax - kFigureByte5 + kFigureState) == 0) { // 0x4df3d9
             Branch(0);

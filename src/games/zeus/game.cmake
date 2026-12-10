@@ -18,6 +18,7 @@ set(GAME_NAMESPACE zeus)
 # The game layer, linked into ddraw.dll after the core.
 set(GAME_SOURCES
     src/games/zeus/game.cpp
+    src/games/zeus/relocation.cpp
     src/games/zeus/zeus.cpp
     src/games/zeus/debug_log.cpp
     src/games/zeus/timing.cpp
@@ -31,6 +32,11 @@ set(GAME_SOURCES
     src/games/zeus/reimpl/figure_services.cpp
     src/games/zeus/reimpl/day_slot_helpers.cpp
     src/games/zeus/reimpl/warning_checks.cpp
+    src/games/zeus/reimpl/agora_vendor.cpp
+    src/games/zeus/reimpl/trade_helpers.cpp
+    src/games/zeus/reimpl/figure_errands.cpp
+    src/games/zeus/reimpl/figure_carriers.cpp
+    src/games/zeus/reimpl/event_loop_helpers.cpp
     src/games/zeus/anim_clock.cpp
     src/games/zeus/diag.cpp
     src/games/zeus/state_check.cpp
@@ -184,6 +190,73 @@ macro(game_add_tests)
     target_include_directories(test_warning_checks PRIVATE src)
     target_link_options(test_warning_checks PRIVATE -static)
     target_link_libraries(test_warning_checks PRIVATE minhook)
+    # games/zeus/reimpl/agora_vendor: the agora vendor's six helpers on a copy of the game's address range with fake
+    # callees, against the results the disassembly gives and a second model: the callees' calls, arguments and order;
+    # only the declared bytes change; every branch mark reached (no game, no DLL).
+    add_executable(test_agora_vendor src/games/zeus/reimpl/test_agora_vendor.cpp
+        src/games/zeus/reimpl/agora_vendor.cpp src/games/zeus/reimpl/day_slot_helpers.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/storage_goods.cpp
+        src/games/zeus/reimpl/building_queries.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_agora_vendor PRIVATE src)
+    target_link_options(test_agora_vendor PRIVATE -static)
+    target_link_libraries(test_agora_vendor PRIVATE minhook)
+    # games/zeus/reimpl/trade_helpers: the trade caravan's and ship's twelve helpers on a copy of the game's address
+    # range with fake callees, against the results the disassembly gives and a second model: the callees' calls,
+    # arguments and order; only the declared bytes change; every branch mark reached (no game, no DLL).
+    add_executable(test_trade_helpers src/games/zeus/reimpl/test_trade_helpers.cpp
+        src/games/zeus/reimpl/trade_helpers.cpp src/games/zeus/reimpl/day_slot_helpers.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/storage_goods.cpp
+        src/games/zeus/reimpl/building_queries.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_trade_helpers PRIVATE src)
+    target_link_options(test_trade_helpers PRIVATE -static)
+    target_link_libraries(test_trade_helpers PRIVATE minhook)
+    # games/zeus/reimpl/figure_errands: nine helpers of single kinds of figure (fire, sentry, priest, homeless,
+    # ambient, kind 10) on a copy of the game's address range with fake callees, against the results the disassembly
+    # gives and a second model: the callees' calls and arguments; only the declared bytes change; every branch mark
+    # reached (no game, no DLL).
+    add_executable(test_figure_errands src/games/zeus/reimpl/test_figure_errands.cpp
+        src/games/zeus/reimpl/figure_errands.cpp src/games/zeus/reimpl/day_slot_helpers.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/storage_goods.cpp
+        src/games/zeus/reimpl/building_queries.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_figure_errands PRIVATE src)
+    target_link_options(test_figure_errands PRIVATE -static)
+    target_link_libraries(test_figure_errands PRIVATE minhook)
+    # games/zeus/reimpl/figure_carriers: sixteen helpers of single kinds of figure (grower, herders, cart,
+    # storehouseman, caravan donkey, vendor's assistant, the figure that may be attacked, horse) on a copy of the
+    # game's address range with fake callees, against the results the disassembly gives and a second model: the
+    # callees' calls and arguments (this included); only the declared bytes change; every branch mark reached (no
+    # game, no DLL).
+    add_executable(test_figure_carriers src/games/zeus/reimpl/test_figure_carriers.cpp
+        src/games/zeus/reimpl/figure_carriers.cpp src/games/zeus/reimpl/day_slot_helpers.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/storage_goods.cpp
+        src/games/zeus/reimpl/building_queries.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_figure_carriers PRIVATE src)
+    target_link_options(test_figure_carriers PRIVATE -static)
+    target_link_libraries(test_figure_carriers PRIVATE minhook)
+    # games/zeus/reimpl/event_loop_helpers: the helpers the event loop reaches on a copy of the game's address range
+    # with fake callees, against the results the disassembly gives and a second model: the callees' calls, arguments
+    # and order; only the declared bytes change; every branch mark reached (no game, no DLL).
+    add_executable(test_event_loop_helpers src/games/zeus/reimpl/test_event_loop_helpers.cpp
+        src/games/zeus/reimpl/event_loop_helpers.cpp src/games/zeus/reimpl/figure_services.cpp
+        src/games/zeus/reimpl/storage_goods.cpp src/games/zeus/reimpl/building_queries.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_event_loop_helpers PRIVATE src)
+    target_link_options(test_event_loop_helpers PRIVATE -static)
+    target_link_libraries(test_event_loop_helpers PRIVATE minhook)
     # games/zeus/reimpl/offline_compare and core/reimpl/offline: our implementations against Zeus.exe's own machine
     # code, call by call (no game, no DLL; it needs your own Zeus.exe 2.1.4.0, checked by its SHA-256, except for
     # --self-test). It links the very object files of games/zeus/reimpl/ that ddraw.dll is linked from, so what it
@@ -218,6 +291,14 @@ macro(game_add_tests)
         third_party/minhook/src/hde)
     target_link_options(offline_compare PRIVATE -static -Wl,--image-base=0x60000000 -Wl,--disable-dynamicbase)
     target_link_libraries(offline_compare PRIVATE minhook shell32)
+    # core/hook/relocate and games/zeus/relocation: moving the limit tables, on a made-up image and (--exe) on a copy
+    # of your own Zeus.exe's image (no game, no DLL).
+    add_executable(test_relocation src/games/zeus/test_relocation.cpp src/games/zeus/relocation.cpp
+        src/core/hook/relocate.cpp src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/platform/exe_identity.cpp
+        src/core/log.cpp src/core/game.cpp)
+    target_include_directories(test_relocation PRIVATE src)
+    target_link_options(test_relocation PRIVATE -static)
+    target_link_libraries(test_relocation PRIVATE minhook)
     # games/zeus/debug_log: reading the game's texts safely, the repeat limit (no game, no DLL).
     add_executable(test_debug_log src/games/zeus/test_debug_log.cpp src/games/zeus/debug_log.cpp)
     target_include_directories(test_debug_log PRIVATE src)

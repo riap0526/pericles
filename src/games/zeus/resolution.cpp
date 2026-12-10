@@ -1023,7 +1023,7 @@ bool Shifted()
 
 int BuildingType()
 {
-    return *reinterpret_cast<volatile short *>(kBuildingTypes + g_imageShift + *kInfoBuilding * kBuildingStride);
+    return *At<volatile short>(kBuildingTypes + *kInfoBuilding * kBuildingStride);
 }
 
 void PlaceInfo(core::diag::Restore &r)

@@ -19,6 +19,10 @@ void zeus_attach(void);
 /* Zeus's editor is part of Zeus.exe (no separate editor exe): always 0. */
 int zeus_editor_exe(void);
 
+/* From the deferred start-up work, before any hook (games/zeus/relocation.cpp): moves the limit tables when the
+   environment asks for it (core/hook/relocate.h); otherwise nothing. */
+void zeus_before_hooks(int at_exe_entry);
+
 #ifdef __cplusplus
 }
 #endif

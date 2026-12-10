@@ -17,5 +17,9 @@ extern const int kCalleeArgCount;
 // local in both sides although the number differs (core/reimpl/offline, StackAddress).
 extern const core::reimpl::offline::StackAddress kStackAddresses[];
 extern const int kStackAddressCount;
+// For a function whose writes go where numbers held in memory say: whether the state is one it is called in, for the
+// game's end values (core/reimpl/offline, EndsDomain). Null and 0 while there are none.
+extern const core::reimpl::offline::EndsDomain *const kEndsDomain;
+extern const int kEndsDomainCount;
 
 } // namespace zeus::reimpl::offline

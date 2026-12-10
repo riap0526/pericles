@@ -25,6 +25,7 @@ const core_game_info kZeus = {
     "English GOG and Steam Zeus.exe 2.1.4.0",
     1, // the background mode: the game runs as in front when told so (the tick trace runs there)
     "https://github.com/riap0526/pericles/releases/latest",
+    &zeus_before_hooks, // the limit tables, before any hook (off unless the environment asks for it)
 };
 
 } // namespace
