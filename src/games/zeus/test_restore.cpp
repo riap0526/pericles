@@ -222,6 +222,9 @@
 #include "core/options/window.h"
 #include "core/ui/notice.h"
 #include "games/zeus/intro.h"
+#include "games/zeus/people_room.h"
+
+#include <vector>
 #include "games/zeus/keys.h"
 #include "games/zeus/sound.h"
 #include "core/sound/sound.h"
@@ -7478,7 +7481,165 @@ void SaveWindowConfirm()
     Check(At<int>(aBuildToolS) == 7, "save window: Save: the building tool left as it was");
 }
 
+// ---------------------------------------------------------------------------------------------
+// The held figure records freed when a city is loaded (games/zeus/people_room)
+
+constexpr DWORD fRebuildP = 0x4d9f40, aFiguresP = 0xdbd788, aFreeCountP = 0xdbb848, aFreeTailP = 0xdbb844,
+                aFreeHeadP = 0xdbb840, aFreeListP = 0xdbb84c;
+constexpr int kFigureSizeP = 0x184;
+int g_rebuilds = 0;
+
+BYTE *FigureP(int n)
+{
+    return const_cast<BYTE *>(&At<BYTE>(aFiguresP + n * kFigureSizeP));
+}
+
+// As figure_free_list_rebuild 0x4d9f40: the free list emptied, then from 1,999 down every state-0 number put at its
+// tail, state 2 skipped (the other states' counting calls left out). Reads the table only.
+void __cdecl FakeRebuildP()
+{
+    ++g_rebuilds;
+    At<int>(aFreeCountP) = 0;
+    At<int>(aFreeTailP) = 0;
+    At<int>(aFreeHeadP) = 0;
+    for (int n = 1999; n >= 1; --n) {
+        if (FigureP(n)[0xe] == 0) {
+            const int tail = At<int>(aFreeTailP);
+            At<int>(aFreeListP + 4 * tail) = n;
+            At<int>(aFreeTailP) = tail + 1 < 1999 ? tail + 1 : 0;
+            At<int>(aFreeCountP) = At<int>(aFreeCountP) + 1;
+        }
+    }
+}
+
+using Rebuild_fn = void(__cdecl *)();
+
+Rebuild_fn RebuildDetourP()
+{
+    int n;
+    return reinterpret_cast<Rebuild_fn>(zeus::people_room::Detours(&n)[0].detour);
+}
+
+short TargetP(int n)
+{
+    short v;
+    std::memcpy(&v, FigureP(n) + 0x82, 2);
+    return v;
+}
+
+void SetTargetP(int n, short v)
+{
+    std::memcpy(FigureP(n) + 0x82, &v, 2);
+}
+
+// Records 5 and 1999 held; 6 state 2 with another byte (+0x36); 7 state 2 of kind 3; 8 and 9 in use naming 5 and 6;
+// 10 in use naming 1999; 0 state 2 (never looked at).
+void SetupFiguresP()
+{
+    Thunk(fRebuildP, reinterpret_cast<const void *>(&FakeRebuildP));
+    FigureP(0)[0xe] = 2;
+    FigureP(5)[0xe] = 2;
+    FigureP(1999)[0xe] = 2;
+    FigureP(6)[0xe] = 2;
+    FigureP(6)[0x36] = 0x7f;
+    FigureP(7)[0xe] = 2;
+    FigureP(7)[0xa] = 3;
+    FigureP(8)[0xe] = 1;
+    SetTargetP(8, 5);
+    FigureP(9)[0xe] = 1;
+    SetTargetP(9, 6);
+    FigureP(10)[0xe] = 1;
+    SetTargetP(10, 1999);
+}
+
+// The free list the game's rebuild makes, as a vector from its head.
+std::vector<int> FreeListP()
+{
+    std::vector<int> v;
+    for (int i = 0; i < At<int>(aFreeCountP); ++i) {
+        v.push_back(static_cast<int>(At<int>(aFreeListP + 4 * i)));
+    }
+    return v;
+}
+
+void PeopleRoomFree()
+{
+    SetupFiguresP();
+    Check(zeus::people_room::ChooseForTest(false), "a game started by hand: reclaim");
+    RebuildDetourP()();
+    Check(g_rebuilds == 1, "the game's rebuild ran once, after ours");
+    Check(FigureP(5)[0xe] == 0 && FigureP(1999)[0xe] == 0, "the held records 5 and 1999 freed");
+    Check(FigureP(0)[0xe] == 2, "record 0 not looked at");
+    Check(FigureP(6)[0xe] == 2 && FigureP(6)[0x36] == 0x7f && FigureP(7)[0xe] == 2 && FigureP(7)[0xa] == 3,
+          "state 2 with anything else in it: not touched");
+    Check(TargetP(8) == 0 && TargetP(10) == 0 && TargetP(9) == 6, "+0x82 naming a freed number: 0; another: kept");
+    Check(FigureP(8)[0xe] == 1 && FigureP(10)[0xe] == 1, "the figures naming them stay in use");
+    const std::vector<int> got = FreeListP();
+    std::vector<int> want;
+    for (int n = 1999; n >= 1; --n) {
+        if (n != 6 && n != 7 && n != 8 && n != 9 && n != 10) {
+            want.push_back(n); // as if records 5 and 1999 had been empty in the save
+        }
+    }
+    Check(got == want, "the free list: the game's own order, 1999 first, 5 in its place");
+    Check(LogContains("people room: 2 held figure records freed, 2 references to them cleared"), "log: the counts");
+    std::memset(FigureP(0), 0, 2000 * kFigureSizeP);
+    FigureP(4)[0xe] = 2;
+    RebuildDetourP()();
+    Check(FigureP(4)[0xe] == 0 && g_rebuilds == 2, "a second load: freed again");
+}
+
+void PeopleRoomOriginal()
+{
+    SetupFiguresP();
+    SetEnvironmentVariableW(L"IMPRESSIONS_PEOPLE_ROOM", nullptr);
+    Check(!zeus::people_room::ChooseForTest(true), "an automatic run without the variable: original");
+    RebuildDetourP()();
+    Check(g_rebuilds == 1 && FigureP(5)[0xe] == 2 && FigureP(1999)[0xe] == 2 && TargetP(8) == 5 && TargetP(10) == 1999,
+          "original: nothing written, the game's rebuild ran");
+    const std::vector<int> got = FreeListP();
+    Check(got.size() == 1999 - 7 && got.front() == 1998, "original: 5 and 1999 not in the free list");
+    Check(LogContains("people room: 2 held figure records kept (original)"), "log: counted only");
+    SetEnvironmentVariableW(L"IMPRESSIONS_PEOPLE_ROOM", L"reclaim      ");
+    Check(zeus::people_room::ChooseForTest(true), "an automatic run that asks (padded with spaces): reclaim");
+    std::wstring padded = L"reclaim";
+    padded.resize(400, L' '); // as smoke.py pads the variables of a traced run
+    SetEnvironmentVariableW(L"IMPRESSIONS_PEOPLE_ROOM", padded.c_str());
+    Check(zeus::people_room::ChooseForTest(true), "an automatic run that asks, padded to 400 characters: reclaim");
+    SetEnvironmentVariableW(L"IMPRESSIONS_PEOPLE_ROOM", L"original");
+    Check(!zeus::people_room::ChooseForTest(true), "an automatic run with another value: original");
+    SetEnvironmentVariableW(L"IMPRESSIONS_PEOPLE_ROOM", L"reclaimx");
+    Check(!zeus::people_room::ChooseForTest(true), "a value that only starts with reclaim: original");
+    Check(zeus::people_room::ChooseForTest(false), "by hand with another value: reclaim");
+    SetEnvironmentVariableW(L"IMPRESSIONS_PEOPLE_ROOM", L"original   ");
+    Check(!zeus::people_room::ChooseForTest(false), "by hand, asking for the original (padded): original");
+    SetEnvironmentVariableW(L"IMPRESSIONS_PEOPLE_ROOM", nullptr);
+    Check(zeus::people_room::ChooseForTest(false), "by hand without the variable: reclaim");
+}
+
+void PeopleRoomFault()
+{
+    SetupFiguresP();
+    FigureP(1500)[0xe] = 2; // held, in a page made read-only: freeing it faults
+    zeus::people_room::ChooseForTest(false);
+    DWORD old = 0;
+    BYTE *page = FigureP(1500) + 0xe;
+    VirtualProtect(page, 1, PAGE_READONLY, &old);
+    RebuildDetourP()();
+    VirtualProtect(page, 1, old, &old);
+    Check(g_rebuilds == 1, "a fault: the game's rebuild still ran");
+    Check(FigureP(5)[0xe] == 0 && FigureP(1500)[0xe] == 2, "the record freed before the fault stays freed; 1500 not");
+    Check(!zeus::people_room::Reclaims(), "a fault: switched off");
+    Check(LogContains("people room: the held figure records were not freed (a fault)"), "log: the fault");
+    FigureP(1999)[0xe] = 2;
+    RebuildDetourP()();
+    Check(g_rebuilds == 2 && FigureP(1999)[0xe] == 2, "after the fault: the game's own rebuild only");
+}
+
 const Scenario kScenarios[] = {
+    {"people_room_free", &PeopleRoomFree},
+    {"people_room_original", &PeopleRoomOriginal},
+    {"people_room_fault", &PeopleRoomFault},
     {"save_window_confirm", &SaveWindowConfirm},
     {"pace_ok", &PaceOk},
     {"pace_fault", &PaceFault},

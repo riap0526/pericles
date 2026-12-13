@@ -88,6 +88,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 - **Predictable 100 % speed.** In the original, 100 % runs as fast as your computer can draw. By default Pericles limits it to a steady speed, one step above 90 % (you can switch back to the original).
 - **The city keeps running while you scroll** (the original pauses it; you can switch this back).
 - **Old messages are deleted automatically when the message list is full.** The game keeps at most 1,000 messages. Once the list is full, the original drops every new message, so requests, tributes and other news never appear. Pericles removes the oldest message instead, so the list always has the newest 1,000. A message whose window has not opened yet, and the one you have open, are never removed. Nothing is shown when this happens. Saved games keep the same format and still load without Pericles. You can switch back to the original in Options > General > Messages (*Full message list*).
+- **Lost room for people comes back.** The game has room for 1,999 people and animals out in a city at a time. In the original, part of that room can be lost for good while you play; in seven large saved games we checked, between 5 % and 47 % of it was gone. Pericles brings it back every time a city is loaded. Saved games keep the same format and still load without Pericles. This fix is always on.
 
 ## Sound
 
