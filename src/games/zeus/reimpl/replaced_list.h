@@ -14,8 +14,13 @@
 #include "games/zeus/reimpl/desirability_rect.h"
 #include "games/zeus/reimpl/figure_carriers.h"
 #include "games/zeus/reimpl/figure_errands.h"
+#include "games/zeus/reimpl/figure_goods.h"
+#include "games/zeus/reimpl/figure_moves.h"
+#include "games/zeus/reimpl/figure_targets.h"
 #include "games/zeus/reimpl/event_loop_helpers.h"
+#include "games/zeus/reimpl/event_shared_helpers.h"
 #include "games/zeus/reimpl/figure_services.h"
+#include "games/zeus/reimpl/route_reach.h"
 #include "games/zeus/reimpl/routing_path.h"
 #include "games/zeus/reimpl/storage_goods.h"
 #include "games/zeus/reimpl/trade_helpers.h"
@@ -79,7 +84,36 @@
         &::zeus::reimpl::kFinanceCapAt7, &::zeus::reimpl::kRatingLowest, &::zeus::reimpl::kRatingCountBelow, \
         &::zeus::reimpl::kRatingUpdate, &::zeus::reimpl::kCountersBumpPair, &::zeus::reimpl::kConst25, \
         &::zeus::reimpl::kPercent25OfPopulation, &::zeus::reimpl::kTypeIs33, &::zeus::reimpl::kTypeIs33Or3b, \
-        &::zeus::reimpl::kImageGroupRemap
+        &::zeus::reimpl::kImageGroupRemap, \
+        &::zeus::reimpl::kSideSoldierCountAdjust, \
+        &::zeus::reimpl::kFigureAssignCycleSlot, &::zeus::reimpl::kModeValue56f0d0,                                    \
+        &::zeus::reimpl::kMapPointInsideMargin, &::zeus::reimpl::kBuildingCheckLinkedFigure,                           \
+        &::zeus::reimpl::kTerrainHeightStep, &::zeus::reimpl::kImageForKindA, &::zeus::reimpl::kImageForKindB,         \
+        &::zeus::reimpl::kFootprintTilesClear, &::zeus::reimpl::kForeignCityCheck,                                     \
+        &::zeus::reimpl::kPopulationAddNoting, &::zeus::reimpl::kPopulationRemoveCall,                                 \
+        &::zeus::reimpl::kPopulationRemove, &::zeus::reimpl::kBuildingChainSum,                                        \
+        &::zeus::reimpl::kBuildingChainNeedsWork, &::zeus::reimpl::kNeighbourHasFigureHere,                            \
+        &::zeus::reimpl::kFigureAtBuildingState78, &::zeus::reimpl::kTerrainAllows,                                    \
+        &::zeus::reimpl::kBuildingGoodsByKind, &::zeus::reimpl::kBuildingCanAccept, &::zeus::reimpl::kFigureCycleKind, \
+        &::zeus::reimpl::kTypeCategory, &::zeus::reimpl::kHouseLevelGapA, &::zeus::reimpl::kHouseLevelGapB,            \
+        &::zeus::reimpl::kBuildingClass3Level, &::zeus::reimpl::kRouteFloodReachesA,                                   \
+        &::zeus::reimpl::kRouteFloodCall, &::zeus::reimpl::kRouteFloodReachesB, &::zeus::reimpl::kRouteFloodReachesC, \
+        &::zeus::reimpl::kTileTwoBitField, \
+        &::zeus::reimpl::kFigureAdvanceTick, \
+        &::zeus::reimpl::kFigureTileHeightUpdate, &::zeus::reimpl::kFigureCorpseCountdown, \
+        &::zeus::reimpl::kFormationResetAction, &::zeus::reimpl::kFigureInActiveFormation, \
+        &::zeus::reimpl::kCurrentHealthyAtPost, &::zeus::reimpl::kMovementClassInSet, \
+        &::zeus::reimpl::kCartImageGroup, &::zeus::reimpl::kTowerSentryPickTarget, \
+        &::zeus::reimpl::kMissileTargetByPriority, &::zeus::reimpl::kSoldierNearestEnemy, \
+        &::zeus::reimpl::kCanLaunchMissile, &::zeus::reimpl::kCrossCountryDelta, &::zeus::reimpl::kCrossCountryAdvanceY, \
+        &::zeus::reimpl::kCrossCountryAdvanceX, &::zeus::reimpl::kFigureBusyOrFlag10, &::zeus::reimpl::kFigureIsPoseidon, \
+        &::zeus::reimpl::kGodHostileInPerson, &::zeus::reimpl::kFindKind3bNear, &::zeus::reimpl::kNextOwnedOfKind, \
+        &::zeus::reimpl::kApolloCanFightMonster, &::zeus::reimpl::kFigureMayAttackMythic, \
+        &::zeus::reimpl::kBuildingAddInputGoods, &::zeus::reimpl::kDeliveryMarkBuilding, \
+        &::zeus::reimpl::kHouseImageGroupLevel, &::zeus::reimpl::kHouseImageGroup, \
+        &::zeus::reimpl::kRouteReachRoad, &::zeus::reimpl::kRouteReachMask11c, &::zeus::reimpl::kRouteReachMask15c, \
+        &::zeus::reimpl::kRouteReachMask200, &::zeus::reimpl::kRouteReachMask13c, &::zeus::reimpl::kRouteReachMask12c, \
+        &::zeus::reimpl::kRouteReachMask19c, &::zeus::reimpl::kRouteReachMask10c, &::zeus::reimpl::kRouteReachWalls
 
 // The matched functions (matched/) are in this build only with ZEUS_MATCHED: ddraw.dll when the build option is on,
 // the offline comparison always.

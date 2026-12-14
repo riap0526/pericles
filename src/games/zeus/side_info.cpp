@@ -1,5 +1,7 @@
 #include "games/zeus/side_info.h"
 
+#include "games/zeus/limit_tables.h"
+
 #include "core/log.h"
 #include "core/options/menu_text.h"
 #include "games/zeus/keys.h"
@@ -55,8 +57,6 @@ constexpr unsigned kNotAnEvent = 0x20001, kOver = 4, kSaidMonths = 0x1f;
 
 constexpr DWORD kGods = 0xef5dd8, kGodSize = 0x34;
 constexpr int kGodCount = 14, kPoseidon = 1;
-constexpr DWORD kBuildings = 0x92e658, kBuildingSize = 0x118;
-constexpr int kBuildingCount = 4000;
 constexpr int kFirstSanctuary = 0x54, kLastSanctuary = 0x62, kLargePoseidon = 0x62;
 const Var<int> kPoseidonSet{0x6aa4e0};
 const Var<short> kAtlantis{0x902bb0};
@@ -66,8 +66,8 @@ constexpr int kTextGods = 157; // Zeus_Text.eng: 0 "Zeus" ... 13 "Atlas"
 // 0x4e6040, in the gods' order.
 constexpr int kWillingBase[kGodCount] = {26, 14, 14, 14, 14, 122, 20, 32, 20, 32, 26, 20, 20, 14};
 
-constexpr DWORD kHeroes = 0xf0e4e8, kHeroSize = 0x1c, kFigures = 0xdbd788, kFigureSize = 0x184;
-constexpr int kHeroCount = 8, kFigureCount = 2000;
+constexpr DWORD kHeroes = 0xf0e4e8, kHeroSize = 0x1c;
+constexpr int kHeroCount = 8;
 constexpr int kHall = 0x7d, kHeroFigure = 0x45, kMonsterFigure = 0x44;
 constexpr DWORD kSpecialEvent = 0x91b7c4;
 constexpr int kSpecialEventNumber = 0x8c, kQuest = 4;
@@ -90,9 +90,19 @@ template <typename T> T Field(const unsigned char *record, int at)
     return *reinterpret_cast<const volatile T *>(record + at);
 }
 
+// How many records the two tables have now (games/zeus/limit_tables.h).
+int BuildingCount()
+{
+    return static_cast<int>(kBuildingTable.Count());
+}
+int FigureCount()
+{
+    return static_cast<int>(kFigureTable.Count());
+}
+
 const unsigned char *Building(int id)
 {
-    return At<unsigned char>(kBuildings + id * kBuildingSize);
+    return At<unsigned char>(kBuildingTable + id * kBuildingTable.size);
 }
 
 // The months until the nearest army the game has told of, as its messages say them (0: none); -1: no such numbers.
@@ -145,7 +155,7 @@ int Complete(int main)
     const unsigned char *b = Building(main);
     const int kind = Field<short>(b, 0x10), first = main - Field<short>(b, 0x12);
     const int parts = *At<int>(kLayoutParts + kind * 4);
-    if (parts < 1 || parts > kMostParts || first < 1 || first + parts > kBuildingCount) {
+    if (parts < 1 || parts > kMostParts || first < 1 || first + parts > BuildingCount()) {
         return -1;
     }
     for (int i = first; i < first + parts; ++i) {
@@ -187,7 +197,7 @@ bool Sanctuaries(sr::Block *out)
         if (main == 0) {
             continue;
         }
-        if (main < 0 || main >= kBuildingCount) {
+        if (main < 0 || main >= BuildingCount()) {
             Once(&said, "the gods: no such building for a sanctuary", g, main);
             return false;
         }
@@ -231,7 +241,7 @@ bool InAdventure(int hero)
 
 const unsigned char *Figure(int number)
 {
-    return At<unsigned char>(kFigures + number * kFigureSize);
+    return At<unsigned char>(kFigureTable + number * kFigureTable.size);
 }
 
 const char *HeroStatus(const unsigned char *record, int hero) // 0x57c630
@@ -253,7 +263,7 @@ const char *HeroStatus(const unsigned char *record, int hero) // 0x57c630
     }
     const int does = Field<unsigned char>(f, 0x38);
     const int other = Field<short>(f, 0x82);
-    if (does == 5 && other >= 0 && other < kFigureCount && Field<unsigned char>(Figure(other), 0xa) == kMonsterFigure) {
+    if (does == 5 && other >= 0 && other < FigureCount() && Field<unsigned char>(Figure(other), 0xa) == kMonsterFigure) {
         return mt::kSideFighting;
     }
     return does == 6 || does == 7 ? mt::kSideResting : mt::kSideInCity;
@@ -272,7 +282,7 @@ bool Heroes(sr::Block *out)
         if (hall == 0) {
             continue;
         }
-        if (hall < 0 || hall >= kBuildingCount || number < 0 || number >= kFigureCount) {
+        if (hall < 0 || hall >= BuildingCount() || number < 0 || number >= FigureCount()) {
             Once(&said, "the heroes: no such building or figure", hall, number);
             return false;
         }

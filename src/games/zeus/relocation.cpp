@@ -4,11 +4,17 @@
 // loop's in the free list) is right whichever table it is counted with. The number of records does not change: the
 // game behaves exactly as without the move. Off unless the environment asks for it.
 //
+// The larger layouts (relocation_enlarge.inc; games/zeus/larger_tables.h has what else they need) give each table its
+// own distance and, unless only the layout is asked for, more records. A city that stays within the original's counts
+// is still the same game, step by step.
+//
 // Left where they are: the storage records between the building list and the buildings (their nine loop ends lie in
 // the buildings and keep their value) and the seven variables between the armies and the free list (one of them is
-// the first instruction of a function hooked here; the army loop end among them is an army field and moves).
+// the first instruction of a function hooked here; the army loop end among them is an army field and moves). The
+// 10000000 at 0x5085d2 is a number, not a building's address: it stays too.
 #include "games/zeus/relocation.h"
 
+#include "games/zeus/larger_tables.h"
 #include "games/zeus/zeus.h"
 
 #include "core/diag/guard.h"
@@ -23,11 +29,26 @@
 namespace {
 
 #include "games/zeus/relocation_list.inc"
+#include "games/zeus/relocation_enlarge.inc"
 
 constexpr int Count(std::size_t n)
 {
     return static_cast<int>(n);
 }
+
+static_assert(std::size(kNewSizes) == std::size(kTables), "a new size for every table");
+
+const core::relocate::Enlarge kEnlarge{kNewSizes,
+                                       kGrowths,
+                                       Count(std::size(kGrowths)),
+                                       kGrownFields,
+                                       Count(std::size(kGrownFields)),
+                                       kNumbers,
+                                       Count(std::size(kNumbers)),
+                                       kRows,
+                                       Count(std::size(kRows)),
+                                       kCounts,
+                                       Count(std::size(kCounts))};
 
 const core::relocate::Plan kPlan{kTables,
                                  Count(std::size(kTables)),
@@ -40,7 +61,8 @@ const core::relocate::Plan kPlan{kTables,
                                  Count(std::size(kData)),
                                  kCodeLow,
                                  kCodeHigh,
-                                 kSlack};
+                                 kSlack,
+                                 &kEnlarge};
 
 // The save file: save_game_write (0x50e2c0) first copies the whole save table (0x63c2d0, 139 records of 20 bytes)
 // into the save's block 2 (0xf9c1d0, rep movsd at 0x50e3dd) and then writes every block, that one too. With the tables
@@ -119,7 +141,16 @@ const core::relocate::Plan &Plan()
 
 extern "C" void zeus_before_hooks(int at_exe_entry)
 {
-    if (core::relocate::Run(kPlan, core::relocate::Requested(), at_exe_entry != 0, core::exe::Tested())) {
+    const core::relocate::Mode mode = core::relocate::Requested();
+    const bool larger = core::relocate::Larger(mode);
+    if (larger && at_exe_entry && core::exe::Tested() && !zeus::larger_tables::SitesMatch()) {
+        core_log("limit tables: nothing moved: a place the larger tables need does not match");
+        return;
+    }
+    if (core::relocate::Run(kPlan, mode, at_exe_entry != 0, core::exe::Tested())) {
         AttachSaveCopy();
+        if (larger) {
+            zeus::larger_tables::Attach();
+        }
     }
 }

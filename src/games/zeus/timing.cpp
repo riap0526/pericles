@@ -32,6 +32,8 @@
 #include "games/zeus/diag.h"
 #include "games/zeus/display_options.h"
 #include "games/zeus/fullscreen.h"
+#include "games/zeus/larger_tables.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/resolution.h"
 #include "games/zeus/scroll.h"
 #include "games/zeus/site.h"
@@ -53,6 +55,8 @@ using zeus::At;
 using zeus::Function;
 using zeus::GameAddress;
 using zeus::Install;
+using zeus::kBuildingTable;
+using zeus::kFigureTable;
 using zeus::Matches;
 using zeus::Original;
 using zeus::Site;
@@ -585,6 +589,9 @@ void RunTick()
     if (crt) {
         g_simRand = *crt;
         tr::Exit(g_simRand, g_tickSwap.crtOther);
+        if (core::site::g_largerLayout) {
+            zeus::larger_tables::TickCheck();
+        }
     }
     PutBackTick();
 }
@@ -658,20 +665,26 @@ const Site kCityRender2{"city_render_2", 0x44a930, {0x8b, 0x4c, 0x24, 0x08, 0x8b
 const Site kTileAnimClear{"tile animation clear", 0x496183, {0xb9, 0xc4, 0x32, 0x00, 0x00, 0xbf, 0x08, 0x4b}};
 const Site kBuildingsClear{"buildings clear", 0x493e51, {0xb9, 0xc0, 0x45, 0x04, 0x00, 0x33, 0xc0, 0xbf}};
 const Site kFiguresClear{"figures clear", 0x4d9ed1, {0xb9, 0xd0, 0xf5, 0x02, 0x00, 0x33, 0xc0, 0xbf}};
-// size bytes at address, or (count > 1) size bytes at address + i * stride for each of count records.
+// size bytes at address; with a table, size bytes at address (in its record 0) of each of its records.
 struct Region {
-    DWORD address, size, stride = 0, count = 1;
+    DWORD address, size;
+    const core::site::LimitTable *table = nullptr;
+    DWORD Count() const
+    {
+        return table ? table->Count() : 1;
+    }
 };
 // Buildings: only the records up to the last one in use are copied (the drawing touches no record without a type;
 // a city has a few hundred of the 4000). Found on each counting drawing, from the end of the array down.
-constexpr DWORD kBuildings = 0x92e658, kBuildingSize = 0x118, kBuildingCount = 4000;
+constexpr DWORD kBuildings = kBuildingTable.address, kBuildingSize = kBuildingTable.size;
 constexpr DWORD kBuildingType = 0x10; // short; 0 = no building (0x92e668)
-DWORD g_buildingsUsed = kBuildingCount; // records 0 .. g_buildingsUsed - 1 are copied
+DWORD g_buildingsUsed = kBuildingTable.count; // records 0 .. g_buildingsUsed - 1 are copied
 
 void CountBuildingsInUse()
 {
-    DWORD n = kBuildingCount;
-    while (n > 1 && *At<const short>(kBuildings + (n - 1) * kBuildingSize + kBuildingType) == 0) {
+    const unsigned char *types = At<const unsigned char>(kBuildingTable) + kBuildingType;
+    DWORD n = kBuildingTable.Count();
+    while (n > 1 && *reinterpret_cast<const volatile short *>(types + (n - 1) * kBuildingSize) == 0) {
         --n;
     }
     g_buildingsUsed = n;
@@ -680,8 +693,8 @@ void CountBuildingsInUse()
 // build, figures showed in several places at once along their way). Only the one field 0x45b060 counts up.
 const Region kDrawnState[] = {
     {0xcb4b08, 0x32c4 * 4},     // per-tile animation bytes (228 x 228)
-    {kBuildings, 0x445c0 * 4},  // buildings (4000 x 0x118): only up to g_buildingsUsed (BuildingsSize below)
-    {0xdbd7be, 2, 0x184, 2000}, // figures' field +0x36 (0x45b060: + 1 on every other drawing)
+    {kBuildings, 0},            // buildings: up to g_buildingsUsed (the size is worked out below)
+    {0xdbd7be, 2, &kFigureTable}, // figures' field +0x36 (0x45b060: + 1 on every other drawing)
     {0x847d14, 8},              // drawing counters 0x847d14, 0x847d18
     {0x847d24, 2},              // and 0x847d24 (a word)
 };
@@ -761,8 +774,10 @@ void RenderBefore(void *p)
         s.buildings = g_buildingsUsed;
         for (const Region &r : kDrawnState) {
             const DWORD size = r.address == kBuildings ? s.buildings * kBuildingSize : r.size;
-            for (DWORD i = 0; i < r.count; ++i) {
-                std::memcpy(dst, At<const void>(r.address + i * r.stride), size);
+            // The region's place once, then record by record from there (one look for where its table is).
+            const unsigned char *src = At<const unsigned char>(r.address);
+            for (DWORD i = 0, n = r.Count(); i < n; ++i) {
+                std::memcpy(dst, src + (r.table ? i * r.table->size : 0), size);
                 dst += size;
             }
         }
@@ -796,8 +811,9 @@ void RenderAfter(void *p)
         const unsigned char *src = g_drawnCopy;
         for (const Region &r : kDrawnState) {
             const DWORD size = r.address == kBuildings ? s.buildings * kBuildingSize : r.size;
-            for (DWORD i = 0; i < r.count; ++i) {
-                std::memcpy(At<void>(r.address + i * r.stride), src, size);
+            unsigned char *to = At<unsigned char>(r.address);
+            for (DWORD i = 0, n = r.Count(); i < n; ++i) {
+                std::memcpy(to + (r.table ? i * r.table->size : 0), src, size);
                 src += size;
             }
         }
@@ -903,10 +919,12 @@ bool AllocateDrawnCopy()
 {
     g_drawnSize = 0;
     for (const Region &r : kDrawnState) {
-        g_drawnSize += r.size * r.count;
+        g_drawnSize += (r.address == kBuildings ? kBuildingTable.Count() * kBuildingSize : r.size) * r.Count();
     }
-    g_drawnCopy = static_cast<unsigned char *>(VirtualAlloc(nullptr, g_drawnSize, MEM_COMMIT | MEM_RESERVE,
-                                                            PAGE_READWRITE));
+    // With the larger tables and in the run they are compared with: the same size in both.
+    constexpr DWORD kLarger = 4u << 20;
+    const DWORD size = core::site::g_largerMemory && g_drawnSize < kLarger ? kLarger : g_drawnSize;
+    g_drawnCopy = static_cast<unsigned char *>(VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
     return g_drawnCopy != nullptr;
 }
 

@@ -30,6 +30,16 @@
 //                             the current figure, the herder's animal 0 .. 1999; the company of every figure of
 //                             kind 0x43 or 0x44 on the tile 0 .. 99 (figure_stat writes its byte); the others
 //                             write nothing
+//   the helpers many kinds of figure share: moves  the figure given 0 .. 1999 (all four that write, write only
+//                             through it); the others write nothing
+//   the helpers many kinds of figure share: targets  the tower sentry: its own figure 0 .. 1999 and company
+//                             0 .. 99; the two searches and the sentry: every figure of kind 0x44 names company
+//                             0 .. 99 (figure_stat writes its byte); can_launch_missile writes figure 0 and fixed
+//                             dwords; the three cross-country steps: the figure 0 .. 1999; the others write nothing
+//   the goods and the house's image group  adding goods: a building 0 or less (nothing written) or 0 .. 3999;
+//                             the delivery mark: the figure's +0x5e building 0 .. 3999 (and so its main
+//                             building); the two image groups write nothing
+//   the first living figure of a company  writes nothing
 //   the event loop's helpers  a building 0 .. 3999 (taking from the pool also a good 1 .. 8 it checks; returning to
 //                             it a good whose word lies inside the array), a figure 0 .. 1999, a kind 0 .. 366 (its
 //                             counter's block); the others write fixed addresses or nothing
@@ -44,7 +54,11 @@
 #include "games/zeus/reimpl/desirability_rect.h"
 #include "games/zeus/reimpl/figure_carriers.h"
 #include "games/zeus/reimpl/figure_errands.h"
+#include "games/zeus/reimpl/figure_goods.h"
+#include "games/zeus/reimpl/figure_moves.h"
+#include "games/zeus/reimpl/figure_targets.h"
 #include "games/zeus/reimpl/figure_services.h"
+#include "games/zeus/reimpl/route_reach.h"
 #include "games/zeus/reimpl/routing_path.h"
 #include "games/zeus/reimpl/storage_goods.h"
 #include "games/zeus/reimpl/trade_helpers.h"
@@ -3295,6 +3309,939 @@ void CarrierExitReal(Feed &f) { CarrierReal(f, kCarrierExit, 300); }
 void CarrierHorseSynthetic(Feed &f) { CarrierSynthetic(f, kCarrierHorse, 8, 2000); }
 void CarrierHorseReal(Feed &f) { CarrierReal(f, kCarrierHorse, 300); }
 
+// --- the helpers many kinds of figure share: moves (figure_moves.cpp)
+
+enum MoveHelper {
+    kMoveTick, kMoveHeights, kMoveCorpse, kMoveReset, kMoveActive, kMoveHealthy, kMoveClass, kMoveCart
+};
+
+constexpr int kMoveTiles = static_cast<int>(kTileGridSize);
+constexpr DWORD kMoveRouteBytes = kRoutePathCount * kRoutePathSize;
+
+// Random state for the eight on the exe's own data. The values are drawn from what the functions test, not evenly:
+// kinds around the ones the height update clears and the company tests (0x14 .. 0x40, 0xb .. 0xd, 0x27, 0x39,
+// 0x43 .. 0x45), directions 0 .. 7 and 8 or more, the height countdown often 0, the heights near each other and both
+// ways of the route's step against its length; every tile's terrain one of the bit combinations the height update
+// tests (road 0x40 with 8 or 4, 0x400 with 0x800000, 0x10000000, 0x8000), its animation 0, 1 .. 12 or 15 .. 20, its
+// building often of type 0xc7, its height -3 .. 3; the companies' two fields; the route paths; the two values
+// science_names (0x4200f0) tests; the map's start and the current figure. Every grid offset a figure holds stays two
+// tiles from the grid's ends, every route path 0 .. 999 and every position on it 0 .. 499, or -1 now and then, as the
+// tile before and the tile's building (words the original sign-extends), so that every read is in the image.
+void RandomMoveState(Feed &f)
+{
+    for (int i = 0; i < static_cast<int>(kFigureCount); ++i) {
+        u8 *g = VendorFigure(f, i);
+        g[kFigureRecType] = static_cast<u8>(Pick(f, {0x14, 0x19, 0x23, 0x2c, 0x39, 0x3f, 0x40, 0x27, 0x27, 0xb, 0xc, 0xd,
+                                                     0x43, 0x44, 0x45, f.Rnd(0x10, 0x46), f.Rnd(0, 255)}));
+        g[kFigureRecState] = static_cast<u8>(f.Rnd(0, 3));
+        g[kFigureRecByte11] = static_cast<u8>(Pick(f, {f.Rnd(0, 7), f.Rnd(0, 7), f.Rnd(8, 12), 0xff, f.Rnd(0, 255)}));
+        g[kFigureRecByte12] = static_cast<u8>(Pick(f, {f.Rnd(0, 7), f.Rnd(8, 12), 0xfe, f.Rnd(0, 255)}));
+        const int x = f.Rnd(0, 225), y = f.Rnd(0, 225);
+        Set<s16>(g, kFigureRecTileX, static_cast<s16>(x));
+        Set<s16>(g, kFigureRecTileY, static_cast<s16>(y));
+        Set<s16>(g, kFigureRecPostX, static_cast<s16>(f.Rnd(0, 1) ? x : f.Rnd(0, 0xffff)));
+        Set<s16>(g, kFigureRecPostY, static_cast<s16>(f.Rnd(0, 2) ? y : f.Rnd(0, 0xffff)));
+        Set<s16>(g, kFigureRecPrevTileX, static_cast<s16>(f.Rnd(0, 9) ? f.Rnd(0, 225) : -1));
+        Set<s16>(g, kFigureRecPrevTileY, static_cast<s16>(f.Rnd(0, 9) ? f.Rnd(0, 225) : -1));
+        g[kFigureRecByte1d] = static_cast<u8>(f.Rnd(0, 255));
+        Set<u32>(g, kFigureRecGridOffset, static_cast<u32>(f.Rnd(2 * 230, kMoveTiles - 2 * 230)));
+        Set<s16>(g, kFigureRecWait, static_cast<s16>(Pick(f, {f.Rnd(-5, 0), f.Rnd(0x70, 0x7f), 0x7f, 0x7fff,
+                                                              f.Rnd(-32768, 32767)})));
+        g[kFigureRecAction] = static_cast<u8>(Pick(f, {3, 6, 4, f.Rnd(0, 30)}));
+        Set<s16>(g, kFigureRecRoutePath, static_cast<s16>(f.Rnd(0, 9) ? f.Rnd(0, 999) : -1));
+        Set<s16>(g, kFigureRecRouteStep, static_cast<s16>(f.Rnd(0, 9) ? f.Rnd(0, 499) : -1));
+        Set<s16>(g, kFigureRecRouteLength, static_cast<s16>(f.Rnd(0, 9) ? f.Rnd(0, 499) : f.Rnd(-2, 0)));
+        g[kFigureRecByte40] = static_cast<u8>(f.Rnd(0, 255));
+        g[kFigureRecOnRoad] = static_cast<u8>(f.Rnd(0, 255));
+        Set<s16>(g, kFigureRecHealthFull, static_cast<s16>(Pick(f, {f.Rnd(0, 200), f.Rnd(-20, 20), f.Rnd(-32768, 32767)})));
+        Set<s16>(g, kFigureRecHealth, static_cast<s16>(Pick(f, {f.Rnd(0, 120), f.Rnd(-20, 20), f.Rnd(-32768, 32767)})));
+        Set<u16>(g, kFigureRecCrossX, static_cast<u16>(f.Rnd(0, 0xffff)));
+        Set<u16>(g, kFigureRecCrossY, static_cast<u16>(Pick(f, {f.Rnd(0, 0xffff), 0, 0xffff})));
+        int company = Pick(f, {0, f.Rnd(1, 99), f.Rnd(1, 99)});
+        if (f.Rnd(0, 29) == 0) {
+            company = Pick(f, {-1, f.Rnd(100, 103)}); // read only: the company's record stays in the image
+        }
+        Set<s16>(g, kFigureRecFormation, static_cast<s16>(company));
+        g[kFigureRecByte65] = static_cast<u8>(f.Rnd(0, 255));
+        g[kFigureRecByte77] = static_cast<u8>(Pick(f, {0, 0, 1, 2, f.Rnd(0, 255)}));
+        g[kFigureRecByte78] = static_cast<u8>(Pick(f, {0, f.Rnd(0, 0x2c), f.Rnd(0, 0x2c), 0xff, f.Rnd(0, 255)}));
+        g[kFigureRecByte79] = static_cast<u8>(Pick(f, {0, f.Rnd(0, 0x2c), f.Rnd(0, 0x2c), 0xff, f.Rnd(0, 255)}));
+        Set<s16>(g, kFigureRecWord132, static_cast<s16>(Pick(f, {f.Rnd(-32768, 32767), 0, -1, 1})));
+    }
+    for (int c = 0; c < static_cast<int>(kFormationCount) + 4; ++c) {
+        u8 *p = f.At<u8>(kFormations + static_cast<DWORD>(c) * kFormationSize);
+        Set<s16>(p, kFormationWord82, static_cast<s16>(f.Rnd(-3, 3)));
+        p[kFormationByte93] = static_cast<u8>(f.Rnd(0, 2) ? 0 : 1);
+    }
+    for (int i = 0; i < static_cast<int>(kBuildingCount); ++i) {
+        Set<u16>(Building(f, i), kBuildingType, static_cast<u16>(Pick(f, {0xc7, 0xc7, 0x1c7, f.Rnd(0, 0x100)})));
+    }
+    for (int t = 0; t < kMoveTiles; ++t) {
+        *f.At<u32>(kTerrainGrid + 4 * static_cast<DWORD>(t)) = static_cast<u32>(
+            Pick(f, {0, 0x40, 0x48, 0x44, 0x4c, 0x40, 0x400, 0x800400, 0x800400, 0x800000, 0x10000000, 0x400,
+                     0x8000, 0x8040, 0x800448, static_cast<int>(f.Bits())}));
+        *f.At<u8>(kTileAnimGrid + static_cast<DWORD>(t)) =
+            static_cast<u8>(Pick(f, {0, f.Rnd(1, 12), f.Rnd(1, 12), f.Rnd(15, 20), f.Rnd(15, 20), f.Rnd(0, 255)}));
+        *f.At<s16>(kBuildingGrid + 2 * static_cast<DWORD>(t)) = static_cast<s16>(f.Rnd(0, 15) ? f.Rnd(0, 3999) : -1);
+        *f.At<std::int8_t>(kTileHeightGrid + static_cast<DWORD>(t)) = static_cast<std::int8_t>(f.Rnd(-3, 3));
+    }
+    for (DWORD k = 0; k < kMoveRouteBytes; ++k) {
+        *f.At<u8>(kRoutePaths + k) = static_cast<u8>(f.Rnd(0, 255));
+    }
+    *f.At<s32>(kScienceMode) = Pick(f, {1, 1, 0, 2});
+    *f.At<u16>(kScienceWord) = static_cast<u16>(Pick(f, {1, 1, 0}));
+    *f.At<u32>(kMapStartOffset) = static_cast<u32>(Pick(f, {static_cast<int>(kMapStart), 0, f.Rnd(0, 228)}));
+    *f.At<s32>(kFigureCurrent) = f.Rnd(0, 1999);
+    f.Commit(kFigureRecords, kFigureCount * kFigureSize);
+    f.Commit(kFormations, (kFormationCount + 4) * kFormationSize);
+    f.Commit(kBuildings, kBuildingCount * kBuildingSize);
+    f.Commit(kTerrainGrid, 4 * kTileGridSize);
+    f.Commit(kTileAnimGrid, kTileGridSize);
+    f.Commit(kBuildingGrid, 2 * kTileGridSize);
+    f.Commit(kTileHeightGrid, kTileGridSize);
+    f.Commit(kRoutePaths, kMoveRouteBytes);
+    f.Commit(kScienceMode, 4);
+    f.Commit(kScienceWord, 2);
+    f.Commit(kMapStartOffset, 4);
+    f.Commit(kFigureCurrent, 4);
+}
+
+// On a snapshot (the game's own state), whether what the height update reads through the figure stays in the image:
+// its grid offset on the grid, its route path and step near the paths, the tile it came from on the map or one off it
+// and the tile's building in the array (a figure not in use has zeros there).
+bool MoveFigureSane(Feed &f, int i)
+{
+    const u8 *p = VendorFigure(f, i);
+    const s32 grid = ErrandGet32(p, kFigureRecGridOffset);
+    const s16 path = ErrandGet16(p, kFigureRecRoutePath);
+    const s16 step = ErrandGet16(p, kFigureRecRouteStep);
+    const s16 px = ErrandGet16(p, kFigureRecPrevTileX), py = ErrandGet16(p, kFigureRecPrevTileY);
+    if (grid < 0 || grid >= kMoveTiles || px < -1 || px > 228 || py < -1 || py > 228) {
+        return false;
+    }
+    const s16 building = *f.At<s16>(kBuildingGrid + 2 * static_cast<DWORD>(grid));
+    return building >= -1 && building < static_cast<s16>(kBuildingCount) && path >= -1 && path <= 1000 &&
+           step >= -500 && step <= 1000;
+}
+
+// A number 0 .. top - 1 whose size is drawn first (below 2, 4, 8, ...), so that the small numbers, which the game gives
+// too, come up as often as the large ones.
+int BySize(Feed &f, int top)
+{
+    int below = 2;
+    while (below < top && f.Rnd(0, 9) != 0) {
+        below *= 2;
+    }
+    return f.Rnd(below / 4, (below < top ? below : top) - 1);
+}
+
+// One input; false when none fits.
+bool MoveInput(Feed &f, int which, Input *in)
+{
+    switch (which) {
+    case kMoveHealthy:
+        return true; // no arguments: the current figure (set by the state)
+    case kMoveClass:
+    case kMoveCart:
+        in->args[0] = Pick(f, {f.Rnd(-5, 40), f.Rnd(0, 22), f.Rnd(0, 22), Wide(f)});
+        return true;
+    case kMoveActive:
+        // Pure: any figure whose record is in the image; mostly the array's.
+        in->args[0] = f.Rnd(0, 4) == 0 ? BySize(f, 2000) : f.Rnd(0, 9) ? f.Rnd(0, 1999) : f.Rnd(-100, 2100);
+        return true;
+    default:
+        break;
+    }
+    // The four that write: only through the figure given, which is in the array.
+    int g = f.Rnd(0, 7) == 0 ? (f.Rnd(0, 1) ? f.Rnd(0, 15) : f.Rnd(1984, 1999)) : f.Rnd(0, 1999);
+    if (f.Snapshot() && which == kMoveHeights) {
+        int tries = 0;
+        while (!MoveFigureSane(f, g) && ++tries < 100) {
+            g = f.Rnd(0, 1999);
+        }
+        if (!MoveFigureSane(f, g)) {
+            return false;
+        }
+    }
+    in->args[0] = g;
+    in->inDomain = true;
+    return true;
+}
+
+void MoveSynthetic(Feed &f, int which, int epochs, int perEpoch)
+{
+    for (int e = 0; e < epochs * f.Scale(); ++e) {
+        RandomMoveState(f);
+        for (int i = 0; i < perEpoch; ++i) {
+            if (which == kMoveHealthy && i % 4 == 0) {
+                *f.At<s32>(kFigureCurrent) = f.Rnd(0, 1999);
+                f.Commit(kFigureCurrent, 4);
+            }
+            if (which == kMoveHeights && i % 50 == 0) { // science_names' answer, both ways within an epoch
+                *f.At<s32>(kScienceMode) = Pick(f, {1, 1, 0, 2});
+                *f.At<u16>(kScienceWord) = static_cast<u16>(Pick(f, {1, 1, 0}));
+                f.Commit(kScienceMode, 4);
+                f.Commit(kScienceWord, 2);
+            }
+            Input in;
+            if (MoveInput(f, which, &in) && !f.Compare(in)) {
+                return;
+            }
+        }
+    }
+}
+void MoveReal(Feed &f, int which, int n)
+{
+    for (int i = 0; i < n * f.Scale(); ++i) {
+        Input in;
+        if (MoveInput(f, which, &in) && !f.Compare(in)) {
+            return;
+        }
+    }
+}
+void MoveTickSynthetic(Feed &f) { MoveSynthetic(f, kMoveTick, 4, 2000); }
+void MoveTickReal(Feed &f) { MoveReal(f, kMoveTick, 300); }
+// Every pair of animations (the figure's tile, the next one) on a road tile with bit 8 (a building of type 0xc7) and
+// with bit 4: the jump tables of the height update, entry by entry.
+void MoveHeightsPairs(Feed &f)
+{
+    RandomMoveState(f);
+    const DWORD tile = 5000;
+    u8 *g = VendorFigure(f, 2);
+    g[kFigureRecType] = 0x12;
+    g[kFigureRecByte11] = 2; // the next tile is tile + 1
+    Set<u32>(g, kFigureRecGridOffset, tile);
+    Set<s16>(g, kFigureRecRouteStep, 1);
+    Set<s16>(g, kFigureRecRouteLength, 0);
+    f.Commit(kFigureRecords + 2 * kFigureSize, kFigureSize);
+    *f.At<s32>(kScienceMode) = 1;
+    *f.At<u16>(kScienceWord) = 1;
+    f.Commit(kScienceMode, 4);
+    f.Commit(kScienceWord, 2);
+    *f.At<s16>(kBuildingGrid + 2 * tile) = 5;
+    f.Commit(kBuildingGrid + 2 * tile, 2);
+    Set<u16>(Building(f, 5), kBuildingType, 0xc7);
+    f.Commit(kBuildings + 5 * kBuildingSize, kBuildingSize);
+    for (const u32 bits : {0x48u, 0x44u}) {
+        *f.At<u32>(kTerrainGrid + 4 * tile) = bits;
+        f.Commit(kTerrainGrid + 4 * tile, 4);
+        for (int at = 1; at <= 22; ++at) {
+            for (int next = 0; next <= 22; ++next) {
+                *f.At<u8>(kTileAnimGrid + tile) = static_cast<u8>(at);
+                *f.At<u8>(kTileAnimGrid + tile + 1) = static_cast<u8>(next);
+                f.Commit(kTileAnimGrid + tile, 2);
+                Input in;
+                in.args[0] = 2;
+                if (!f.Compare(in)) {
+                    return;
+                }
+            }
+        }
+    }
+}
+void MoveHeightsSynthetic(Feed &f)
+{
+    MoveHeightsPairs(f);
+    MoveSynthetic(f, kMoveHeights, 8, 3000);
+}
+void MoveHeightsReal(Feed &f) { MoveReal(f, kMoveHeights, 300); }
+void MoveCorpseSynthetic(Feed &f) { MoveSynthetic(f, kMoveCorpse, 2, 1000); }
+void MoveCorpseReal(Feed &f) { MoveReal(f, kMoveCorpse, 300); }
+void MoveResetSynthetic(Feed &f) { MoveSynthetic(f, kMoveReset, 2, 1000); }
+void MoveResetReal(Feed &f) { MoveReal(f, kMoveReset, 300); }
+void MoveActiveSynthetic(Feed &f) { MoveSynthetic(f, kMoveActive, 2, 2000); }
+void MoveActiveReal(Feed &f) { MoveReal(f, kMoveActive, 300); }
+void MoveHealthySynthetic(Feed &f) { MoveSynthetic(f, kMoveHealthy, 2, 2000); }
+void MoveHealthyReal(Feed &f) { MoveReal(f, kMoveHealthy, 3); }
+void MoveClassSynthetic(Feed &f) { MoveSynthetic(f, kMoveClass, 1, 2000); }
+void MoveClassReal(Feed &f) { MoveReal(f, kMoveClass, 200); }
+void MoveCartSynthetic(Feed &f) { MoveSynthetic(f, kMoveCart, 1, 2000); }
+void MoveCartReal(Feed &f) { MoveReal(f, kMoveCart, 200); }
+
+// --- the helpers many kinds of figure share: targets (figure_targets.cpp)
+
+enum TargetHelper {
+    kTargetSentry, kTargetPriority, kTargetNearest, kTargetLaunch, kTargetDelta, kTargetAdvanceY, kTargetAdvanceX,
+    kTargetBusy, kTargetPoseidon, kTargetGod, kTargetFind, kTargetNext
+};
+
+// figure_stat (0x4e1b20, still the original's) answers most items of most kinds from this table (14 dwords a kind),
+// which the game fills when it starts (zeros on the exe's own data); the tower sentry's search distance is item 6.
+constexpr DWORD kTargetStatTable = 0x786068;
+constexpr DWORD kTargetStatTableSize = 256 * 14 * 4;
+constexpr DWORD kTargetGodThis = 0xef5dc8;  // the ecx the callers of god_hostile_in_person set
+constexpr DWORD kTargetOwnerThis = 0xf0e4c8; // the ecx the callers of the other two __thiscall ones set
+constexpr int kTargetTiles = static_cast<int>(kTileGridSize);
+constexpr int kTargetRings = 15;              // the rings of the ring offsets the state fills (960 words)
+constexpr int kTargetEdge = 16 * 229;         // a figure's tile stays this far from the grid's ends
+
+bool g_targetWild = false;
+bool g_targetCompaniesOk = true; // every figure of kind 0x44 names company 0 .. 99 (figure_stat writes its byte)
+int g_targetLive = 30;           // one figure in this many is alive
+int g_targetBlock = 6;           // one tile in this many blocks a missile (0: none)
+int g_targetX = 100, g_targetY = 100, g_targetSpread = 10; // where the figures stand
+
+// The ring offsets as the game fills them (the same words on every snapshot of the corpus): for each distance r from
+// 1 up, the tiles at that distance row by row (y, then x), each as y * 228 + x.
+void TargetRingOffsets(Feed &f)
+{
+    int j = 0;
+    for (int r = 1; r <= kTargetRings; ++r) {
+        for (int dy = -r; dy <= r; ++dy) {
+            for (int dx = -r; dx <= r; ++dx) {
+                if (dx == -r || dx == r || dy == -r || dy == r) {
+                    *f.At<s16>(kRingOffsets + 2 * static_cast<DWORD>(j++)) = static_cast<s16>(dy * 228 + dx);
+                }
+            }
+        }
+    }
+    f.Commit(kRingOffsets, 2 * static_cast<DWORD>(j));
+}
+
+int TargetCoordinate(Feed &f, int at)
+{
+    const int v = at + f.Rnd(-g_targetSpread, g_targetSpread);
+    return v < 0 ? 0 : v > 227 ? 227 : v;
+}
+
+// Random state for the twelve on the exe's own data. Per state, a few figures are alive (one in 6 .. 60) and stand
+// near one point (spread 3 .. 60 tiles), so that the two searches find candidates at distances around the ones they
+// test and call can_launch_missile a bounded number of times; the kinds, actions and flags are drawn around the ones
+// the functions test; the chains of figures on a tile go up in number (so that they end); the terrain blocks a missile
+// on one tile in 0 .. 12; the companies' target and two bytes; figure_stat's table (item 6 3 .. 20, the sentry's
+// distance); the gods' two bytes (all 256 a byte can name); the ring offsets; the count of enemy companies. In the
+// domain (wild false) every company a figure names is 0 .. 99; wild gives a few 100 .. 103 (inside the image). clear:
+// no tile blocks a missile (so that a long flight runs its 1000 rounds).
+void RandomTargetState(Feed &f, bool wild, bool clear)
+{
+    g_targetWild = wild;
+    g_targetCompaniesOk = true;
+    g_targetBlock = clear ? 0 : Pick(f, {0, 3, 6, 12});
+    g_targetX = f.Rnd(20, 200);
+    g_targetY = f.Rnd(20, 200);
+    g_targetLive = Pick(f, {6, 15, 30, 60});
+    g_targetSpread = Pick(f, {3, 8, 15, 60});
+    if (g_targetSpread >= 15) { // fewer candidates far apart: each costs can_launch_missile a long flight
+        g_targetLive = 60;
+    }
+    for (int i = 0; i < static_cast<int>(kFigureCount); ++i) {
+        u8 *g = VendorFigure(f, i);
+        const bool live = f.Rnd(0, g_targetLive - 1) == 0;
+        g[kFigureRecState] = static_cast<u8>(live ? 1 : Pick(f, {0, 0, 2}));
+        const int kind = Pick(f, {0x28, 0x29, 0x2a, 0x3b, 0x3b, 0x3f, 0x40, 0x44, 0x43, 0xb, 0xc, 0xd, 0x31, 0x32,
+                                  0x4c, f.Rnd(0x26, 0x46), f.Rnd(0, 255)});
+        g[kFigureRecType] = static_cast<u8>(kind);
+        g[kFigureRecByte0b] = static_cast<u8>(Pick(f, {0, 1, 1, 3, f.Rnd(0, 15), f.Rnd(0, 255)}));
+        g[kFigureRecAction] = static_cast<u8>(Pick(f, {4, 5, 0xb, 0x11, 0xe, 0x10, 8, f.Rnd(0, 30), f.Rnd(0, 30)}));
+        g[kFigureRecByte40] = static_cast<u8>(f.Rnd(0, 3) ? 0 : f.Rnd(1, 255));
+        g[kFigureRecByte65] = static_cast<u8>(f.Rnd(0, 5) ? 0 : f.Rnd(1, 255));
+        g[kFigureRecByte6e] = static_cast<u8>(Pick(f, {8, f.Rnd(0, 10), f.Rnd(0, 10)}));
+        g[kFigureRecSentryWait] = static_cast<u8>(Pick(f, {0x27, 0x27, 0x28, 0x26, f.Rnd(0, 255)}));
+        Set<u16>(g, kFigureRecTargetedBy, static_cast<u16>(Pick(f, {0, 0, 1, f.Rnd(0, 0xffff)})));
+        Set<u32>(g, kFigureRecFlags10c, static_cast<u32>(Pick(f, {0, 0, 2, 0x10, 0x80, 0x12, static_cast<int>(f.Bits())})));
+        g[kFigureRecByte130] = static_cast<u8>(f.Rnd(0, 1) ? 0 : f.Rnd(1, 255));
+        Set<u32>(g, kFigureRecClaim, static_cast<u32>(Pick(f, {f.Rnd(0, 7), f.Rnd(0, 7), f.Rnd(0, 1999)})));
+        Set<s32>(g, kFigureRecCursor, Pick(f, {-1, f.Rnd(0, 60), f.Rnd(0, 1999), 1998, 1999, 2000, f.Rnd(-5, 2005)}));
+        Set<s16>(g, kFigureRecTileX, static_cast<s16>(TargetCoordinate(f, g_targetX)));
+        Set<s16>(g, kFigureRecTileY, static_cast<s16>(TargetCoordinate(f, g_targetY)));
+        int company = Pick(f, {0, 0, f.Rnd(1, 99), f.Rnd(1, 4)}); // 1 .. 4 often: the companies a search may be held to
+        if (wild && f.Rnd(0, 29) == 0) {
+            company = f.Rnd(100, 103);
+        }
+        if (kind == 0x44 && (company < 0 || company > 99)) {
+            g_targetCompaniesOk = false;
+        }
+        Set<s16>(g, kFigureRecFormation, static_cast<s16>(company));
+        Set<u32>(g, kFigureRecGridOffset, static_cast<u32>(f.Rnd(kTargetEdge, kTargetTiles - kTargetEdge)));
+        int next = 0;
+        if (i + 1 < static_cast<int>(kFigureCount) && f.Rnd(0, 2) == 0) {
+            next = f.Rnd(i + 1, i + 40 < 1999 ? i + 40 : 1999);
+        }
+        Set<s16>(g, kFigureRecNextOnTile, static_cast<s16>(next));
+        Set<u16>(g, kFigureRecCrossX, static_cast<u16>(Pick(f, {f.Rnd(0, 3400), f.Rnd(0, 0xffff)})));
+        Set<u16>(g, kFigureRecCrossY, static_cast<u16>(Pick(f, {f.Rnd(0, 3400), f.Rnd(0, 0xffff)})));
+        Set<u16>(g, kFigureRecCrossDestX, static_cast<u16>(Pick(f, {f.Rnd(0, 3400), f.Rnd(0, 0xffff)})));
+        Set<u16>(g, kFigureRecCrossDestY, static_cast<u16>(Pick(f, {f.Rnd(0, 3400), f.Rnd(0, 0xffff)})));
+        if (f.Rnd(0, 3) == 0) { // there already, on one axis or both
+            const int axes = f.Rnd(1, 3);
+            if (axes & 1) {
+                Set<u16>(g, kFigureRecCrossDestX, static_cast<u16>(ErrandGet16(g, kFigureRecCrossX)));
+            }
+            if (axes & 2) {
+                Set<u16>(g, kFigureRecCrossDestY, static_cast<u16>(ErrandGet16(g, kFigureRecCrossY)));
+            }
+        }
+        Set<u16>(g, kFigureRecCrossLeftX, static_cast<u16>(Pick(f, {f.Rnd(0, 300), f.Rnd(0, 0xffff)})));
+        Set<u16>(g, kFigureRecCrossLeftY, static_cast<u16>(Pick(f, {f.Rnd(0, 300), f.Rnd(0, 0xffff)})));
+        Set<u16>(g, kFigureRecCrossError, static_cast<u16>(Pick(f, {f.Rnd(-300, 300), f.Rnd(0, 0xffff)})));
+        g[kFigureRecCrossMajor] = static_cast<u8>(Pick(f, {1, 2, 1, 2, 0, f.Rnd(0, 255)}));
+    }
+    for (int c = 0; c < static_cast<int>(kFormationCount) + 4; ++c) {
+        u8 *p = f.At<u8>(kFormations + static_cast<DWORD>(c) * kFormationSize);
+        Set<s32>(p, kFormationTarget, Pick(f, {0, 0, 0, -1, f.Rnd(1, 4), f.Rnd(1, 99)}));
+        p[0x69] = static_cast<u8>(f.Rnd(0, 1) ? 0 : 1);
+        p[kFormationByte6a] = static_cast<u8>(f.Rnd(0, 20));
+    }
+    for (int t = 0; t < kTargetTiles; ++t) {
+        *f.At<s16>(kFigureGrid + 2 * static_cast<DWORD>(t)) = static_cast<s16>(f.Rnd(0, 2) ? 0 : f.Rnd(1, 1999));
+        u32 terrain = 0;
+        if (g_targetBlock != 0 && f.Rnd(0, g_targetBlock - 1) == 0) {
+            terrain = static_cast<u32>(Pick(f, {1, 0x4000, 0x8000, 8, 8, 8, 0xc000, 0x48}));
+        }
+        else if (f.Rnd(0, 7) == 0) {
+            // bits it does not stop on; the building bit 8 (stopped by low bitfield bits) only in a state that blocks
+            terrain = static_cast<u32>(g_targetBlock != 0 ? Pick(f, {8, 0x40, 0x400}) : Pick(f, {0x40, 0x400}));
+        }
+        *f.At<u32>(kTerrainGrid + 4 * static_cast<DWORD>(t)) = terrain;
+        *f.At<u8>(kBitfieldsGrid + static_cast<DWORD>(t)) = static_cast<u8>(f.Rnd(0, 1) ? 0 : f.Rnd(0, 255));
+    }
+    for (DWORD k = 0; k < kTargetStatTableSize; k += 4) {
+        *f.At<s32>(kTargetStatTable + k) = (k / 4) % 14 == 6 ? f.Rnd(3, 20) : f.Rnd(0, 20);
+    }
+    for (DWORD k = 0; k < 256 * kGodSize; k += kGodSize) {
+        *f.At<u8>(kGods + k) = static_cast<u8>(Pick(f, {1, 1, 0, 2}));
+        *f.At<u8>(kGods + k + 1) = static_cast<u8>(Pick(f, {1, 1, 0, 2}));
+    }
+    *f.At<s32>(kEnemyFormations) = Pick(f, {1, 1, 3, 0, -1});
+    *f.At<u32>(kMapStartOffset) = kMapStart;
+    f.Commit(kFigureRecords, kFigureCount * kFigureSize);
+    f.Commit(kFormations, (kFormationCount + 4) * kFormationSize);
+    f.Commit(kFigureGrid, 2 * kTileGridSize);
+    f.Commit(kTerrainGrid, 4 * kTileGridSize);
+    f.Commit(kBitfieldsGrid, kTileGridSize);
+    f.Commit(kTargetStatTable, kTargetStatTableSize);
+    f.Commit(kGods, 256 * kGodSize);
+    f.Commit(kEnemyFormations, 4);
+    f.Commit(kMapStartOffset, 4);
+    TargetRingOffsets(f);
+}
+
+// Every figure of kind 0x44 names company 0 .. 99 (on a snapshot looked at each time: the game's state).
+bool TargetCompaniesOk(Feed &f)
+{
+    if (!f.Snapshot()) {
+        return g_targetCompaniesOk;
+    }
+    for (int i = 1; i < static_cast<int>(kFigureCount); ++i) {
+        const u8 *p = VendorFigure(f, i);
+        const s16 company = ErrandGet16(p, kFigureRecFormation);
+        if (p[kFigureRecType] == 0x44 && (company < 0 || company >= static_cast<s16>(kFormationCount))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The chain of figures on a tile ends within 2000 steps through figures 1 .. 1999 only.
+bool TargetChainOk(Feed &f, u32 tile)
+{
+    if (tile >= static_cast<u32>(kTargetTiles)) {
+        return false;
+    }
+    int g = *f.At<s16>(kFigureGrid + 2 * tile);
+    for (int steps = 0; g != 0; ++steps) {
+        if (g < 1 || g >= static_cast<int>(kFigureCount) || steps > 2000) {
+            return false;
+        }
+        g = ErrandGet16(VendorFigure(f, g), kFigureRecNextOnTile);
+    }
+    return true;
+}
+
+// find_kind3b_near reads only chains that end and tiles of the grid: the figure's tile and those of every ring it
+// may look at (rings up to 15 read offsets the state fills).
+bool TargetFindSane(Feed &f, int figure, int rings)
+{
+    if (figure < 0 || figure >= static_cast<int>(kFigureCount) || rings > kTargetRings) {
+        return false;
+    }
+    const u32 tile = static_cast<u32>(ErrandGet32(VendorFigure(f, figure), kFigureRecGridOffset));
+    if (!TargetChainOk(f, tile)) {
+        return false;
+    }
+    for (int r = 0; r < rings; ++r) {
+        const s16 end = *f.At<s16>(kRingStarts + 2 * static_cast<DWORD>(r) + 2);
+        for (s16 j = *f.At<s16>(kRingStarts + 2 * static_cast<DWORD>(r)); j < end; ++j) {
+            const u32 at = static_cast<u32>(*f.At<s16>(kRingOffsets + 2 * static_cast<DWORD>(j))) + tile;
+            if (!TargetChainOk(f, at)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+int TargetFigure(Feed &f)
+{
+    if (f.Rnd(0, 3) == 0) {
+        return BySize(f, 2000);
+    }
+    return f.Rnd(0, 7) == 0 ? (f.Rnd(0, 1) ? f.Rnd(0, 15) : f.Rnd(1984, 1999)) : f.Rnd(0, 1999);
+}
+
+// One input; false when none fits.
+bool TargetInput(Feed &f, int which, Input *in)
+{
+    switch (which) {
+    case kTargetSentry: {
+        const int g = TargetFigure(f);
+        in->args[0] = g;
+        const s16 company = ErrandGet16(VendorFigure(f, g), kFigureRecFormation);
+        in->inDomain = TargetCompaniesOk(f) && company >= 0 && company < static_cast<s16>(kFormationCount);
+        return true;
+    }
+    case kTargetPriority: {
+        in->args[0] = TargetFigure(f);
+        in->args[1] = Pick(f, {f.Rnd(3, 15), f.Rnd(3, 15), 5, f.Rnd(0, 40), f.Rnd(-2, 2), f.Snapshot() ? 20 : 10000});
+        in->inDomain = TargetCompaniesOk(f);
+        return true;
+    }
+    case kTargetNearest: {
+        const int g = TargetFigure(f);
+        const u8 *p = VendorFigure(f, g);
+        const bool own = f.Rnd(0, 3) != 0;
+        in->args[0] = own ? ErrandGet16(p, kFigureRecTileX) : f.Rnd(-2, 229);
+        in->args[1] = own ? ErrandGet16(p, kFigureRecTileY) : f.Rnd(-2, 229);
+        in->args[2] = Pick(f, {6, 3, f.Rnd(0, 30), f.Rnd(-2, 2), f.Snapshot() ? 20 : 10000});
+        in->args[3] = g;
+        in->inDomain = TargetCompaniesOk(f);
+        return true;
+    }
+    case kTargetLaunch: {
+        int x1, y1, x2, y2;
+        switch (f.Rnd(0, 5)) {
+        case 0: // a long line along a row: past 1000 rounds of 8 steps when nothing stops it
+            y1 = f.Rnd(1, 6);
+            y2 = y1 + f.Rnd(-1, 1);
+            x1 = f.Rnd(0, 20);
+            x2 = x1 + f.Rnd(540, 700);
+            if (f.Rnd(0, 1)) {
+                const int t = x1;
+                x1 = x2;
+                x2 = t;
+            }
+            break;
+        case 1: // anywhere on the map
+            x1 = f.Rnd(-2, 229);
+            y1 = f.Rnd(-2, 229);
+            x2 = f.Rnd(-2, 229);
+            y2 = f.Rnd(-2, 229);
+            break;
+        default: // two figures' tiles, as the searches give them
+            x1 = TargetCoordinate(f, g_targetX);
+            y1 = TargetCoordinate(f, g_targetY);
+            x2 = f.Rnd(0, 3) ? TargetCoordinate(f, g_targetX) : x1;
+            y2 = f.Rnd(0, 3) ? TargetCoordinate(f, g_targetY) : y1;
+            break;
+        }
+        in->args[0] = x1;
+        in->args[1] = y1;
+        in->args[2] = x2;
+        in->args[3] = y2;
+        return true;
+    }
+    case kTargetDelta:
+    case kTargetAdvanceY:
+    case kTargetAdvanceX:
+        in->args[0] = TargetFigure(f);
+        return true;
+    case kTargetBusy:
+    case kTargetPoseidon:
+        in->args[0] = f.Rnd(0, 9) ? f.Rnd(0, 1999) : f.Rnd(-100, 2100);
+        return true;
+    case kTargetGod:
+        in->self = kTargetGodThis;
+        in->args[0] = f.Rnd(0, 9) ? f.Rnd(0, 1999) : f.Rnd(-100, 2100);
+        return true;
+    case kTargetFind: {
+        in->self = kTargetOwnerThis;
+        for (int tries = 0; tries < 60; ++tries) {
+            const int g = TargetFigure(f);
+            const int rings = Pick(f, {5, 5, 5, 0, -1, 1, 2, f.Rnd(0, 15), 12, 13});
+            if (TargetFindSane(f, g, rings)) {
+                in->args[0] = g;
+                in->args[1] = rings;
+                return true;
+            }
+        }
+        return false;
+    }
+    default: { // kTargetNext
+        in->self = kTargetOwnerThis;
+        const int g = Pick(f, {f.Rnd(0, 7), f.Rnd(0, 7), f.Rnd(0, 1999), f.Rnd(-50, 2050), BySize(f, 2000)});
+        in->args[0] = g;
+        const u8 kind = VendorFigure(f, f.Rnd(1, 1999))[kFigureRecType];
+        in->args[1] = Pick(f, {0x31, 0x32, 0x4c, kind, kind, f.Rnd(-1, 300)});
+        return true;
+    }
+    }
+}
+
+void TargetSynthetic(Feed &f, int which, int epochs, int perEpoch)
+{
+    for (int e = 0; e < epochs * f.Scale(); ++e) {
+        // Every fourth state blocks nothing (the long flights end); another fourth has companies past the table, never the
+        // last one, on which the game's end values are tried.
+        RandomTargetState(f, e % 4 == 2, e % 4 == 0);
+        if (which == kTargetFind && e % 4 == 1) {
+            // No living figure of kind 0x3b to find: the search goes through all its rings, and from the twelfth on
+            // the exe's ring starts (0x5f07f4: 528, then 0, 12, ...) give one ring that is empty.
+            for (int i = 0; i < static_cast<int>(kFigureCount); ++i) {
+                u8 *g = VendorFigure(f, i);
+                if (g[kFigureRecType] == 0x3b && g[kFigureRecAction] != 4) {
+                    g[kFigureRecState] = 0;
+                }
+            }
+            f.Commit(kFigureRecords, kFigureCount * kFigureSize);
+        }
+        for (int i = 0; i < perEpoch; ++i) {
+            if (i % 64 == 63) { // the count of enemy companies, both ways within a state
+                *f.At<s32>(kEnemyFormations) = Pick(f, {1, 1, 3, 0, -1});
+                f.Commit(kEnemyFormations, 4);
+            }
+            Input in;
+            if (TargetInput(f, which, &in) && !f.Compare(in)) {
+                return;
+            }
+        }
+    }
+}
+void TargetReal(Feed &f, int which, int n)
+{
+    g_targetWild = false;
+    for (int i = 0; i < n * f.Scale(); ++i) {
+        Input in;
+        if (TargetInput(f, which, &in) && !f.Compare(in)) {
+            return;
+        }
+    }
+}
+void TargetSentrySynthetic(Feed &f) { TargetSynthetic(f, kTargetSentry, 8, 400); }
+void TargetSentryReal(Feed &f) { TargetReal(f, kTargetSentry, 200); }
+void TargetPrioritySynthetic(Feed &f) { TargetSynthetic(f, kTargetPriority, 8, 150); }
+void TargetPriorityReal(Feed &f) { TargetReal(f, kTargetPriority, 60); }
+void TargetNearestSynthetic(Feed &f) { TargetSynthetic(f, kTargetNearest, 8, 150); }
+void TargetNearestReal(Feed &f) { TargetReal(f, kTargetNearest, 60); }
+void TargetLaunchSynthetic(Feed &f) { TargetSynthetic(f, kTargetLaunch, 8, 400); }
+void TargetLaunchReal(Feed &f) { TargetReal(f, kTargetLaunch, 100); }
+void TargetDeltaSynthetic(Feed &f) { TargetSynthetic(f, kTargetDelta, 2, 1000); }
+void TargetDeltaReal(Feed &f) { TargetReal(f, kTargetDelta, 300); }
+void TargetAdvanceYSynthetic(Feed &f) { TargetSynthetic(f, kTargetAdvanceY, 2, 1000); }
+void TargetAdvanceYReal(Feed &f) { TargetReal(f, kTargetAdvanceY, 300); }
+void TargetAdvanceXSynthetic(Feed &f) { TargetSynthetic(f, kTargetAdvanceX, 2, 1000); }
+void TargetAdvanceXReal(Feed &f) { TargetReal(f, kTargetAdvanceX, 300); }
+void TargetBusySynthetic(Feed &f) { TargetSynthetic(f, kTargetBusy, 2, 2000); }
+void TargetBusyReal(Feed &f) { TargetReal(f, kTargetBusy, 300); }
+void TargetPoseidonSynthetic(Feed &f) { TargetSynthetic(f, kTargetPoseidon, 2, 2000); }
+void TargetPoseidonReal(Feed &f) { TargetReal(f, kTargetPoseidon, 300); }
+void TargetGodSynthetic(Feed &f) { TargetSynthetic(f, kTargetGod, 2, 2000); }
+void TargetGodReal(Feed &f) { TargetReal(f, kTargetGod, 300); }
+void TargetFindSynthetic(Feed &f) { TargetSynthetic(f, kTargetFind, 4, 1000); }
+void TargetFindReal(Feed &f) { TargetReal(f, kTargetFind, 300); }
+void TargetNextSynthetic(Feed &f) { TargetSynthetic(f, kTargetNext, 4, 1000); }
+void TargetNextReal(Feed &f) { TargetReal(f, kTargetNext, 300); }
+
+// The gods, heroes and monsters: figures of those kinds with the kinds that go with them (FightState); the gods'
+// records (+0: 1 makes figure_stat's item 0 of the god 10, else 9; +8 the sanctuary's building; +0x14 the god's
+// number), the sanctuaries (the type that goes with the god, or another; standing; its byte +0x32) and the values
+// science_names tests (FightGods).
+void FightState(Feed &f)
+{
+    RandomTargetState(f, false, true);
+    for (int i = 0; i < static_cast<int>(kFigureCount); ++i) {
+        u8 *g = VendorFigure(f, i);
+        g[kFigureRecType] = static_cast<u8>(Pick(f, {0x43, 0x43, 0x44, 0x44, 0x45, 0xb, 0xc, 0xd, 0x3d, 0x27, 0x28, 0x29,
+                                                     0x2a, 0x2b, f.Rnd(0, 255)}));
+        g[kFigureRecByte0b] = static_cast<u8>(Pick(f, {3, 3, 6, 12, 0, 5, 9, 7, 10, f.Rnd(0, 15), f.Rnd(0, 15)}));
+        if (g[kFigureRecType] == 0x44 && ErrandGet16(g, kFigureRecFormation) > 99) {
+            Set<s16>(g, kFigureRecFormation, 0);
+        }
+    }
+    f.Commit(kFigureRecords, kFigureCount * kFigureSize);
+}
+void FightGods(Feed &f)
+{
+    const int types[14] = {0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f, 0x60, 0x61};
+    for (int k = 0; k < 14; ++k) {
+        u8 *god = f.At<u8>(kGods + static_cast<DWORD>(k) * kGodSize);
+        const int building = f.Rnd(0, 6) ? 1 + k * 280 + f.Rnd(0, 200) : 0; // one of its own
+        Set<s32>(god, 8, building);
+        Set<s32>(god, 0x14, f.Rnd(0, 9) ? k : f.Rnd(-1, 15));
+        god[0] = static_cast<u8>(Pick(f, {1, 0, 0, 2}));
+        u8 *b = Building(f, building);
+        Set<s16>(b, 0x10, static_cast<s16>(f.Rnd(0, 5) ? types[k] : f.Rnd(0x50, 0x62)));
+        b[0] = static_cast<u8>(f.Rnd(0, 5) ? 1 : 0);
+        b[0x32] = static_cast<u8>(f.Rnd(0, 3) ? f.Rnd(1, 255) : 0);
+        f.Commit(kBuildings + static_cast<DWORD>(building) * kBuildingSize, kBuildingSize);
+    }
+    f.Commit(kGods, 14 * kGodSize);
+    *f.At<s32>(kScienceMode) = f.Rnd(0, 1);
+    *f.At<u16>(kScienceWord) = static_cast<u16>(f.Rnd(0, 1));
+    f.Commit(kScienceMode, 4);
+    f.Commit(kScienceWord, 2);
+}
+void FightCompare(Feed &f, int n)
+{
+    for (int i = 0; i < n; ++i) {
+        Input in;
+        if (i % 20 == 0) {
+            FightGods(f);
+        }
+        in.args[0] = TargetFigure(f);
+        in.args[1] = TargetFigure(f);
+        // A pair the two ask about: Apollo, whose friendship and sanctuary are the question; or an attacker of each
+        // kind that counts against a god, a hero or a monster.
+        if (const int plant = f.Rnd(0, 2); plant != 0) {
+            u8 *g = VendorFigure(f, in.args[0]);
+            u8 *t = VendorFigure(f, in.args[1]);
+            g[kFigureRecType] = plant == 1 ? 0x43 : static_cast<u8>(Pick(f, {0x43, 0x44, 0x44, 0x45, 0xb, 0xc, 0xd, 0x3d,
+                                                                             0x27, 0x28, 0x29, 0x2a, 0x2b}));
+            g[kFigureRecByte0b] = plant == 1 ? 3 : static_cast<u8>(f.Rnd(0, 15));
+            t[kFigureRecType] = static_cast<u8>(Pick(f, {0x43, 0x44, 0x44, 0x45}));
+            t[kFigureRecByte0b] = static_cast<u8>(f.Rnd(0, 15));
+            f.Commit(kFigureRecords + static_cast<DWORD>(in.args[0]) * kFigureSize, kFigureSize);
+            f.Commit(kFigureRecords + static_cast<DWORD>(in.args[1]) * kFigureSize, kFigureSize);
+        }
+        in.inDomain = TargetCompaniesOk(f);
+        if (!f.Compare(in)) {
+            return;
+        }
+    }
+}
+void FightSynthetic(Feed &f)
+{
+    for (int e = 0; e < 8 * f.Scale(); ++e) {
+        FightState(f);
+        FightCompare(f, 500);
+    }
+}
+void FightReal(Feed &f)
+{
+    // The snapshots' living figures that are gods, heroes or monsters, against each other and others.
+    std::vector<int> some;
+    for (int i = 1; i < static_cast<int>(kFigureCount); ++i) {
+        const u8 *g = VendorFigure(f, i);
+        if (g[kFigureRecState] != 0 && g[kFigureRecType] >= 0x43 && g[kFigureRecType] <= 0x45) {
+            some.push_back(i);
+        }
+    }
+    for (int i = 0; i < 200 * f.Scale(); ++i) {
+        Input in;
+        for (int k = 0; k < 2; ++k) {
+            in.args[k] = !some.empty() && f.Rnd(0, 2) ? some[static_cast<std::size_t>(f.Rnd(0, static_cast<int>(some.size()) - 1))]
+                                                     : TargetFigure(f);
+        }
+        in.inDomain = TargetCompaniesOk(f);
+        if (!f.Compare(in)) {
+            return;
+        }
+    }
+}
+
+// --- the goods figures bring and the house's image group (figure_goods.cpp)
+
+enum GoodsHelper { kGoodsInput, kGoodsDelivery, kGoodsLevel, kGoodsHouse };
+
+constexpr DWORD kGoodsScienceMode = 0x6aa4e0, kGoodsScienceWord = 0x902bb0; // what science_names reads
+
+// Random state for the four on the exe's own data: every building's type (mostly the seven industry types and 0x88),
+// its +0x12 (the good it wants or a house's level: -1 .. 10 mostly), stocks +0x3c and +0xdc around the caps 300, 400
+// and 800, +0xde (7 or not), +0xa9, the count +0xab around 4 and its main building chain (+0x38, never above the
+// building's own number, so that building_main ends); every figure's kind (15 .. 19, 73 .. 75 and others) and the
+// building it delivers to (0 .. 3999); science_names' two values.
+void RandomGoodsState(Feed &f)
+{
+    for (int i = 0; i < static_cast<int>(kBuildingCount); ++i) {
+        u8 *b = Building(f, i);
+        Set<u16>(b, kBuildingType, static_cast<u16>(Pick(f, {53, 54, 55, 133, 135, 136, 136, 212, f.Rnd(40, 220),
+                                                              f.Rnd(0, 0xffff)})));
+        Set<s16>(b, kBuildingWord12, static_cast<s16>(Pick(f, {f.Rnd(1, 9), f.Rnd(1, 9), -1, f.Rnd(-2, 12),
+                                                               f.Rnd(-32768, 32767)})));
+        Set<s16>(b, kBuildingStock3c, static_cast<s16>(Pick(f, {f.Rnd(0, 820), f.Rnd(280, 320), f.Rnd(380, 420),
+                                                                f.Rnd(780, 820), f.Rnd(-40, 0), f.Rnd(0x7f00, 0x7fff)})));
+        Set<s16>(b, kBuildingCounterDc, static_cast<s16>(Pick(f, {f.Rnd(0, 320), f.Rnd(280, 320), f.Rnd(-40, 0),
+                                                                  f.Rnd(0x7f00, 0x7fff)})));
+        Set<u16>(b, kBuildingWordDe, static_cast<u16>(Pick(f, {7, 7, f.Rnd(0, 10), 0x107})));
+        b[kBuildingByteA9] = static_cast<u8>(f.Rnd(0, 255));
+        b[kBuildingByteAb] = static_cast<u8>(Pick(f, {f.Rnd(0, 5), 4, 0xff, f.Rnd(0, 255)}));
+        const int back = Pick(f, {0, 0, 0, f.Rnd(1, 3)});
+        Set<s16>(b, kBuildingPrevPart, static_cast<s16>(back > i ? 0 : (back == 0 ? 0 : i - back)));
+    }
+    for (int i = 0; i < static_cast<int>(kFigureCount); ++i) {
+        u8 *g = VendorFigure(f, i);
+        g[kFigureRecType] = static_cast<u8>(Pick(f, {15, 16, 17, 18, 19, 73, 74, 75, 76, 14, f.Rnd(0, 255)}));
+        Set<s16>(g, kFigureRecBuilding5e, static_cast<s16>(f.Rnd(0, 3999)));
+    }
+    *f.At<s32>(kGoodsScienceMode) = Pick(f, {1, 1, 0, 2});
+    *f.At<u16>(kGoodsScienceWord) = static_cast<u16>(Pick(f, {1, 1, 0}));
+    f.Commit(kBuildings, kBuildingCount * kBuildingSize);
+    f.Commit(kFigureRecords, kFigureCount * kFigureSize);
+    f.Commit(kGoodsScienceMode, 4);
+    f.Commit(kGoodsScienceWord, 2);
+}
+
+bool GoodsBuildingOk(int b)
+{
+    return b >= 0 && b < static_cast<int>(kBuildingCount);
+}
+
+// One input; false when none fits.
+bool GoodsInput(Feed &f, int which, Input *in)
+{
+    switch (which) {
+    case kGoodsInput: {
+        // The building given (the callers give a figure's +0x5e): 0 .. 3999 mostly, a few 0 or less (rejected).
+        const int b = f.Rnd(0, 19) ? f.Rnd(1, 3999) : Pick(f, {0, -1, f.Rnd(-30000, -1)});
+        in->args[0] = b;
+        in->args[1] = Pick(f, {f.Rnd(1, 100), f.Rnd(1, 400), f.Rnd(-50, 50), Wide(f)});
+        in->args[2] = Pick(f, {f.Rnd(7, 19), f.Rnd(7, 19), 18, f.Rnd(0, 25), Wide(f)});
+        if (f.Snapshot() && f.Rnd(0, 1)) { // a building the good fits, now and then
+            const s16 want = ErrandGet16(Building(f, b > 0 ? b : 1), kBuildingWord12);
+            static const int kGood[10] = {-1, 7, 9, 10, 12, 13, 14, 18, 11, 19};
+            if (want >= 1 && want <= 9) {
+                in->args[2] = kGood[want];
+            }
+        }
+        in->inDomain = b <= 0 || GoodsBuildingOk(b);
+        return true;
+    }
+    case kGoodsDelivery: {
+        const int g = f.Rnd(0, 7) == 0 ? (f.Rnd(0, 1) ? f.Rnd(0, 15) : f.Rnd(1984, 1999)) : f.Rnd(0, 1999);
+        const s16 b = ErrandGet16(VendorFigure(f, g), kFigureRecBuilding5e);
+        if (f.Snapshot() && !GoodsBuildingOk(b)) {
+            return false;
+        }
+        in->args[0] = g;
+        in->inDomain = GoodsBuildingOk(b);
+        return true;
+    }
+    case kGoodsLevel:
+        in->args[0] = Pick(f, {f.Rnd(0, 6), f.Rnd(0, 6), f.Rnd(0, 19), f.Rnd(-5, 25), f.Rnd(-1000, 1000)});
+        return true;
+    default: // kGoodsHouse
+        in->args[0] = f.Rnd(0, 2) == 0 ? BySize(f, 4000) : f.Rnd(0, 9) ? f.Rnd(0, 3999) : f.Rnd(-100, 4100);
+        return true;
+    }
+}
+
+void GoodsSynthetic(Feed &f, int which, int epochs, int perEpoch)
+{
+    for (int e = 0; e < epochs * f.Scale(); ++e) {
+        RandomGoodsState(f);
+        for (int i = 0; i < perEpoch; ++i) {
+            if (i % 50 == 49) { // science_names' answer, both ways within a state
+                *f.At<s32>(kGoodsScienceMode) = Pick(f, {1, 1, 0, 2});
+                *f.At<u16>(kGoodsScienceWord) = static_cast<u16>(Pick(f, {1, 1, 0}));
+                f.Commit(kGoodsScienceMode, 4);
+                f.Commit(kGoodsScienceWord, 2);
+            }
+            Input in;
+            if (GoodsInput(f, which, &in) && !f.Compare(in)) {
+                return;
+            }
+        }
+    }
+}
+void GoodsReal(Feed &f, int which, int n)
+{
+    for (int i = 0; i < n * f.Scale(); ++i) {
+        Input in;
+        if (GoodsInput(f, which, &in) && !f.Compare(in)) {
+            return;
+        }
+    }
+}
+void GoodsInputSynthetic(Feed &f) { GoodsSynthetic(f, kGoodsInput, 4, 3000); }
+void GoodsInputReal(Feed &f) { GoodsReal(f, kGoodsInput, 300); }
+void GoodsDeliverySynthetic(Feed &f) { GoodsSynthetic(f, kGoodsDelivery, 2, 2000); }
+void GoodsDeliveryReal(Feed &f) { GoodsReal(f, kGoodsDelivery, 300); }
+void GoodsLevelSynthetic(Feed &f) { GoodsSynthetic(f, kGoodsLevel, 2, 1000); }
+void GoodsLevelReal(Feed &f) { GoodsReal(f, kGoodsLevel, 200); }
+void GoodsHouseSynthetic(Feed &f) { GoodsSynthetic(f, kGoodsHouse, 2, 1000); }
+void GoodsHouseReal(Feed &f) { GoodsReal(f, kGoodsHouse, 200); }
+
+// --- the first living figure of a figure's company (matched/formation_first_living.inc)
+
+constexpr DWORD kFirstLivingMembers = 0x8;  // the company's eight places (words, signed: a figure, 0 or less: none)
+constexpr DWORD kFirstLivingFlag = 0x69;    // byte: not 0, the figure answers for itself
+
+// Random state: every figure's company (0 .. 99, often 0) and action (4 often); every company's flag and its eight
+// places (empty, 0 or less, or a figure 1 .. 1999, so that every read stays in the image), with companies whose
+// places are all empty or all dying now and then.
+void RandomFirstLivingState(Feed &f)
+{
+    for (int i = 0; i < static_cast<int>(kFigureCount); ++i) {
+        u8 *g = VendorFigure(f, i);
+        Set<s16>(g, kFigureRecFormation,
+                 static_cast<s16>(f.Rnd(0, 19) ? Pick(f, {0, f.Rnd(1, 99), f.Rnd(1, 99)}) : -1));
+        g[kFigureRecAction] = static_cast<u8>(Pick(f, {4, 4, f.Rnd(0, 30)}));
+    }
+    for (int c = -1; c < static_cast<int>(kFormationCount); ++c) { // -1: the record before the first (read only)
+        u8 *p = f.At<u8>(kFormations + static_cast<DWORD>(c) * kFormationSize);
+        p[kFirstLivingFlag] = static_cast<u8>(f.Rnd(0, 3) ? 0 : f.Rnd(1, 255));
+        const int style = f.Rnd(0, 5); // 0: all empty, 1: all dying, else mixed
+        for (DWORD k = 0; k < 8; ++k) {
+            int m = Pick(f, {0, -1, f.Rnd(1, 1999), f.Rnd(1, 1999)});
+            if (style == 0) {
+                m = Pick(f, {0, -1, f.Rnd(-30000, 0)});
+            }
+            else if (style == 1 && m > 0) {
+                VendorFigure(f, m)[kFigureRecAction] = 4;
+            }
+            Set<s16>(p, kFirstLivingMembers + 2 * k, static_cast<s16>(m));
+        }
+    }
+    f.Commit(kFigureRecords, kFigureCount * kFigureSize);
+    f.Commit(kFormations - kFormationSize, (kFormationCount + 1) * kFormationSize);
+}
+
+// On a snapshot: the figure's company and, when its places are looked at, every place stay in the image.
+bool FirstLivingSane(Feed &f, int g)
+{
+    const s16 c = ErrandGet16(VendorFigure(f, g), kFigureRecFormation);
+    if (c == 0) {
+        return true;
+    }
+    if (c < 0 || c >= static_cast<s16>(kFormationCount)) {
+        return false;
+    }
+    const u8 *p = f.At<u8>(kFormations + static_cast<DWORD>(c) * kFormationSize);
+    for (DWORD k = 0; k < 8; ++k) {
+        if (ErrandGet16(p, kFirstLivingMembers + 2 * k) >= static_cast<s16>(kFigureCount)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void FirstLivingSynthetic(Feed &f)
+{
+    for (int e = 0; e < 4 * f.Scale(); ++e) {
+        RandomFirstLivingState(f);
+        for (int i = 0; i < 2000; ++i) {
+            Input in;
+            in.args[0] = f.Rnd(0, 1999);
+            if (!f.Compare(in)) {
+                return;
+            }
+        }
+    }
+}
+void FirstLivingReal(Feed &f)
+{
+    for (int i = 0; i < 300 * f.Scale(); ++i) {
+        const int g = f.Rnd(0, 1999);
+        if (!FirstLivingSane(f, g)) {
+            continue;
+        }
+        Input in;
+        in.args[0] = g;
+        if (!f.Compare(in)) {
+            return;
+        }
+    }
+}
+
 // --- the helpers the event loop reaches (event_loop_helpers.cpp)
 
 constexpr DWORD kLoopTile = 0xda2418, kLoopAnswers = 0xda2470, kLoopTerrain = 0xcce128, kLoopGrid = 0xd26e98;
@@ -3697,6 +4644,886 @@ void LoopNoArgumentsReal(Feed &f) { LoopNoArguments(f, kLoopNoArguments, 3); }
 void Type33Synthetic(Feed &f) { LoopSynthetic(f, kLoopType33, 1, 5000); }
 void RemapSynthetic(Feed &f) { LoopSynthetic(f, kLoopRemap, 1, 5000); }
 
+// --- the helpers the event loop and other parts of the simulation share
+
+constexpr DWORD kSharedHeights = 0x8e01fa, kSharedFigureGrid = 0xd0d878, kSharedTrail = 0xb1e8f8;
+constexpr DWORD kSharedPassA = 0x1046820, kSharedPassB = 0x105fe40, kSharedPassC = 0x1053330;
+constexpr DWORD kSharedSlopeKind = 0xd00d68, kSharedSlopeSides = 0xd404b8, kSharedSlots = 0x902c10;
+constexpr DWORD kSharedRandom = 0xf137d4, kSharedCopySource = 0xf9c0f4, kSharedRecords = 0xdb7baa;
+constexpr DWORD kSharedForeignOn = 0x902d44;
+
+// Random state for them, on top of the event loop's (the fields that one gives the callees they share: the storage
+// records, the map's edges, the cities): the buildings' fields they read (types around the ones the tables tell
+// apart, chains of links, the goods' words, the figure each one keeps), the figures' (types, states, a home, a
+// building, a tile; the next figure on a tile always a higher number, so that a tile's list ends), the grids
+// (heights, figures on tiles, the three floods' passable tables, the trail bits, the two slope tables), the counters
+// and the population, the rules the height step and the terrain test read, the house levels' values of the three
+// columns asked for, and the two values science_names tests.
+void RandomSharedState(Feed &f)
+{
+    RandomLoopState(f, false);
+    for (int i = 0; i < static_cast<int>(kBuildingCount); ++i) {
+        u8 *b = Building(f, i);
+        Set<s16>(b, 0x10, static_cast<s16>(f.Rnd(0, 2) ? Pick(f, {0x3a, 0x3c, 0x3d, 0x3e, 0x3f, 0xc, 0xd, 0xe, 0x88,
+                                                                  0x30, 0xd8, 0x49, 0x44, 0x45, 0x47, 0xd4, 0xd7,
+                                                                  0xc7, 0x2a, 0x30, 0x48, 0x35})
+                                                    : f.Rnd(0, 0x110)));
+        Set<s16>(b, 0x12, static_cast<s16>(Pick(f, {0, 1, f.Rnd(0, 20), f.Rnd(1, 9), 7})));
+        Set<s16>(b, 0x1c, static_cast<s16>(Pick(f, {0, f.Rnd(1, 300), f.Rnd(-50, 50), 100})));
+        Set<s16>(b, 0x3a, static_cast<s16>(Pick(f, {0, f.Rnd(1, 3999), f.Rnd(1, 3999), f.Rnd(1, 3999), -1})));
+        Set<s16>(b, 0x3c, static_cast<s16>(Pick(f, {0, f.Rnd(-5, 400), 400, f.Rnd(0, 800)})));
+        for (int s = -1; s < 20; ++s) {
+            Set<s16>(b, static_cast<DWORD>(0x56 + s * 2), static_cast<s16>(f.Rnd(-100, 3000)));
+        }
+        Set<u32>(b, 0x5c, static_cast<u32>(f.Rnd(0, 1) ? 0 : f.Rnd(1, 1999)));
+        Set<u32>(b, 0xc, static_cast<u32>(f.Rnd(0, 5)));
+        Set<s16>(b, 0x6a, static_cast<s16>(f.Rnd(-5, 60)));
+        Set<s16>(b, 0x72, static_cast<s16>(f.Rnd(-5, 60)));
+        Set<s16>(b, 0xdc, static_cast<s16>(Pick(f, {f.Rnd(0, 900), 1000, 100})));
+        Set<s16>(b, 0xde, static_cast<s16>(f.Rnd(0, 10)));
+        Set<s16>(b, 0xf0, static_cast<s16>(f.Rnd(-2, 3)));
+        Set<s16>(b, 0xf2, static_cast<s16>(f.Rnd(0, 900)));
+        Set<s16>(b, 0x114, static_cast<s16>(f.Rnd(-2, 3)));
+        Set<s16>(b, 0x116, static_cast<s16>(f.Rnd(0, 900)));
+    }
+    for (int i = 0; i < 2000; ++i) {
+        u8 *p = LoopFigure(f, i);
+        Set<s16>(p, 0, static_cast<s16>(f.Rnd(0, 3) || i >= 1990 ? 0 : i + f.Rnd(1, 9)));
+        p[2] = static_cast<u8>(Pick(f, {0x3a, 0x2f, 0x25, 0xb, 0x27, 0x2e, 0x28, 0x29, 0x2a, 0xa, 0xe, 6, 0x33, 0x34,
+                                        11, 12, 13, 57, 63, 64, f.Rnd(0, 255)}));
+        p[6] = static_cast<u8>(f.Rnd(0, 2));
+        Set<u32>(p, 0x20, static_cast<u32>(f.Rnd(0, 5)));
+        p[0x30] = static_cast<u8>(Pick(f, {7, 8, 3, f.Rnd(0, 10)}));
+        Set<s16>(p, 0x52, static_cast<s16>(f.Rnd(0, 3999)));
+        Set<s16>(p, 0x54, static_cast<s16>(f.Rnd(0, 225)));
+        Set<s16>(p, 0x56, static_cast<s16>(f.Rnd(0, 3) ? f.Rnd(0, 3999) : f.Rnd(0, 40)));
+        Set<s16>(p, 0x58, static_cast<s16>(f.Rnd(0, 40)));
+        Set<u32>(p, 0x104, f.Rnd(0, 2) ? 0u : 0x80000u);
+        Set<s16>(p, 0x118, static_cast<s16>(f.Rnd(0, 225)));
+    }
+    for (int r = 0; r < 41; ++r) {
+        *f.At<u8>(kSharedRecords + static_cast<DWORD>(r) * 0x9c) = static_cast<u8>(Pick(f, {9, f.Rnd(0, 20)}));
+    }
+    // The 22 foreign cities' records (0x8fbac0, 0x23c bytes each): foreign_city_flag (0x5b93a0) answers 0 when one of
+    // the eight bytes at +0xbc .. +0xbf and +0xc4 .. +0xc7 names an entry of the bytes at +0x60 that is above 0.
+    // foreign_city_index (0x5b9350) counts a city whose byte +0 is not 0 and that 0x42c9c0 takes: +2 not 0, 5 or 6,
+    // the dword +0x170 not 0, bit 4 of +0x174 clear, the dword +0xd4 not 1.
+    for (int c = 0; c < 22; ++c) {
+        u8 *city = f.At<u8>(kLoopCities + static_cast<DWORD>(c) * 0x23c);
+        city[2] = static_cast<u8>(Pick(f, {1, 2, 3, 4, 0, 5, 6, f.Rnd(0, 255)}));
+        Set<u32>(city, 0x170, static_cast<u32>(f.Rnd(0, 3) ? f.Rnd(1, 1000) : 0));
+        city[0x174] = static_cast<u8>(f.Rnd(0, 3) ? 0 : Pick(f, {4, 1, 0xff}));
+        Set<u32>(city, 0xd4, static_cast<u32>(Pick(f, {0, 2, 1, f.Rnd(0, 5)})));
+        for (int k = 0; k < 4; ++k) {
+            city[0xbc + k] = static_cast<u8>(f.Rnd(0, 2) ? 0 : f.Rnd(1, 31));
+            city[0xc4 + k] = static_cast<u8>(f.Rnd(0, 2) ? 0 : f.Rnd(1, 31));
+        }
+        for (int k = 0; k < 32; ++k) {
+            city[0x60 + k] = static_cast<u8>(f.Rnd(0, 3) ? 0 : f.Rnd(1, 255));
+        }
+    }
+    f.Commit(kLoopCities, 22 * 0x23c);
+    for (DWORD t = 0; t < kLoopGridTiles; ++t) {
+        *f.At<u32>(kLoopTerrain + t * 4) =
+            static_cast<u32>(Pick(f, {0, 1, 2, 0x100000, 0x200000, f.Rnd(0, 0xffff), static_cast<int>(f.Bits())}));
+        *f.At<std::int8_t>(kSharedHeights + t) = static_cast<std::int8_t>(f.Rnd(0, 3) ? f.Rnd(-3, 12) : f.Rnd(4, 6));
+        *f.At<s16>(kSharedFigureGrid + t * 2) = static_cast<s16>(f.Rnd(0, 2) ? 0 : f.Rnd(1, 1999));
+        *f.At<s16>(kLoopGrid + t * 2) = static_cast<s16>(f.Rnd(0, 2) ? 0 : f.Rnd(1, 3999));
+        *f.At<u16>(kSharedPassB + t * 2) = static_cast<u16>(f.Rnd(0, 4) ? Pick(f, {0x11d, 0x1c, 4, 0x100, 1})
+                                                                        : Pick(f, {0, 0x2000, 0x40}));
+        *f.At<std::int8_t>(kSharedPassA + t) = static_cast<std::int8_t>(f.Rnd(0, 4) ? f.Rnd(0, 20) : -1);
+        *f.At<u8>(kSharedPassC + t) = static_cast<u8>(f.Rnd(0, 4) ? 0xfb : f.Rnd(0, 255));
+        *f.At<u32>(kSharedTrail + t * 4) = f.Bits();
+        *f.At<u8>(kSharedSlopeKind + t) = static_cast<u8>(f.Rnd(0, 255));
+        *f.At<u8>(kSharedSlopeSides + t) = static_cast<u8>(f.Rnd(0, 2) ? f.Rnd(0, 255) : 0);
+    }
+    // The 228 dwords just before the distances are flood B's last 456 words, two a dword. A dword of 0 there reads as
+    // a tile before the table not yet visited: a flood that reaches it walks on past the 228 dwords declared around
+    // the table (the game's map never reaches those rows; its edge is never passable). The upper word of a pair that
+    // is 0 becomes 0x2000: not 0, and still not passable for flood B.
+    for (DWORD t = kLoopGridTiles - 455; t < kLoopGridTiles; t += 2) {
+        u16 *w = f.At<u16>(kSharedPassB) + t;
+        if (w[-1] == 0 && w[0] == 0) {
+            w[0] = 0x2000;
+        }
+    }
+    for (int s = 0; s < 16; ++s) {
+        f.At<s16>(kSharedSlots)[s] = static_cast<s16>(f.Rnd(0, 2) ? -1 : f.Rnd(0, 50));
+    }
+    // The map's width and height (footprint_tile_test, 0x4a4e70, answers 1 past them).
+    *f.At<s32>(0xda2f78) = f.Rnd(0, 3) ? 226 : f.Rnd(5, 226);
+    *f.At<s32>(0xda2f7c) = f.Rnd(0, 3) ? 226 : f.Rnd(5, 226);
+    f.Commit(0xda2f78, 8);
+    *f.At<s32>(kSharedRandom) = static_cast<s32>(f.Bits());
+    *f.At<s32>(kSharedCopySource) = static_cast<s32>(f.Bits());
+    *f.At<s32>(0xda23f8) = Pick(f, {1, 2, 0, 3});                    // the height step's mode
+    *f.At<s32>(0x665dcc) = Pick(f, {0xb1, 0xb2, 0});                  // its rule
+    *f.At<u8>(0x8f9825) = static_cast<u8>(f.Rnd(0, 1));               // its flag
+    *f.At<u16>(kSharedForeignOn) = static_cast<u16>(Pick(f, {0, 1, 1}));
+    *f.At<s32>(0xfe6a7c) = f.Rnd(-10, 5000);                          // the population
+    *f.At<s32>(0xfeb0ec) = f.Rnd(0, 5000);                            // the highest population
+    *f.At<s32>(0xfeb084) = f.Rnd(-3, 5);                              // the two counts of soldiers
+    *f.At<s32>(0xfeb0c8) = f.Rnd(-3, 5);
+    *f.At<u32>(0x641f74) = static_cast<u32>(Pick(f, {0, 4, 0x40000, 0x40004, 1, static_cast<int>(f.Bits())}));
+    *f.At<u32>(0x641fa4) = static_cast<u32>(Pick(f, {0, 4, 0x40000, static_cast<int>(f.Bits())}));
+    *f.At<s32>(0x665e2c) = Pick(f, {0, 1, 2});
+    s32 *levels = f.At<s32>(kLevelTable);
+    for (int l = 0; l <= 20; ++l) {
+        for (int c : {5, 6, 13}) {
+            levels[l * static_cast<int>(kLevelColumns) + c] = Pick(f, {f.Rnd(0, 60), f.Rnd(0, 20), 0, 100});
+        }
+    }
+    *f.At<s32>(kScienceMode) = f.Rnd(0, 1);
+    *f.At<u16>(kScienceWord) = static_cast<u16>(f.Rnd(0, 1));
+    f.Commit(kBuildings, kBuildingCount * kBuildingSize);
+    f.Commit(kLoopFigures, 2000 * kLoopFigureSize);
+    f.Commit(kSharedRecords, 41 * 0x9c);
+    f.Commit(kLoopTerrain, kLoopGridTiles * 4);
+    f.Commit(kSharedHeights, kLoopGridTiles);
+    f.Commit(kSharedFigureGrid, kLoopGridTiles * 2);
+    f.Commit(kLoopGrid, kLoopGridTiles * 2);
+    f.Commit(kSharedPassA, kLoopGridTiles);
+    f.Commit(kSharedPassB, kLoopGridTiles * 2);
+    f.Commit(kSharedPassC, kLoopGridTiles);
+    f.Commit(kSharedTrail, kLoopGridTiles * 4);
+    f.Commit(kSharedSlopeKind, kLoopGridTiles);
+    f.Commit(kSharedSlopeSides, kLoopGridTiles);
+    f.Commit(kSharedSlots, 32);
+    f.Commit(kSharedRandom, 4);
+    f.Commit(kSharedCopySource, 4);
+    f.Commit(0xda23f8, 4);
+    f.Commit(0x665dcc, 4);
+    f.Commit(0x8f9825, 1);
+    f.Commit(kSharedForeignOn, 2);
+    f.Commit(0xfe6a7c, 4);
+    f.Commit(0xfeb0ec, 4);
+    f.Commit(0xfeb084, 4);
+    f.Commit(0xfeb0c8, 4);
+    f.Commit(0x641f74, 4);
+    f.Commit(0x641fa4, 4);
+    f.Commit(0x665e2c, 4);
+    f.Commit(kLevelTable, 21 * kLevelColumns * 4);
+    f.Commit(kScienceMode, 4);
+    f.Commit(kScienceWord, 2);
+}
+
+// Which helper: the order of the entries in kInputs.
+enum SharedHelper {
+    kShSoldier,
+    kShAssign,
+    kShMode,
+    kShMargin,
+    kShLinked,
+    kShHeight,
+    kShImageA,
+    kShImageB,
+    kShFootprint,
+    kShForeign,
+    kShPopulation,
+    kShChain,
+    kShChainWork,
+    kShNbrFigure,
+    kShAtBuilding,
+    kShAllows,
+    kShGoods,
+    kShAccept,
+    kShFigure,
+    kShCategory,
+    kShBuilding,
+    kShFlood,
+    kShNone,
+    kShTwoBit,
+    kShSameHeight,
+    kShSlot,
+    kShSlope,
+};
+
+// Whether fig_assign_slot's figure has a cycle kind whose counter is in fig_cycle_slot's block (-1 .. 366): the kind
+// as fig_cycle_kind reads it from the exe's tables (by the figure's type, 0x6396b0; by its record's byte, 0x63a2c8).
+// Many types' entries there are not kinds (types the game never gives a slot); science_names' answer is not read
+// here, so a type whose answer may send it to the type table needs that entry in the block too.
+bool SharedKindInBlock(Feed &f, int figure)
+{
+    const u8 *p = LoopFigure(f, figure);
+    u32 flags;
+    std::memcpy(&flags, p + 0x104, 4);
+    if ((flags & 0x80000u) != 0) {
+        return true;
+    }
+    const u32 type = p[2];
+    const auto inBlock = [](s32 k) { return k >= -1 && k <= 366; };
+    const auto byType = [&] { return inBlock(*f.At<s32>(0x6396b0 + type * 0x28)); };
+    s16 record, building;
+    std::memcpy(&record, p + 0x58, 2);
+    std::memcpy(&building, p + 0x52, 2);
+    const auto byRecord = [&](bool nineIsFixed) {
+        const u32 b = *f.At<u8>(static_cast<DWORD>(static_cast<u32>(record) * 0x9cu + kSharedRecords));
+        return (nineIsFixed && b == 9) || inBlock(*f.At<s32>(0x63a2c8 + b * 4));
+    };
+    switch (type - 0xbu) {
+    case 36: {
+        s16 btype;
+        std::memcpy(&btype, Building(f, building) + 0x10, 2);
+        return btype == 0x49 || btype == 0xd4 || btype == 0xd7 || btype == 0xc7 || byType();
+    }
+    case 26:
+        return true;
+    case 29:
+        return byRecord(true);
+    case 30:
+    case 31:
+        return byRecord(false);
+    default:
+        return byType();
+    }
+}
+
+int SharedMapTile(Feed &f)
+{
+    return static_cast<int>(kMapStart) + f.Rnd(1, 224) * 228 + f.Rnd(1, 224);
+}
+int SharedBuilding(Feed &f)
+{
+    return f.Rnd(0, 20) ? f.Rnd(1, 3999) : f.Rnd(0, 15);
+}
+int SharedFigure(Feed &f)
+{
+    return f.Rnd(0, 20) ? f.Rnd(1, 1999) : f.Rnd(0, 15);
+}
+
+// One input: buildings 0 .. 3999, figures 0 .. 1999, tiles of the map (their neighbours inside the grids), the
+// arguments of the others around the values their tests tell apart.
+Input SharedInput(Feed &f, int which)
+{
+    Input in;
+    switch (which) {
+    case kShSoldier:
+        in.args[0] = Pick(f, {0, -2, SharedFigure(f), SharedFigure(f)});
+        in.args[1] = Pick(f, {0, 1, 0x100, 0x101});
+        break;
+    case kShAssign:
+        in.args[0] = SharedFigure(f);
+        in.inDomain = SharedKindInBlock(f, in.args[0]);
+        return in;
+    case kShFigure:
+        in.args[0] = SharedFigure(f);
+        break;
+    case kShMode:
+        in.args[0] = Pick(f, {-1, 0, 2, 4, 6, f.Rnd(-3, 9), Wide(f)});
+        in.args[1] = Pick(f, {f.Rnd(-2, 9), f.Rnd(0, 6), Wide(f)});
+        break;
+    case kShMargin:
+        in.args[0] = Pick(f, {f.Rnd(-10, 240), f.Rnd(50, 200), Wide(f)});
+        in.args[1] = Pick(f, {f.Rnd(-10, 240), f.Rnd(50, 200), Wide(f)});
+        in.args[2] = Pick(f, {f.Rnd(0, 6), f.Rnd(-3, 20)});
+        break;
+    case kShLinked:
+        in.self = f.Bits();
+        in.args[0] = SharedBuilding(f);
+        break;
+    case kShHeight:
+        // A tile whose eight neighbours are in the grid: the game gives them from its map's first row (341 .. 51642).
+        in.args[0] = Pick(f, {SharedMapTile(f), f.Rnd(229, 51754), f.Rnd(229, 700), f.Rnd(51300, 51754)});
+        break;
+    case kShNbrFigure:
+        in.args[0] = SharedMapTile(f);
+        in.args[1] = Pick(f, {0x3a, 0x25, 12, f.Rnd(0, 255)});
+        break;
+    case kShImageA:
+        in.args[0] = Pick(f, {f.Rnd(-2, 15), f.Rnd(0, 13), Wide(f)});
+        in.args[1] = Pick(f, {f.Rnd(-2, 3), f.Rnd(0, 1), Wide(f)});
+        break;
+    case kShImageB:
+        in.args[0] = Pick(f, {f.Rnd(-2, 15), f.Rnd(0, 13), Wide(f)});
+        in.args[1] = Pick(f, {f.Rnd(-2, 3), f.Rnd(0, 1), Wide(f)});
+        in.args[2] = Pick(f, {f.Rnd(-2, 4), f.Rnd(0, 2), Wide(f)});
+        break;
+    case kShFootprint:
+        // x and y as the game gives them: 0 .. 222.
+        in.args[0] = Pick(f, {f.Rnd(0, 225), f.Rnd(0, 3), f.Rnd(200, 225)});
+        in.args[1] = Pick(f, {f.Rnd(0, 225), f.Rnd(0, 3), f.Rnd(200, 225)});
+        in.args[2] = Pick(f, {f.Rnd(-1, 13), f.Rnd(1, 5)});
+        break;
+    case kShForeign:
+        in.args[0] = Pick(f, {f.Rnd(-5, 40), f.Rnd(0, 30), Wide(f)});
+        break;
+    case kShPopulation:
+        in.args[0] = Pick(f, {f.Rnd(-200, 6000), f.Rnd(0, 100), Wide(f)});
+        break;
+    case kShChain:
+    case kShBuilding:
+        in.args[0] = SharedBuilding(f);
+        break;
+    case kShChainWork:
+        // The good: the game gives 10 .. 21 too.
+        in.args[0] = SharedBuilding(f);
+        in.args[1] = Pick(f, {f.Rnd(0, 8), f.Rnd(0, 24), f.Rnd(10, 22)});
+        break;
+    case kShAtBuilding:
+        in.args[0] = SharedFigure(f);
+        in.args[1] = SharedBuilding(f);
+        break;
+    case kShAllows:
+        // Terrains of every size (each power-of-two range of the game's) besides the bits the tests tell apart.
+        in.args[0] = Pick(f, {0, 4, 0x40000, 0x40004, 2, 1, 0x100, static_cast<int>(f.Bits()), f.Rnd(0, 0xffff),
+                              LoopAnySize(f, false), LoopAnySize(f, false), LoopAnySize(f, false)});
+        in.args[1] = Pick(f, {0, 1, 0x100, static_cast<int>(f.Bits())});
+        break;
+    case kShGoods:
+        in.args[0] = SharedBuilding(f);
+        in.args[1] = Pick(f, {f.Rnd(-1, 24), f.Rnd(1, 22), Wide(f)});
+        break;
+    case kShAccept:
+        in.args[0] = SharedBuilding(f);
+        in.args[1] = Pick(f, {f.Rnd(-1, 11), f.Rnd(1, 9), 7, Wide(f)});
+        break;
+    case kShCategory:
+        in.args[0] = Pick(f, {f.Rnd(0x10, 0xe0), f.Rnd(0x1a, 0xd0), Wide(f), f.Rnd(-2, 15), LoopAnySize(f, false)});
+        break;
+    case kShFlood:
+        // The start from -1 (the game's smallest, tile 0 with the first tile 229), many near the map's corner as the
+        // game gives them; the target anywhere, off the map too.
+        in.args[0] = Pick(f, {f.Rnd(1, 224), f.Rnd(-1, 63), f.Rnd(-1, 3)});
+        in.args[1] = Pick(f, {f.Rnd(1, 224), f.Rnd(-1, 63), f.Rnd(-1, 3)});
+        in.args[2] = Pick(f, {f.Rnd(1, 224), in.args[0] + f.Rnd(-3, 3), 300, f.Rnd(-3, 200), f.Rnd(-3, 3), f.Rnd(4, 15)});
+        in.args[3] = Pick(f, {f.Rnd(1, 224), in.args[1] + f.Rnd(-3, 3), -300, f.Rnd(-3, 120), f.Rnd(-3, 3), f.Rnd(4, 15)});
+        break;
+    case kShTwoBit:
+        // The shift is twice the first argument: -1 .. 11 from the callers (the figure type table's +0xc, or 7); 16
+        // and more too, where the processor takes the count modulo 32 (289 is what lies after the table's last type).
+        in.args[0] = Pick(f, {f.Rnd(-1, 11), 7, -5, f.Rnd(12, 40), 289, Wide(f)});
+        in.args[1] = f.Rnd(0, static_cast<int>(kLoopGridTiles) - 1);
+        break;
+    case kShSameHeight:
+        in.args[0] = SharedMapTile(f);
+        in.args[1] = f.Rnd(-1, 7);
+        break;
+    case kShSlot:
+        in.args[0] = Pick(f, {f.Rnd(1, 8), 8, f.Rnd(9, 16), f.Rnd(0, 17)});
+        in.args[1] = Pick(f, {0, 1, 0x100, 0x101});
+        break;
+    case kShSlope:
+        in.args[0] = f.Rnd(8, 220);
+        in.args[1] = f.Rnd(8, 220);
+        break;
+    default:
+        break;
+    }
+    return in;
+}
+
+// Now and then before an input (a generator's own state only), what a rarer side needs: the numbers a few of them
+// read without an argument drawn again; the building's figure living there, of type 0x3a; a figure of the type asked
+// for standing on the tile, on one of its neighbours; a building of type 0x88 asked for good 7 (its second set of
+// fields); the tile and its eight neighbours at one height.
+void SharedPlant(Feed &f, int which, Input &in)
+{
+    if (f.Snapshot() || f.Rnd(0, 2) != 0) {
+        return;
+    }
+    const auto commit = [&](DWORD at, DWORD size) { f.Commit(at, size); };
+    switch (which) {
+    case kShSoldier:
+        *f.At<s32>(0xfeb084) = f.Rnd(-2, 2);
+        *f.At<s32>(0xfeb0c8) = f.Rnd(-2, 2);
+        commit(0xfeb084, 4);
+        commit(0xfeb0c8, 4);
+        break;
+    case kShAllows:
+        *f.At<u32>(0x641f74) = static_cast<u32>(Pick(f, {0, 4, 0x40000, 0x40004, 1, static_cast<int>(f.Bits())}));
+        *f.At<u32>(0x641fa4) = static_cast<u32>(Pick(f, {0, 4, 0x40000, static_cast<int>(f.Bits())}));
+        *f.At<s32>(0x665e2c) = Pick(f, {0, 1, 2});
+        commit(0x641f74, 4);
+        commit(0x641fa4, 4);
+        commit(0x665e2c, 4);
+        break;
+    case kShForeign:
+        *f.At<u16>(kSharedForeignOn) = static_cast<u16>(Pick(f, {0, 1, 1}));
+        commit(kSharedForeignOn, 2);
+        break;
+    case kShChainWork: {
+        // A chain holding exactly its limit: type 0x30 or 0x3a (8 parts, 3200) or 0x3d (15 parts, 6000), each part
+        // counted (+0x12 not 0) with 400.
+        const int type = Pick(f, {0x30, 0x3a, 0x3d});
+        const int parts = type == 0x3d ? 15 : 8;
+        int at = in.args[0];
+        Set<s16>(Building(f, at), 0x10, static_cast<s16>(type));
+        for (int i = 0; i < parts; ++i) {
+            const int next = f.Rnd(1, 3999);
+            Set<s16>(Building(f, at), 0x3a, static_cast<s16>(next));
+            commit(kBuildings + static_cast<DWORD>(at) * kBuildingSize, kBuildingSize);
+            at = next;
+            Set<s16>(Building(f, at), 0x12, 1);
+            Set<s16>(Building(f, at), 0x3c, 400);
+            commit(kBuildings + static_cast<DWORD>(at) * kBuildingSize, kBuildingSize);
+        }
+        break;
+    }
+    case kShAssign:
+    case kShFigure:
+    case kShCategory:
+        // science_names (0x4200f0) answers 1 for [0x6aa4e0] 1 and the word [0x902bb0] 1.
+        *f.At<s32>(kScienceMode) = f.Rnd(0, 1);
+        *f.At<u16>(kScienceWord) = static_cast<u16>(f.Rnd(0, 1));
+        commit(kScienceMode, 4);
+        commit(kScienceWord, 2);
+        break;
+    case kShPopulation:
+        *f.At<s32>(0xfe6a7c) = f.Rnd(-10, 5000);
+        *f.At<s32>(0xfeb0ec) = f.Rnd(0, 5000);
+        commit(0xfe6a7c, 4);
+        commit(0xfeb0ec, 4);
+        break;
+    case kShHeight: {
+        *f.At<s32>(0xda23f8) = Pick(f, {1, 2, 0, 3});
+        *f.At<s32>(0x665dcc) = Pick(f, {0xb1, 0xb2, 0});
+        *f.At<u8>(0x8f9825) = static_cast<u8>(f.Rnd(0, 1));
+        commit(0xda23f8, 4);
+        commit(0x665dcc, 4);
+        commit(0x8f9825, 1);
+        if (f.Rnd(0, 1)) {
+            const std::int8_t h = static_cast<std::int8_t>(f.Rnd(-2, 10));
+            for (int k = -1; k < 8; ++k) {
+                const DWORD at = kSharedHeights + static_cast<DWORD>(in.args[0] + (k < 0 ? 0 : *f.At<s32>(0x5d91a8 + static_cast<DWORD>(k) * 4)));
+                *f.At<std::int8_t>(at) = static_cast<std::int8_t>(h + (k < 0 ? f.Rnd(-3, 3) : f.Rnd(0, 1)));
+                commit(at, 1);
+            }
+        }
+        break;
+    }
+    case kShLinked: {
+        const int fig = f.Rnd(1, 1999);
+        u8 *b = Building(f, in.args[0]);
+        Set<u32>(b, 0x5c, static_cast<u32>(fig));
+        commit(kBuildings + static_cast<DWORD>(in.args[0]) * kBuildingSize + 0x5c, 4);
+        u8 *p = LoopFigure(f, fig);
+        p[2] = static_cast<u8>(f.Rnd(0, 4) ? 0x3a : f.Rnd(0, 255));
+        p[6] = static_cast<u8>(f.Rnd(0, 4) ? 1 : 0);
+        p[0x30] = static_cast<u8>(Pick(f, {7, 8, 3, f.Rnd(0, 10)}));
+        Set<s16>(p, 0x56, static_cast<s16>(f.Rnd(0, 4) ? in.args[0] : f.Rnd(0, 3999)));
+        commit(kLoopFigures + static_cast<DWORD>(fig) * kLoopFigureSize, 0x58);
+        break;
+    }
+    case kShNbrFigure: {
+        const int fig = f.Rnd(1, 1999);
+        const int k = f.Rnd(0, 7);
+        const DWORD at = kSharedFigureGrid + static_cast<DWORD>(in.args[0] + *f.At<s32>(0x5d9240 + static_cast<DWORD>(k) * 4)) * 2;
+        *f.At<s16>(at) = static_cast<s16>(fig);
+        commit(at, 2);
+        in.args[1] = f.Rnd(0, 255);
+        u8 *p = LoopFigure(f, fig);
+        Set<s16>(p, 0, 0);
+        p[2] = static_cast<u8>(f.Rnd(0, 4) ? in.args[1] : f.Rnd(0, 255));
+        p[0x30] = static_cast<u8>(f.Rnd(0, 4) ? 8 : f.Rnd(0, 10));
+        const int tile = in.args[0] - static_cast<int>(kMapStart);
+        Set<s16>(p, 0x54, static_cast<s16>(tile % 228 + (f.Rnd(0, 4) ? 0 : 1)));
+        Set<s16>(p, 0x118, static_cast<s16>(tile / 228));
+        commit(kLoopFigures + static_cast<DWORD>(fig) * kLoopFigureSize, kLoopFigureSize);
+        break;
+    }
+    case kShAccept: {
+        u8 *b = Building(f, in.args[0]);
+        Set<s16>(b, 0x10, 0x88);
+        Set<s16>(b, 0xde, static_cast<s16>(f.Rnd(0, 4) ? 7 : f.Rnd(0, 10)));
+        Set<s16>(b, 0xdc, static_cast<s16>(f.Rnd(0, 400)));
+        Set<s16>(b, 0xf0, static_cast<s16>(f.Rnd(-1, 2)));
+        Set<s16>(b, 0xf2, static_cast<s16>(f.Rnd(0, 400)));
+        commit(kBuildings + static_cast<DWORD>(in.args[0]) * kBuildingSize, kBuildingSize);
+        in.args[1] = f.Rnd(0, 4) ? 7 : f.Rnd(1, 9);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+void SharedSynthetic(Feed &f, int which, int epochs, int perEpoch)
+{
+    for (int e = 0; e < epochs * f.Scale(); ++e) {
+        RandomSharedState(f);
+        for (int i = 0; i < perEpoch; ++i) {
+            Input in = SharedInput(f, which);
+            SharedPlant(f, which, in);
+            if (!f.Compare(in)) {
+                return;
+            }
+        }
+    }
+}
+void SharedReal(Feed &f, int which, int n)
+{
+    for (int i = 0; i < n * f.Scale(); ++i) {
+        if (!f.Compare(SharedInput(f, which))) {
+            return;
+        }
+    }
+}
+
+// A flood over a map open everywhere, from (x, y) with the target off the map (the flood runs out): the queue's tail
+// and head go round. The three floods' tables lie end to end with the distances (A's ends where C's begins, B's where
+// the distances begin, the distances where the queue begins), so each flood's own table is opened, and only it. B's
+// words are opened for all three: the dwords before the distances read as distances are then not 0, and the queue's
+// first entries past the table are 7 (both are tiles outside the table that the flood must see as visited). Then
+// The map's first tile stays the game's (229, kMapStart): the game's own arguments (x and y from -1) are given on
+// these states too, and with a first tile of 0 they would start the flood before the table. A setup's tile
+// 228 * y + x is then reached as x - 1, y - 1. `extra` of the dwords before the distances set to 0 (as many tiles before the table become open to floods A and C,
+// so the queue takes more than the table's count), and the tiles `blocked` closed.
+bool FloodOpen(Feed &f, int rule, int x, int y, int extra, std::initializer_list<int> blocked)
+{
+    RandomSharedState(f);
+    for (DWORD i = 0; i < kLoopGridTiles + 0x200; ++i) {
+        f.At<u16>(kSharedPassB - 0x400)[i] = 0x11d;
+    }
+    f.Commit(kSharedPassB - 0x400, (kLoopGridTiles + 0x200) * 2);
+    if (rule == 0) {
+        std::memset(f.At<u8>(kSharedPassA - 0x400), 0, kLoopGridTiles + 0x400);
+        f.Commit(kSharedPassA - 0x400, kLoopGridTiles + 0x400);
+    }
+    else if (rule == 2) {
+        std::memset(f.At<u8>(kSharedPassC - 0x400), 0xfb, kLoopGridTiles + 0x800);
+        f.Commit(kSharedPassC - 0x400, kLoopGridTiles + 0x800);
+    }
+    for (DWORD i = 0; i < 0x200; ++i) {
+        *f.At<u32>(0x1079460 + (kLoopGridTiles + i) * 4) = 7;
+    }
+    f.Commit(0x1079460 + kLoopGridTiles * 4, 0x800);
+    if (extra > 0) {
+        std::memset(f.At<u8>(0x1079460 - static_cast<DWORD>(extra) * 4), 0, static_cast<size_t>(extra) * 4);
+        f.Commit(0x1079460 - static_cast<DWORD>(extra) * 4, static_cast<DWORD>(extra) * 4);
+    }
+    for (int b : blocked) {
+        const DWORD tile = static_cast<DWORD>(b);
+        if (rule == 0) {
+            *f.At<std::int8_t>(kSharedPassA + tile) = -1;
+            f.Commit(kSharedPassA + tile, 1);
+        }
+        else if (rule == 1) {
+            f.At<u16>(kSharedPassB)[tile] = 0;
+            f.Commit(kSharedPassB + tile * 2, 2);
+        }
+        else {
+            *f.At<u8>(kSharedPassC + tile) = 0;
+            f.Commit(kSharedPassC + tile, 1);
+        }
+    }
+    Input in;
+    in.args[0] = x;
+    in.args[1] = y;
+    in.args[2] = 300;
+    in.args[3] = -300;
+    return f.Compare(in);
+}
+// Which neighbour is the one queued at the tail's wrap, from a simulation of the floods' order on this layout (tiles
+// as 228 * y + x of the table, given as x - 1, y - 1 below): from (113, 0) the south one; from (0, 0) the west one;
+// from (113, 227) with four or five tiles before the table open (floods A and C) the east one; from (60, 200) with the
+// tiles 173 and 175 of the first row closed and two before the table open (A and C) the north one.
+void FloodSynthetic(Feed &f, int rule)
+{
+    SharedSynthetic(f, kShFlood, 20, 60);
+    if (!FloodOpen(f, rule, 112, -1, 0, {}) || !FloodOpen(f, rule, -1, -1, 0, {}) ||
+        !FloodOpen(f, rule, 112, 226, 4, {}) || !FloodOpen(f, rule, 112, 226, 5, {}) ||
+        !FloodOpen(f, rule, 59, 199, 2, {173, 175}) || !FloodOpen(f, rule, -1, -1, 0, {})) {
+        return;
+    }
+    for (int i = 0; i < 8 * f.Scale(); ++i) {
+        if (!FloodOpen(f, rule, f.Rnd(-1, 226), f.Rnd(-1, 226), f.Rnd(0, 2) ? 0 : f.Rnd(1, 228), {})) {
+            return;
+        }
+    }
+}
+void FloodASynthetic(Feed &f) { FloodSynthetic(f, 0); }
+void FloodBSynthetic(Feed &f) { FloodSynthetic(f, 1); }
+void FloodCSynthetic(Feed &f) { FloodSynthetic(f, 2); }
+void FloodReal(Feed &f) { SharedReal(f, kShFlood, 10); }
+
+void SharedNone(Feed &f, int n)
+{
+    for (int i = 0; i < n * f.Scale(); ++i) {
+        if (!f.Snapshot() && i % 8 == 0) {
+            RandomSharedState(f);
+        }
+        Input in;
+        if (!f.Compare(in)) {
+            return;
+        }
+    }
+}
+
+void ShSoldierSynthetic(Feed &f) { SharedSynthetic(f, kShSoldier, 4, 1500); }
+void ShSoldierReal(Feed &f) { SharedReal(f, kShSoldier, 1000); }
+void ShAssignSynthetic(Feed &f) { SharedSynthetic(f, kShAssign, 4, 1500); }
+void ShAssignReal(Feed &f) { SharedReal(f, kShAssign, 1000); }
+void ShModeSynthetic(Feed &f) { SharedSynthetic(f, kShMode, 1, 5000); }
+void ShMarginSynthetic(Feed &f) { SharedSynthetic(f, kShMargin, 4, 1500); }
+void ShMarginReal(Feed &f) { SharedReal(f, kShMargin, 1000); }
+void ShLinkedSynthetic(Feed &f) { SharedSynthetic(f, kShLinked, 4, 1500); }
+void ShLinkedReal(Feed &f) { SharedReal(f, kShLinked, 1000); }
+void ShHeightSynthetic(Feed &f) { SharedSynthetic(f, kShHeight, 4, 1500); }
+void ShHeightReal(Feed &f) { SharedReal(f, kShHeight, 1000); }
+void ShImageASynthetic(Feed &f) { SharedSynthetic(f, kShImageA, 1, 3000); }
+void ShImageBSynthetic(Feed &f) { SharedSynthetic(f, kShImageB, 1, 3000); }
+// Also each size with a count of tiles of 0 in the exe's table (0x5f079e; every size has tiles there): the original
+// returns 1 at once.
+void ShFootprintSynthetic(Feed &f)
+{
+    SharedSynthetic(f, kShFootprint, 4, 1500);
+    RandomSharedState(f);
+    for (int n = 1; n <= 11 && f.Writable(0x5f079e + static_cast<DWORD>(n) * 2); ++n) {
+        s16 *count = f.At<s16>(0x5f079e + static_cast<DWORD>(n) * 2);
+        const s16 kept = *count;
+        *count = 0;
+        f.Commit(0x5f079e + static_cast<DWORD>(n) * 2, 2);
+        Input in;
+        in.args[0] = f.Rnd(1, 220);
+        in.args[1] = f.Rnd(1, 220);
+        in.args[2] = n;
+        const bool ok = f.Compare(in);
+        *count = kept;
+        f.Commit(0x5f079e + static_cast<DWORD>(n) * 2, 2);
+        if (!ok) {
+            return;
+        }
+    }
+}
+void ShFootprintReal(Feed &f) { SharedReal(f, kShFootprint, 1000); }
+void ShForeignSynthetic(Feed &f) { SharedSynthetic(f, kShForeign, 6, 500); }
+void ShForeignReal(Feed &f) { SharedReal(f, kShForeign, 500); }
+void ShPopulationSynthetic(Feed &f) { SharedSynthetic(f, kShPopulation, 4, 1000); }
+void ShPopulationReal(Feed &f) { SharedReal(f, kShPopulation, 500); }
+void ShChainSynthetic(Feed &f) { SharedSynthetic(f, kShChain, 4, 1500); }
+void ShChainReal(Feed &f) { SharedReal(f, kShChain, 1000); }
+void ShChainWorkSynthetic(Feed &f) { SharedSynthetic(f, kShChainWork, 4, 1500); }
+void ShChainWorkReal(Feed &f) { SharedReal(f, kShChainWork, 1000); }
+void ShNbrFigureSynthetic(Feed &f) { SharedSynthetic(f, kShNbrFigure, 4, 1500); }
+void ShNbrFigureReal(Feed &f) { SharedReal(f, kShNbrFigure, 1000); }
+void ShAtBuildingSynthetic(Feed &f) { SharedSynthetic(f, kShAtBuilding, 4, 1500); }
+void ShAtBuildingReal(Feed &f) { SharedReal(f, kShAtBuilding, 1000); }
+void ShAllowsSynthetic(Feed &f) { SharedSynthetic(f, kShAllows, 4, 1500); }
+void ShAllowsReal(Feed &f) { SharedReal(f, kShAllows, 1000); }
+void ShGoodsSynthetic(Feed &f) { SharedSynthetic(f, kShGoods, 4, 1500); }
+void ShGoodsReal(Feed &f) { SharedReal(f, kShGoods, 1000); }
+void ShAcceptSynthetic(Feed &f) { SharedSynthetic(f, kShAccept, 4, 1500); }
+void ShAcceptReal(Feed &f) { SharedReal(f, kShAccept, 1000); }
+void ShFigureSynthetic(Feed &f) { SharedSynthetic(f, kShFigure, 4, 1500); }
+void ShFigureReal(Feed &f) { SharedReal(f, kShFigure, 1000); }
+void ShCategorySynthetic(Feed &f) { SharedSynthetic(f, kShCategory, 4, 1000); }
+void ShCategoryReal(Feed &f) { SharedReal(f, kShCategory, 500); }
+void ShBuildingSynthetic(Feed &f) { SharedSynthetic(f, kShBuilding, 4, 1500); }
+void ShBuildingReal(Feed &f) { SharedReal(f, kShBuilding, 1000); }
+void ShNoneSynthetic(Feed &f) { SharedNone(f, 200); }
+void ShNoneReal(Feed &f) { SharedNone(f, 3); }
+void ShTwoBitSynthetic(Feed &f) { SharedSynthetic(f, kShTwoBit, 4, 1500); }
+void ShTwoBitReal(Feed &f) { SharedReal(f, kShTwoBit, 1000); }
+void ShSameHeightSynthetic(Feed &f) { SharedSynthetic(f, kShSameHeight, 4, 1500); }
+void ShSameHeightReal(Feed &f) { SharedReal(f, kShSameHeight, 1000); }
+void ShSlotSynthetic(Feed &f) { SharedSynthetic(f, kShSlot, 4, 1500); }
+void ShSlotReal(Feed &f) { SharedReal(f, kShSlot, 1000); }
+void ShSlopeSynthetic(Feed &f) { SharedSynthetic(f, kShSlope, 4, 1500); }
+void ShSlopeReal(Feed &f) { SharedReal(f, kShSlope, 1000); }
+
+// --- whether a tile can be reached from another (route_reach.cpp)
+//
+// The nine searches differ in what lets a tile through: the terrain (0xcce128), a mask over the route bits (0x105fe40)
+// or the walls' byte (0x1039d10). The state: those three tables at random, about four tiles in five open for the one
+// asked for, with each way the others can fail; the queue's first words not 0, since they are read as the distances of
+// the tiles past the table's end, and the words before the distances (the route bits' last 456) not 0 in pairs for
+// the same reason: a search that left both ends of the table would walk on through memory that is not the search's.
+// The neighbours outside the table that are let through (the original writes there; a start on the row above the
+// map does it on the game's own saves) have their own inputs, ReachOutside.
+
+constexpr int kReachRoadRule = 0, kReachWallRule = -1; // any other rule is the mask
+constexpr DWORD kReachTiles = kLoopGridTiles;
+
+void ReachState(Feed &f, int rule, bool open)
+{
+    RandomLoopState(f, false);
+    const u32 ignored = ~0x1d7fdc0fu; // the terrain bits the roads' rule does not look at
+    for (DWORD t = 0; t < kReachTiles; ++t) {
+        const bool in = open || f.Rnd(0, 4) != 0;
+        u32 terrain = static_cast<u32>(f.Bits());
+        if (rule == kReachRoadRule && in) {
+            terrain = 0x800u | (terrain & ignored);
+        }
+        else if (rule == kReachRoadRule) { // the road's bit missing, or another one with it
+            const u32 other = 1u << static_cast<u32>(Pick(f, {0, 3, 10, 12, 14, 16, 22, 24, 28}));
+            terrain = (terrain & ignored) | static_cast<u32>(Pick(f, {0, 0x800 | static_cast<int>(other), static_cast<int>(other)}));
+        }
+        *f.At<u32>(kTerrainGrid + t * 4) = terrain;
+        u16 bits = static_cast<u16>(f.Bits());
+        if (rule > 0) {
+            const u16 mask = static_cast<u16>(rule);
+            bits = static_cast<u16>(bits & ~mask);
+            if (in) { // one bit of the mask, or all of them
+                u16 one = mask;
+                for (int k = f.Rnd(0, 12); k > 0 && (one & (one - 1)) != 0; --k) {
+                    one = static_cast<u16>(f.Rnd(0, 1) ? one & (one - 1) : one & -one);
+                }
+                bits = static_cast<u16>(bits | one);
+            }
+        }
+        *f.At<u16>(kRoutingBits + t * 2) = bits;
+        *f.At<std::int8_t>(kRoutingWalls + t) =
+            static_cast<std::int8_t>(in ? f.Rnd(0, 2) : Pick(f, {-1, -1, 3, 127, -128}));
+    }
+    for (DWORD t = kReachTiles - 455; t < kReachTiles; t += 2) { // the upper word of each pair
+        u16 *w = f.At<u16>(kRoutingBits) + t;
+        if (w[-1] == 0 && w[0] == 0) {
+            w[0] = 0x2000; // not 0, and in none of the masks
+        }
+    }
+    for (DWORD i = 0; i < 0x200; ++i) {
+        *f.At<u32>(kRoutingQueue + i * 4) = 7;
+    }
+    // Past the walls' bytes: no wall there, so that a search that takes tile 0 (the queue's first word is then 0, the
+    // distance of the first tile past the table) does not go on there.
+    std::memset(f.At<u8>(kRoutingWalls + kReachTiles), 0xff, 0x400);
+    f.Commit(kRoutingWalls + kReachTiles, 0x400);
+    *f.At<u32>(kRoutingSearchCount) = static_cast<u32>(f.Bits());
+    f.Commit(kTerrainGrid, kReachTiles * 4);
+    f.Commit(kRoutingBits, kReachTiles * 2);
+    f.Commit(kRoutingWalls, kReachTiles);
+    f.Commit(kRoutingQueue, 0x800);
+    f.Commit(kRoutingSearchCount, 4);
+}
+
+Input ReachInput(int x1, int y1, int x2, int y2)
+{
+    Input in;
+    in.args[0] = x1;
+    in.args[1] = y1;
+    in.args[2] = x2;
+    in.args[3] = y2;
+    return in;
+}
+
+// The start from -1 (the smallest the game gives: tile 0, the map's first tile being 229); the target near the start,
+// anywhere, (0, 0) as 0x4f8448 gives it, or before the table (below 0: the search runs out and the answer is 0).
+Input ReachRandom(Feed &f)
+{
+    const int x = Pick(f, {f.Rnd(1, 224), f.Rnd(-1, 63), f.Rnd(-1, 3)});
+    const int y = Pick(f, {f.Rnd(1, 224), f.Rnd(-1, 63), f.Rnd(-1, 3)});
+    switch (f.Rnd(0, 6)) {
+    case 5:
+    case 6: // coordinates of every size, the small ones too
+        return ReachInput(f.Rnd(0, 1) ? BySize(f, 225) : x, f.Rnd(0, 1) ? BySize(f, 225) : y, BySize(f, 225),
+                          BySize(f, 225));
+    case 0: return ReachInput(x, y, f.Rnd(0, 224), f.Rnd(0, 224));
+    case 1: return ReachInput(x, y, 0, 0);
+    case 2: return ReachInput(x, y, 300, -300);
+    default: return ReachInput(x, y, x + f.Rnd(-6, 6), y + f.Rnd(-6, 6));
+    }
+}
+
+// Every tile open and a target before the table: the search takes every tile, so the queue's tail and its head go
+// round. Which neighbour is the one queued at the tail's last place, from a simulation of the search on this layout
+// (the map's first tile 229): from tile 113 (112, -1) the south one, from tile 0 (-1, -1) the west one, from the
+// place right after the table (-1, 227) the east one, and from there with tile 115 closed the north one. A start
+// after the table is one tile more than the table has; its distance is the queue's first word, inside the declared
+// memory.
+bool ReachOpen(Feed &f, int rule, int x, int y, int closed)
+{
+    ReachState(f, rule, true);
+    if (closed >= 0) {
+        const DWORD t = static_cast<DWORD>(closed);
+        *f.At<u32>(kTerrainGrid + t * 4) = 0;
+        *f.At<u16>(kRoutingBits + t * 2) = 0;
+        *f.At<std::int8_t>(kRoutingWalls + t) = -1;
+        f.Commit(kTerrainGrid + t * 4, 4);
+        f.Commit(kRoutingBits + t * 2, 2);
+        f.Commit(kRoutingWalls + t, 1);
+    }
+    return f.Compare(ReachInput(x, y, 300, -300));
+}
+
+// One tile and one neighbour outside the table, everything else closed: from tile 200 (199, -1) north to tile -28, whose
+// distance is a dword of the route bits' end; from tile 51757 (0, 226) south to tile 51985, whose distance is the
+// queue's second word, the place the same step then writes (the masks read the first tiles' distances there, so only
+// the roads and the walls let it through); and the targets around 0: tile 0 reached, tile -1 (its distance not 0).
+bool ReachOutside(Feed &f, int rule)
+{
+    const auto set = [&](DWORD t, bool in) {
+        *f.At<u32>(kTerrainGrid + t * 4) = in ? 0x800u : 0u;
+        *f.At<u16>(kRoutingBits + t * 2) = static_cast<u16>(in && rule > 0 ? rule : 0x2000);
+        *f.At<std::int8_t>(kRoutingWalls + t) = static_cast<std::int8_t>(in ? 1 : -1);
+        f.Commit(kTerrainGrid + t * 4, 4);
+        f.Commit(kRoutingBits + t * 2, 2);
+        f.Commit(kRoutingWalls + t, 1);
+    };
+    const auto closed = [&] {
+        ReachState(f, rule, false);
+        for (DWORD t = 0; t < kReachTiles; ++t) {
+            *f.At<u32>(kTerrainGrid + t * 4) = 0;
+            *f.At<u16>(kRoutingBits + t * 2) = 0x2000;
+            *f.At<std::int8_t>(kRoutingWalls + t) = -1;
+        }
+        f.Commit(kTerrainGrid, kReachTiles * 4);
+        f.Commit(kRoutingBits, kReachTiles * 2);
+        f.Commit(kRoutingWalls, kReachTiles);
+    };
+    closed();
+    set(static_cast<DWORD>(200 - 228), true);
+    *f.At<u32>(kRoutingDistanceGrid - 28 * 4) = 0;
+    f.Commit(kRoutingDistanceGrid - 28 * 4, 4);
+    if (!f.Compare(ReachInput(199, -1, 300, -300))) {
+        return false;
+    }
+    set(static_cast<DWORD>(200 - 228), false);
+    closed();
+    if (rule <= 0) {
+        const DWORD t = 51985;
+        const u32 terrain = *f.At<u32>(kTerrainGrid + t * 4);
+        const std::int8_t wall = *f.At<std::int8_t>(kRoutingWalls + t);
+        *f.At<u32>(kTerrainGrid + t * 4) = 0x800;
+        *f.At<std::int8_t>(kRoutingWalls + t) = 1;
+        *f.At<u32>(kRoutingQueue + 4) = 0;
+        f.Commit(kTerrainGrid + t * 4, 4);
+        f.Commit(kRoutingWalls + t, 1);
+        f.Commit(kRoutingQueue + 4, 4);
+        if (!f.Compare(ReachInput(0, 226, 300, -300))) {
+            return false;
+        }
+        *f.At<u32>(kTerrainGrid + t * 4) = terrain;
+        *f.At<std::int8_t>(kRoutingWalls + t) = wall;
+        f.Commit(kTerrainGrid + t * 4, 4);
+        f.Commit(kRoutingWalls + t, 1);
+    }
+    set(0, true);
+    return f.Compare(ReachInput(0, -1, -1, -1)) && f.Compare(ReachInput(0, -1, -2, -1));
+}
+
+void ReachSynthetic(Feed &f, int rule)
+{
+    if (!ReachOutside(f, rule)) {
+        return;
+    }
+    for (int e = 0; e < 12 * f.Scale(); ++e) {
+        ReachState(f, rule, false);
+        for (int i = 0; i < 100; ++i) {
+            if (!f.Compare(ReachRandom(f))) {
+                return;
+            }
+        }
+    }
+    if (!ReachOpen(f, rule, 112, -1, -1) || !ReachOpen(f, rule, -1, -1, -1) || !ReachOpen(f, rule, -1, 227, -1) ||
+        !ReachOpen(f, rule, -1, 227, 115)) {
+        return;
+    }
+    for (int i = 0; i < 6 * f.Scale(); ++i) {
+        if (!ReachOpen(f, rule, f.Rnd(-1, 226), f.Rnd(-1, 226), f.Rnd(0, 1) ? -1 : f.Rnd(0, 51983))) {
+            return;
+        }
+    }
+}
+template <int Rule> void ReachBy(Feed &f) { ReachSynthetic(f, Rule); }
+void ReachReal(Feed &f)
+{
+    for (int i = 0; i < 12 * f.Scale(); ++i) {
+        if (!f.Compare(ReachRandom(f))) {
+            return;
+        }
+    }
+}
+
 } // namespace
 
 const core::reimpl::offline::Inputs kInputs[] = {
@@ -3828,6 +5655,77 @@ const core::reimpl::offline::Inputs kInputs[] = {
     {"type_is_33", Type33Synthetic, Type33Synthetic},
     {"type_is_33_3b", Type33Synthetic, Type33Synthetic},
     {"image_group_remap", RemapSynthetic, RemapSynthetic},
+    {"side_soldier_cnt", ShSoldierSynthetic, ShSoldierReal},
+    {"fig_assign_slot", ShAssignSynthetic, ShAssignReal},
+    {"mode_val_56f0", ShModeSynthetic, ShModeSynthetic},
+    {"map_inside_mgn", ShMarginSynthetic, ShMarginReal},
+    {"bld_linked_fig", ShLinkedSynthetic, ShLinkedReal},
+    {"terrain_ht_step", ShHeightSynthetic, ShHeightReal},
+    {"image_kind_a", ShImageASynthetic, ShImageASynthetic},
+    {"image_kind_b", ShImageBSynthetic, ShImageBSynthetic},
+    {"footprint_clear", ShFootprintSynthetic, ShFootprintReal},
+    {"foreign_city_chk", ShForeignSynthetic, ShForeignReal},
+    {"pop_add_note", ShPopulationSynthetic, ShPopulationReal},
+    {"pop_remove_call", ShPopulationSynthetic, ShPopulationReal},
+    {"pop_remove", ShPopulationSynthetic, ShPopulationReal},
+    {"bld_chain_sum", ShChainSynthetic, ShChainReal},
+    {"bld_chain_work", ShChainWorkSynthetic, ShChainWorkReal},
+    {"nbr_figure_here", ShNbrFigureSynthetic, ShNbrFigureReal},
+    {"fig_at_bld_78", ShAtBuildingSynthetic, ShAtBuildingReal},
+    {"terrain_allows", ShAllowsSynthetic, ShAllowsReal},
+    {"bld_goods_kind", ShGoodsSynthetic, ShGoodsReal},
+    {"bld_can_accept", ShAcceptSynthetic, ShAcceptReal},
+    {"fig_cycle_kind", ShFigureSynthetic, ShFigureReal},
+    {"type_category", ShCategorySynthetic, ShCategoryReal},
+    {"house_gap_a", ShBuildingSynthetic, ShBuildingReal},
+    {"house_gap_b", ShBuildingSynthetic, ShBuildingReal},
+    {"bld_class_3", ShBuildingSynthetic, ShBuildingReal},
+    {"route_flood_a", FloodASynthetic, FloodReal},
+    {"route_flood_call", FloodASynthetic, FloodReal},
+    {"route_flood_b", FloodBSynthetic, FloodReal},
+    {"route_flood_c", FloodCSynthetic, FloodReal},
+    {"clear_two_cnt", ShNoneSynthetic, ShNoneReal},
+    {"copy_clr_ef81", ShNoneSynthetic, ShNoneReal},
+    {"tile_2bit", ShTwoBitSynthetic, ShTwoBitReal},
+    {"nbr_same_height", ShSameHeightSynthetic, ShSameHeightReal},
+    {"slot_pick_used", ShSlotSynthetic, ShSlotReal},
+    {"tile_slope_ext", ShSlopeSynthetic, ShSlopeReal},
+    {"figure_advance_tick", MoveTickSynthetic, MoveTickReal},
+    {"figure_tile_height_update", MoveHeightsSynthetic, MoveHeightsReal},
+    {"figure_corpse_countdown", MoveCorpseSynthetic, MoveCorpseReal},
+    {"formation_reset_action", MoveResetSynthetic, MoveResetReal},
+    {"figure_in_active_formation", MoveActiveSynthetic, MoveActiveReal},
+    {"current_healthy_at_post", MoveHealthySynthetic, MoveHealthyReal},
+    {"movement_class_in_set", MoveClassSynthetic, MoveClassReal},
+    {"cart_image_group", MoveCartSynthetic, MoveCartReal},
+    {"tower_sentry_pick_target", TargetSentrySynthetic, TargetSentryReal},
+    {"missile_target_by_priority", TargetPrioritySynthetic, TargetPriorityReal},
+    {"soldier_nearest_enemy", TargetNearestSynthetic, TargetNearestReal},
+    {"can_launch_missile", TargetLaunchSynthetic, TargetLaunchReal},
+    {"cross_country_delta", TargetDeltaSynthetic, TargetDeltaReal},
+    {"cross_country_advance_y", TargetAdvanceYSynthetic, TargetAdvanceYReal},
+    {"cross_country_advance_x", TargetAdvanceXSynthetic, TargetAdvanceXReal},
+    {"figure_busy_or_flag10", TargetBusySynthetic, TargetBusyReal},
+    {"figure_is_poseidon", TargetPoseidonSynthetic, TargetPoseidonReal},
+    {"god_hostile_in_person", TargetGodSynthetic, TargetGodReal},
+    {"find_kind3b_near", TargetFindSynthetic, TargetFindReal},
+    {"next_owned_of_kind", TargetNextSynthetic, TargetNextReal},
+    {"apollo_can_fight_monster", FightSynthetic, FightReal},
+    {"figure_may_attack_mythic", FightSynthetic, FightReal},
+    {"building_add_input_goods", GoodsInputSynthetic, GoodsInputReal},
+    {"delivery_mark_building", GoodsDeliverySynthetic, GoodsDeliveryReal},
+    {"house_image_group_level", GoodsLevelSynthetic, GoodsLevelReal},
+    {"house_image_group", GoodsHouseSynthetic, GoodsHouseReal},
+    {"route_reach_road", ReachBy<kReachRoadRule>, ReachReal},
+    {"route_reach_mask_11c", ReachBy<0x11c>, ReachReal},
+    {"route_reach_mask_15c", ReachBy<0x15c>, ReachReal},
+    {"route_reach_mask_200", ReachBy<0x200>, ReachReal},
+    {"route_reach_mask_13c", ReachBy<0x13c>, ReachReal},
+    {"route_reach_mask_12c", ReachBy<0x12c>, ReachReal},
+    {"route_reach_mask_19c", ReachBy<0x19c>, ReachReal},
+    {"route_reach_mask_10c", ReachBy<0x10c>, ReachReal},
+    {"route_reach_walls", ReachBy<kReachWallRule>, ReachReal},
+    {"formation_first_living", FirstLivingSynthetic, FirstLivingReal},
 };
 const int kInputCount = static_cast<int>(sizeof kInputs / sizeof kInputs[0]);
 
@@ -3854,6 +5752,17 @@ const core::reimpl::offline::CalleeArgs kCalleeArgs[] = {
     {"map_road_tile_near", 4},    // 0x4a3a20 (x, y, size, radius); 0x10 after it (0x4cfe0f)
     {"population_add", 1},        // 0x567650 (people); its caller pops the one dword after it (0x5675f8)
     {"figure_stat", 2},           // 0x4e1b20 (figure, item); 8 after it (0x4dcd92)
+    {"footprint_tile_test", 5},     // 0x4a4e70 (x, y, 1, size, index)
+    {"foreign_city_index", 1},      // 0x5b9350 (value)
+    {"foreign_city_flag", 1},       // 0x5b93a0 (index)
+    {"population_highest_update", 0}, // 0x566930: no arguments (reached by a jump from 0x567639)
+    {"building_class_raw", 1},      // 0x4e8d20 (building)
+    {"cross_country_init", 6},    // 0x4d9980 (figure, x1, y1, x2, y2, flag); 0x18 after it (0x4d9bfa)
+    // The four of the gods, heroes and monsters: the callers set ecx to a fixed object just before each call.
+    {"god_sanctuary_get", 0, core::reimpl::offline::CalleeThis::kCompared},    // 0x4e8bf0: no arguments, reads this
+    {"god_sanctuary_active", 0, core::reimpl::offline::CalleeThis::kCompared}, // 0x4e9440: no arguments, hands this on
+    {"gods_may_fight", 2, core::reimpl::offline::CalleeThis::kCompared},       // 0x4ee5b0 (first, second): ret 8 (0x4ee62b), hands this on
+    {"hero_monster_check", 2},    // 0x4fcd60 (hero, monster); 8 after it (0x4d5454)
 };
 const int kCalleeArgCount = static_cast<int>(sizeof kCalleeArgs / sizeof kCalleeArgs[0]);
 
@@ -3865,6 +5774,12 @@ const core::reimpl::offline::StackAddress kStackAddresses[] = {
 };
 const int kStackAddressCount = static_cast<int>(sizeof kStackAddresses / sizeof kStackAddresses[0]);
 
+// No registration has declared objects or caller buffers yet. A row goes into a list here (and the pointer below to
+// it), with the call sites that set ecx or pass the buffer as its evidence.
+const core::reimpl::offline::ThisObjects *const kObjects = nullptr;
+const int kObjectCount = 0;
+const core::reimpl::offline::BufferArg *const kBufferArgs = nullptr;
+const int kBufferArgCount = 0;
 // The judgements of the state for the game's end values: whether the state before the call, with these arguments,
 // keeps every write inside the declared memory. Each follows the function's own writes: a number held in memory that a
 // write on the path taken goes through must be inside its array, and nothing else is asked (a number outside its array
@@ -3953,5 +5868,19 @@ const core::reimpl::offline::EndsDomain kEndsDomainRows[] = {
 
 const core::reimpl::offline::EndsDomain *const kEndsDomain = kEndsDomainRows;
 const int kEndsDomainCount = static_cast<int>(sizeof kEndsDomainRows / sizeof kEndsDomainRows[0]);
+
+// Marks that neither the game nor these generators reach; each entry was approved on its own.
+// route_flood_b (0x588920): the queue's tail wrapping (more tiles queued than the 0xcb10 the table holds) at the north
+// and at the east neighbour. In the game none of the three floods was seen to wrap (their wrap marks stayed at 0 in
+// every call the game made; the map's edge tiles appear never to be passable, so the queue does not fill). Here the
+// wrap needs more tiles open than the table has, and flood B's passable words end where the distances begin: each
+// dword before the distances set to 0 (a tile before the table opened) closes two of flood B's own tiles, so it never
+// has a tile to spare for the north or east wrap (its south and west wraps, and all four of floods A and C, are
+// reached; the four neighbours run the same code).
+const core::reimpl::offline::UnreachedMark kUnreachedMarks[] = {
+    {"route_flood_b", 7},
+    {"route_flood_b", 13},
+};
+const int kUnreachedMarkCount = static_cast<int>(sizeof kUnreachedMarks / sizeof kUnreachedMarks[0]);
 
 } // namespace zeus::reimpl::offline

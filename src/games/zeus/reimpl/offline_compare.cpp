@@ -32,8 +32,14 @@ int main()
         zeus::reimpl::offline::kCalleeArgCount,
         zeus::reimpl::offline::kStackAddresses,
         zeus::reimpl::offline::kStackAddressCount,
+        zeus::reimpl::offline::kObjects,
+        zeus::reimpl::offline::kObjectCount,
+        zeus::reimpl::offline::kBufferArgs,
+        zeus::reimpl::offline::kBufferArgCount,
         zeus::reimpl::offline::kEndsDomain,
         zeus::reimpl::offline::kEndsDomainCount,
+        zeus::reimpl::offline::kUnreachedMarks,
+        zeus::reimpl::offline::kUnreachedMarkCount,
     };
     return core::reimpl::offline::Main(game);
 }

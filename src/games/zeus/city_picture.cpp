@@ -22,6 +22,7 @@
 #include "core/display/city_strips.h"
 #include "core/log.h"
 #include "core/scroll/picture.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/minimap_part.h"
 #include "games/zeus/scroll.h"
 #include "games/zeus/site.h"
@@ -31,6 +32,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 namespace zeus::city_picture {
 
@@ -106,14 +108,14 @@ unsigned char g_held[kHeldBytes];
 // values again each frame; drawn over the whole map it changed them where the player was not looking, and the next
 // strip (and the seam check's second picture) started from those (seen in testing; so they are
 // put back after every strip). Save blocks 17 (4 x 51,984 B per tile), 19 (each tile's first figure and
-// another per-tile word, 2 x 51,984 B) and 28 (the figures, 2000 x 388 B).
+// another per-tile word, 2 x 51,984 B) and, apart from these two, 28 (the figures, 388 B each).
 const Block kStripHeld[] = {
     {0xcce128, 4 * 51984},
     {0xd0d878, 2 * 51984},
-    {0xdbd788, 2000 * 388},
 };
-constexpr DWORD kStripHeldBytes = 4 * 51984 + 2 * 51984 + 2000 * 388;
+constexpr DWORD kStripHeldBytes = 4 * 51984 + 2 * 51984;
 unsigned char g_stripHeld[kStripHeldBytes];
+std::vector<unsigned char> g_figuresHeld; // every record of the figure table, as many as it has now
 
 // The player's city and its name: the cities from 0x8fbac0, 0x23c bytes each, 22 of them; +3 is the
 // index into Zeus_Text's group 21 (the city names), or 0xff for the city's own name at +0x1f9.
@@ -149,8 +151,11 @@ bool AroundDrawing(void (*fn)(void *), void *ctx)
         return false;
     }
     Copy(kStripHeld, kStripHeldCount, false, g_stripHeld);
+    unsigned char *figures = At<unsigned char>(kFigureTable);
+    g_figuresHeld.assign(figures, figures + kFigureTable.Count() * kFigureTable.size);
     const bool ok = zeus::timing::PutBackDrawing(fn, ctx);
     Copy(kStripHeld, kStripHeldCount, true, g_stripHeld);
+    std::memcpy(figures, g_figuresHeld.data(), g_figuresHeld.size());
     return ok;
 }
 

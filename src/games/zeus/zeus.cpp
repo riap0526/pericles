@@ -253,6 +253,7 @@ extern "C" void zeus_attach(void)
     zeus::scroll_arrows::Attach(); // held scroll arrows at the original pace
     zeus::message_list::Attach();  // [gameplay] message_list_full: the oldest message removed when the list is full
     zeus::people_room::Attach();   // the held figure records freed when a city is loaded
+    zeus::people_room::AttachExtra(); // with the larger tables: the figure numbers past the original's
     zeus::preview_colors::Attach(); // [video] colorblind_mode (after every module that checks image_draw's first bytes)
     // Screenshot file names and the present mode log's lines carry game_screen 0xf2a6dd (one byte, reads only).
     core::capture::SetTagProvider([](char *out, size_t size) {

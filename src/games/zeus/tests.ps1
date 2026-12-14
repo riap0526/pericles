@@ -58,6 +58,32 @@
 #               copy of the game's address range with fake callees: hand-written cases, random states against a
 #               second model, the callees' calls and arguments (this included), only the declared bytes written,
 #               every branch mark reached (no DLL)
+#   test_event_shared_helpers games/zeus/reimpl/event_shared_helpers: the helpers the event loop and other parts
+#               of the simulation share (soldiers, a figure's cycle, the map's edge, heights, image tables, a
+#               footprint, a foreign city, the population, a chain of buildings, goods, terrain, categories, three
+#               route floods) on a copy of the game's address range with fake callees: hand-written cases,
+#               random states against a second model, only the declared bytes written, every branch mark
+#               reached (no DLL)
+#   test_figure_moves games/zeus/reimpl/figure_moves: eight helpers many kinds of figure share when they move (the
+#               movement tick, the heights after entering a tile, the corpse's countdown, the company's members, the
+#               current figure at its post, a class set, the cart's image group) on a copy of the game's address range
+#               with a fake callee: hand-written cases, random states against a second model, the callee's calls and
+#               arguments, only the declared bytes written, every branch mark reached and every jump table entry
+#               tried (no DLL)
+#   test_figure_targets games/zeus/reimpl/figure_targets: fourteen helpers many kinds of figure share when they look
+#               for something to attack (the tower sentry, the missile target by priority, the nearest enemy, a
+#               missile's flight and its steps, three tests of a figure, a figure near one, the next owned figure)
+#               on a copy of the game's address range with fake callees: hand-written cases, random states against
+#               a second model, the callees' calls and arguments, only the declared bytes written, every branch
+#               mark reached and every entry of the kind table tried (no DLL)
+#   test_figure_goods games/zeus/reimpl/figure_goods: four helpers for the goods figures bring to buildings and a
+#               house's image group on a copy of the game's address range with fake callees: hand-written cases,
+#               random states against a second model, the callees' calls and arguments, only the declared bytes
+#               written, every branch mark reached and every entry of the tables tried (no DLL)
+#   test_route_reach games/zeus/reimpl/route_reach: the nine checks whether a tile can be reached from another on
+#               a copy of the game's address range: hand-written cases, random maps against a second model, maps
+#               open everywhere (the queue goes round), only the declared bytes written, every branch mark
+#               reached (no DLL)
 #   test_event_loop_helpers games/zeus/reimpl/event_loop_helpers: the helpers the event loop reaches (the flags of
 #               the tiles around the current tile, a point in the map, a tile's desirability class, a storage
 #               building's pool, figures' fields, the monthly finance and ratings, small tests) on a copy of the game's
@@ -96,7 +122,12 @@ Run 'test_agora_vendor' 'emulated' @()
 Run 'test_trade_helpers' 'emulated' @()
 Run 'test_figure_errands' 'emulated' @()
 Run 'test_figure_carriers' 'emulated' @()
+Run 'test_figure_moves' 'emulated' @()
+Run 'test_figure_targets' 'emulated' @()
+Run 'test_figure_goods' 'emulated' @()
+Run 'test_route_reach' 'emulated' @()
 Run 'test_event_loop_helpers' 'emulated' @()
+Run 'test_event_shared_helpers' 'emulated' @()
 Run 'offline_compare' 'emulated' @('--self-test')
 Run 'offline_compare' 'emulated' @('--hang-test')
 # Our implementations against the player's own Zeus.exe 2.1.4.0 (run_tests.ps1 -GamePath): the quick run, which must

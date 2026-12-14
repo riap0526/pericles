@@ -60,6 +60,8 @@
 // game's own position (a window being moved: draw_buffer and the mouse put back, drawn where the game has it).
 #include "games/zeus/resolution.h"
 
+#include "games/zeus/limit_tables.h"
+
 #include "core/assets/sg3.h"
 #include "core/diag/guard.h"
 #include "core/display/city_layout.h"
@@ -993,8 +995,7 @@ const Var<int> kInfoKind{0xffa13c};     // 2: a building's window
 const Var<int> kInfoBuilding{0xffa158}; // the building
 const Var<unsigned char> kInfoPrevScreen{0xffa180};
 const Var<int> kMouseX{0xf2a738}, kMouseY{0xf2a734};
-constexpr DWORD kBuildingTypes = 0x92e668; // short, every 0x118 bytes
-constexpr int kBuildingStride = 0x118;
+constexpr DWORD kBuildingType = 0x10; // short, in a building's record
 constexpr unsigned char kScreenInfo = 0x09;
 constexpr int kFixedX = 0, kFixedY = 0x20;
 core::diag::Feature g_info{"info window position (games/zeus/resolution)"};
@@ -1023,7 +1024,7 @@ bool Shifted()
 
 int BuildingType()
 {
-    return *At<volatile short>(kBuildingTypes + *kInfoBuilding * kBuildingStride);
+    return *At<volatile short>(kBuildingTable + static_cast<DWORD>(*kInfoBuilding) * kBuildingTable.size + kBuildingType);
 }
 
 void PlaceInfo(core::diag::Restore &r)

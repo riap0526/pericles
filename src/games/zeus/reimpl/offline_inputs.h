@@ -17,9 +17,17 @@ extern const int kCalleeArgCount;
 // local in both sides although the number differs (core/reimpl/offline, StackAddress).
 extern const core::reimpl::offline::StackAddress kStackAddresses[];
 extern const int kStackAddressCount;
+// Where a __thiscall registration's this may point (core/reimpl/offline, ThisObjects), and the arguments that point to
+// a caller's buffer (BufferArg). Null and 0 while there are none.
+extern const core::reimpl::offline::ThisObjects *const kObjects;
+extern const int kObjectCount;
+extern const core::reimpl::offline::BufferArg *const kBufferArgs;
+extern const int kBufferArgCount;
 // For a function whose writes go where numbers held in memory say: whether the state is one it is called in, for the
 // game's end values (core/reimpl/offline, EndsDomain). Null and 0 while there are none.
 extern const core::reimpl::offline::EndsDomain *const kEndsDomain;
 extern const int kEndsDomainCount;
+extern const core::reimpl::offline::UnreachedMark kUnreachedMarks[];
+extern const int kUnreachedMarkCount;
 
 } // namespace zeus::reimpl::offline
