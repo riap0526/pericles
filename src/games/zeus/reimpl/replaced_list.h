@@ -6,6 +6,7 @@
 // its attach function), so moving the list here changed nothing in ddraw.dll.
 #pragma once
 
+#include "games/zeus/reimpl/adventure_queries.h"
 #include "games/zeus/reimpl/agora_vendor.h"
 #include "games/zeus/reimpl/building_day.h"
 #include "games/zeus/reimpl/building_queries.h"
@@ -18,6 +19,7 @@
 #include "games/zeus/reimpl/figure_moves.h"
 #include "games/zeus/reimpl/figure_targets.h"
 #include "games/zeus/reimpl/event_loop_helpers.h"
+#include "games/zeus/reimpl/event_queries.h"
 #include "games/zeus/reimpl/event_shared_helpers.h"
 #include "games/zeus/reimpl/figure_services.h"
 #include "games/zeus/reimpl/route_reach.h"
@@ -113,7 +115,29 @@
         &::zeus::reimpl::kHouseImageGroupLevel, &::zeus::reimpl::kHouseImageGroup, \
         &::zeus::reimpl::kRouteReachRoad, &::zeus::reimpl::kRouteReachMask11c, &::zeus::reimpl::kRouteReachMask15c, \
         &::zeus::reimpl::kRouteReachMask200, &::zeus::reimpl::kRouteReachMask13c, &::zeus::reimpl::kRouteReachMask12c, \
-        &::zeus::reimpl::kRouteReachMask19c, &::zeus::reimpl::kRouteReachMask10c, &::zeus::reimpl::kRouteReachWalls
+        &::zeus::reimpl::kRouteReachMask19c, &::zeus::reimpl::kRouteReachMask10c, &::zeus::reimpl::kRouteReachWalls, \
+        &::zeus::reimpl::kEventKindFlagA, &::zeus::reimpl::kEventKindFlagB, &::zeus::reimpl::kEventKindHasCity,        \
+        &::zeus::reimpl::kEventRequestOpen, &::zeus::reimpl::kEventIsOtherLive, &::zeus::reimpl::kEventByNumber,       \
+        &::zeus::reimpl::kEventPassesFilter, &::zeus::reimpl::kEventCity, &::zeus::reimpl::kEventDueThisMonth,         \
+        &::zeus::reimpl::kEventNotYetDue, &::zeus::reimpl::kEventUnderWay, &::zeus::reimpl::kEventMonthsLeft,          \
+        &::zeus::reimpl::kEventOfMessage, &::zeus::reimpl::kEventHasProgress, &::zeus::reimpl::kEventIsHelpRequest,    \
+        &::zeus::reimpl::kEventAmount, &::zeus::reimpl::kCompanyEventCity, &::zeus::reimpl::kCityGoodsFlag,            \
+        &::zeus::reimpl::kCityRecordOpen, &::zeus::reimpl::kCityRecordIsActive, &::zeus::reimpl::kCityRecordVisible,   \
+        &::zeus::reimpl::kCityVisibleOrActive, &::zeus::reimpl::kCityStrength,                                         \
+        &::zeus::reimpl::kCityStrengthThreeFifths, &::zeus::reimpl::kCityThreeSum, &::zeus::reimpl::kCityListBcHas,    \
+        &::zeus::reimpl::kCityListC4Has, &::zeus::reimpl::kMapCityListA8Has, &::zeus::reimpl::kMapCityListBcHas,       \
+        &::zeus::reimpl::kMapCityListC4Has, &::zeus::reimpl::kMapObjectCity, &::zeus::reimpl::kGoalEventStateIs10,     \
+        &::zeus::reimpl::kGoalCityStateIs2, &::zeus::reimpl::kRouteTravelTime, &::zeus::reimpl::kAdventureGodAt,       \
+        &::zeus::reimpl::kAdventureMonsterAt, &::zeus::reimpl::kAdventureHeroAt, &::zeus::reimpl::kGodHostileMonster,  \
+        &::zeus::reimpl::kGodFriendlyMonster, &::zeus::reimpl::kMonsterHero, &::zeus::reimpl::kAdventureGodSlot,       \
+        &::zeus::reimpl::kAdventureMonsterSlot, &::zeus::reimpl::kAdventureHeroSlot,                                   \
+        &::zeus::reimpl::kAdventureMonsterFriendly, &::zeus::reimpl::kAdventureSlotSide, &::zeus::reimpl::kHeroHall,   \
+        &::zeus::reimpl::kHeroCanBuildHall, &::zeus::reimpl::kBuildMenuHasItem, &::zeus::reimpl::kEnemiesPresent,      \
+        &::zeus::reimpl::kTrackTileListed, &::zeus::reimpl::kBuildingTypeGod, &::zeus::reimpl::kMonsterWalksOnLand,    \
+        &::zeus::reimpl::kBuildingIsOrchardTree, &::zeus::reimpl::kOrchardYieldPercent,                                \
+        &::zeus::reimpl::kOrchardTreeYield, &::zeus::reimpl::kBuildingFindForFigure, &::zeus::reimpl::kBuildingIsField, \
+        &::zeus::reimpl::kGodCanBuildSanctuary, &::zeus::reimpl::kClassCostEstimate, \
+        &::zeus::reimpl::kGoodsGodWaiting
 
 // The matched functions (matched/) are in this build only with ZEUS_MATCHED: ddraw.dll when the build option is on,
 // the offline comparison always.

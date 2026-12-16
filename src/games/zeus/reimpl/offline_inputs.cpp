@@ -43,6 +43,8 @@
 //   the event loop's helpers  a building 0 .. 3999 (taking from the pool also a good 1 .. 8 it checks; returning to
 //                             it a good whose word lies inside the array), a figure 0 .. 1999, a kind 0 .. 366 (its
 //                             counter's block); the others write fixed addresses or nothing
+//   the queries of events, cities, the adventure and others (offline_query_inputs.cpp)  every input: they write
+//                             nothing, or one fixed dword through a callee
 // Pointer-like arguments of the functions that write are kept near their arrays: a far one could write into this
 // program's own memory (the reserved ranges catch only what is below it).
 #include "games/zeus/reimpl/offline_inputs.h"
@@ -59,6 +61,7 @@
 #include "games/zeus/reimpl/figure_targets.h"
 #include "games/zeus/reimpl/figure_services.h"
 #include "games/zeus/reimpl/route_reach.h"
+#include "games/zeus/reimpl/offline_query_inputs.h"
 #include "games/zeus/reimpl/routing_path.h"
 #include "games/zeus/reimpl/storage_goods.h"
 #include "games/zeus/reimpl/trade_helpers.h"
@@ -5726,6 +5729,66 @@ const core::reimpl::offline::Inputs kInputs[] = {
     {"route_reach_mask_10c", ReachBy<0x10c>, ReachReal},
     {"route_reach_walls", ReachBy<kReachWallRule>, ReachReal},
     {"formation_first_living", FirstLivingSynthetic, FirstLivingReal},
+    {"event_flag_a", QuerySyntheticOf<kQueryEvent>, QueryRealOf<kQueryEvent>},
+    {"event_flag_b", QuerySyntheticOf<kQueryEvent>, QueryRealOf<kQueryEvent>},
+    {"event_has_city", QuerySyntheticOf<kQueryEvent>, QueryRealOf<kQueryEvent>},
+    {"event_request", QuerySyntheticOf<kQueryEvent>, QueryRealOf<kQueryEvent>},
+    {"event_city", QuerySyntheticOf<kQueryEvent>, QueryRealOf<kQueryEvent>},
+    {"event_not_yet", QuerySyntheticOf<kQueryEvent>, QueryRealOf<kQueryEvent>},
+    {"event_under_way", QuerySyntheticOf<kQueryEvent>, QueryRealOf<kQueryEvent>},
+    {"event_months", QuerySyntheticOf<kQueryEvent>, QueryRealOf<kQueryEvent>},
+    {"event_progress", QuerySyntheticOf<kQueryEvent>, QueryRealOf<kQueryEvent>},
+    {"event_help_req", QuerySyntheticOf<kQueryEvent>, QueryRealOf<kQueryEvent>},
+    {"event_other_live", QuerySyntheticOf<kQueryEventNumber>, QueryRealOf<kQueryEventNumber>},
+    {"event_by_number", QuerySyntheticOf<kQueryNumber>, QueryRealOf<kQueryNumber>},
+    {"event_filter", QuerySyntheticOf<kQueryListNumber>, QueryRealOf<kQueryListNumber>},
+    {"event_due", QuerySyntheticOf<kQueryEventFlag>, QueryRealOf<kQueryEventFlag>},
+    {"event_of_message", QuerySyntheticOf<kQueryListMessage>, QueryRealOf<kQueryListMessage>},
+    {"event_amount", QuerySyntheticOf<kQueryEventGood>, QueryRealOf<kQueryEventGood>},
+    {"company_city", QuerySyntheticOf<kQueryCompany>, QueryRealOf<kQueryCompany>},
+    {"city_record_open", QuerySyntheticOf<kQueryCity>, QueryRealOf<kQueryCity>},
+    {"city_active", QuerySyntheticOf<kQueryCity>, QueryRealOf<kQueryCity>},
+    {"city_visible", QuerySyntheticOf<kQueryCity>, QueryRealOf<kQueryCity>},
+    {"city_vis_or_act", QuerySyntheticOf<kQueryCity>, QueryRealOf<kQueryCity>},
+    {"city_strength", QuerySyntheticOf<kQueryCity>, QueryRealOf<kQueryCity>},
+    {"city_strength_35", QuerySyntheticOf<kQueryCity>, QueryRealOf<kQueryCity>},
+    {"city_three_sum", QuerySyntheticOf<kQueryCity>, QueryRealOf<kQueryCity>},
+    {"city_goods_flag", QuerySyntheticOf<kQueryCityGood>, QueryRealOf<kQueryCityGood>},
+    {"city_bc_has", QuerySyntheticOf<kQueryCityGood>, QueryRealOf<kQueryCityGood>},
+    {"city_c4_has", QuerySyntheticOf<kQueryCityGood>, QueryRealOf<kQueryCityGood>},
+    {"map_city_a8_has", QuerySyntheticOf<kQueryMapValue>, QueryRealOf<kQueryMapValue>},
+    {"map_city_bc_has", QuerySyntheticOf<kQueryMapValue>, QueryRealOf<kQueryMapValue>},
+    {"map_city_c4_has", QuerySyntheticOf<kQueryMapValue>, QueryRealOf<kQueryMapValue>},
+    {"map_object_city", QuerySyntheticOf<kQueryMapObject>, QueryRealOf<kQueryMapObject>},
+    {"goal_event_10", QuerySyntheticOf<kQueryGoal>, QueryRealOf<kQueryGoal>},
+    {"goal_city_2", QuerySyntheticOf<kQueryGoal>, QueryRealOf<kQueryGoal>},
+    {"route_time", QuerySyntheticOf<kQueryRoute>, QueryRealOf<kQueryRoute>},
+    {"adv_god_at", QuerySyntheticOf<kQueryAdventure>, QueryRealOf<kQueryAdventure>},
+    {"adv_monster_at", QuerySyntheticOf<kQueryAdventure>, QueryRealOf<kQueryAdventure>},
+    {"adv_hero_at", QuerySyntheticOf<kQueryAdventure>, QueryRealOf<kQueryAdventure>},
+    {"adv_god_slot", QuerySyntheticOf<kQueryAdventure>, QueryRealOf<kQueryAdventure>},
+    {"adv_monster_slot", QuerySyntheticOf<kQueryAdventure>, QueryRealOf<kQueryAdventure>},
+    {"adv_hero_slot", QuerySyntheticOf<kQueryAdventure>, QueryRealOf<kQueryAdventure>},
+    {"adv_mon_friendly", QuerySyntheticOf<kQueryAdventure>, QueryRealOf<kQueryAdventure>},
+    {"god_hostile_mon", QuerySyntheticOf<kQueryPlain>, QueryRealOf<kQueryPlain>},
+    {"god_friendly_mon", QuerySyntheticOf<kQueryPlain>, QueryRealOf<kQueryPlain>},
+    {"monster_hero", QuerySyntheticOf<kQueryPlain>, QueryRealOf<kQueryPlain>},
+    {"adv_slot_side", QuerySyntheticOf<kQueryPlain>, QueryRealOf<kQueryPlain>},
+    {"hero_hall", QuerySyntheticOf<kQueryHero>, QueryRealOf<kQueryHero>},
+    {"hero_can_build", QuerySyntheticOf<kQueryHero>, QueryRealOf<kQueryHero>},
+    {"menu_has_item", QuerySyntheticOf<kQueryMenu>, QueryRealOf<kQueryMenu>},
+    {"enemies_present", QuerySyntheticOf<kQueryFlag>, QueryRealOf<kQueryFlag>},
+    {"track_tile", QuerySyntheticOf<kQueryTile>, QueryRealOf<kQueryTile>},
+    {"type_god", QuerySyntheticOf<kQueryType>, QueryRealOf<kQueryType>},
+    {"monster_on_land", QuerySyntheticOf<kQueryMonster>, QueryRealOf<kQueryMonster>},
+    {"bld_is_orchard", QuerySyntheticOf<kQueryBuilding>, QueryRealOf<kQueryBuilding>},
+    {"bld_is_field", QuerySyntheticOf<kQueryBuilding>, QueryRealOf<kQueryBuilding>},
+    {"orchard_yield", QuerySyntheticOf<kQueryBuildingFlag>, QueryRealOf<kQueryBuildingFlag>},
+    {"orchard_tree", QuerySyntheticOf<kQueryBuildingFlag>, QueryRealOf<kQueryBuildingFlag>},
+    {"bld_for_figure", QuerySyntheticOf<kQueryFigureFirst>, QueryRealOf<kQueryFigureFirst>},
+    {"god_can_build", QuerySyntheticOf<kQueryGod>, QueryRealOf<kQueryGod>},
+    {"class_cost", QuerySyntheticOf<kQueryEstimate>, QueryRealOf<kQueryEstimate>},
+    {"goods_god_wait", QuerySyntheticOf<kQueryGood>, QueryRealOf<kQueryGood>},
 };
 const int kInputCount = static_cast<int>(sizeof kInputs / sizeof kInputs[0]);
 
@@ -5774,12 +5837,69 @@ const core::reimpl::offline::StackAddress kStackAddresses[] = {
 };
 const int kStackAddressCount = static_cast<int>(sizeof kStackAddresses / sizeof kStackAddresses[0]);
 
-// No registration has declared objects or caller buffers yet. A row goes into a list here (and the pointer below to
-// it), with the call sites that set ecx or pass the buffer as its evidence.
-const core::reimpl::offline::ThisObjects *const kObjects = nullptr;
-const int kObjectCount = 0;
-const core::reimpl::offline::BufferArg *const kBufferArgs = nullptr;
-const int kBufferArgCount = 0;
+// Where this of the methods that read it points, from the instruction that sets ecx at their call sites: the events
+// (0x46d3b1: from 0x9173f4 in steps of 0x7c; 150 of them in the saved game), their list (0x46dfa5, 0x47581c:
+// 0x9173f0), the foreign cities (0x5b936b: from 0x8fbac0 in steps of 0x23c up to 0x8febe8), the world map's objects
+// (0x460b48: from 0x8febe8 in steps of 72; 200), its routes (0x462972: 324 times a
+// number below 232, from 0x9034f8), the goals (0x526a9f: from 0xfe2774 in steps of 0x4c; 6), the adventure's settings
+// (0x46b3f5: 0xffa450), the heroes (0x403d89: 28 times a number from 1, from 0xf0e4cc; 8) and the monsters
+// (0x4c87cf: 32 times a kind, from 0xfe43f0; 18), and the gods (0x4e5fb8: from 0xef5dd8 in steps of 52; 14).
+namespace {
+
+const core::reimpl::offline::ThisObjects kObjectRows[] = {
+    {"event_flag_a", 0x9173f4, 124, 150},
+    {"event_flag_b", 0x9173f4, 124, 150},
+    {"event_has_city", 0x9173f4, 124, 150},
+    {"event_request", 0x9173f4, 124, 150},
+    {"event_city", 0x9173f4, 124, 150},
+    {"event_not_yet", 0x9173f4, 124, 150},
+    {"event_under_way", 0x9173f4, 124, 150},
+    {"event_months", 0x9173f4, 124, 150},
+    {"event_progress", 0x9173f4, 124, 150},
+    {"event_help_req", 0x9173f4, 124, 150},
+    {"event_other_live", 0x9173f4, 124, 150},
+    {"event_filter", 0x9173f0, 0, 1},
+    {"event_due", 0x9173f4, 124, 150},
+    {"event_of_message", 0x9173f0, 0, 1},
+    {"event_amount", 0x9173f4, 124, 150},
+    {"city_record_open", 0x8fbac0, 572, 22},
+    {"city_active", 0x8fbac0, 572, 22},
+    {"city_visible", 0x8fbac0, 572, 22},
+    {"city_vis_or_act", 0x8fbac0, 572, 22},
+    {"city_strength", 0x8fbac0, 572, 22},
+    {"city_strength_35", 0x8fbac0, 572, 22},
+    {"city_three_sum", 0x8fbac0, 572, 22},
+    {"city_goods_flag", 0x8fbac0, 572, 22},
+    {"city_bc_has", 0x8fbac0, 572, 22},
+    {"city_c4_has", 0x8fbac0, 572, 22},
+    {"map_object_city", 0x8febe8, 72, 200},
+    {"goal_event_10", 0xfe2774, 76, 6},
+    {"goal_city_2", 0xfe2774, 76, 6},
+    {"route_time", 0x9034f8, 324, 232},
+    {"adv_god_at", 0xffa450, 0, 1},
+    {"adv_monster_at", 0xffa450, 0, 1},
+    {"adv_hero_at", 0xffa450, 0, 1},
+    {"adv_god_slot", 0xffa450, 0, 1},
+    {"adv_monster_slot", 0xffa450, 0, 1},
+    {"adv_hero_slot", 0xffa450, 0, 1},
+    {"adv_mon_friendly", 0xffa450, 0, 1},
+    {"hero_hall", 0xf0e4e8, 28, 8},
+    {"hero_can_build", 0xf0e4e8, 28, 8},
+    {"monster_on_land", 0xfe43f0, 32, 18},
+    {"god_can_build", 0xef5dd8, 52, 14},
+};
+// A message, 60 bytes: 0x47581c and nine more give a record of the messages' list, 0x5219d2 may give one of its
+// caller's. Of the message only the word at +0x28 is read.
+const core::reimpl::offline::BufferArg kBufferRows[] = {
+    {"event_of_message", 0, 60, QueryMessageFill},
+};
+
+} // namespace
+
+const core::reimpl::offline::ThisObjects *const kObjects = kObjectRows;
+const int kObjectCount = static_cast<int>(sizeof kObjectRows / sizeof kObjectRows[0]);
+const core::reimpl::offline::BufferArg *const kBufferArgs = kBufferRows;
+const int kBufferArgCount = static_cast<int>(sizeof kBufferRows / sizeof kBufferRows[0]);
 // The judgements of the state for the game's end values: whether the state before the call, with these arguments,
 // keeps every write inside the declared memory. Each follows the function's own writes: a number held in memory that a
 // write on the path taken goes through must be inside its array, and nothing else is asked (a number outside its array

@@ -43,6 +43,8 @@ set(GAME_SOURCES
     src/games/zeus/reimpl/route_reach.cpp
     src/games/zeus/reimpl/event_loop_helpers.cpp
     src/games/zeus/reimpl/event_shared_helpers.cpp
+    src/games/zeus/reimpl/event_queries.cpp
+    src/games/zeus/reimpl/adventure_queries.cpp
     src/games/zeus/anim_clock.cpp
     src/games/zeus/diag.cpp
     src/games/zeus/state_check.cpp
@@ -62,6 +64,8 @@ set(GAME_SOURCES
     src/games/zeus/painter.cpp
     src/games/zeus/game_menu.cpp
     src/games/zeus/save_window.cpp
+    src/games/zeus/save_preview.cpp
+    src/games/zeus/save_preview_host.cpp
     src/games/zeus/options_window.cpp
     src/games/zeus/options_text.cpp
     src/games/zeus/options_entry.cpp
@@ -339,6 +343,31 @@ macro(game_add_tests)
     target_include_directories(test_event_shared_helpers PRIVATE src)
     target_link_options(test_event_shared_helpers PRIVATE -static)
     target_link_libraries(test_event_shared_helpers PRIVATE minhook)
+    # games/zeus/reimpl/event_queries and adventure_queries: the small queries of events, foreign cities, goals and
+    # routes, and of the adventure's gods, monsters and heroes, orchards and a few others, on a copy of the game's
+    # address range with fake callees, against the results the disassembly gives and a second model: the callees'
+    # calls and arguments (this included); nothing written; every branch mark reached (no game, no DLL).
+    add_executable(test_event_queries src/games/zeus/reimpl/test_event_queries.cpp
+        src/games/zeus/reimpl/event_queries.cpp
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_event_queries PRIVATE src)
+    target_link_options(test_event_queries PRIVATE -static)
+    target_link_libraries(test_event_queries PRIVATE minhook)
+    add_executable(test_adventure_queries src/games/zeus/reimpl/test_adventure_queries.cpp
+        src/games/zeus/reimpl/adventure_queries.cpp
+        src/games/zeus/reimpl/figure_targets.cpp src/games/zeus/reimpl/figure_carriers.cpp
+        src/games/zeus/reimpl/event_shared_helpers.cpp src/games/zeus/reimpl/event_loop_helpers.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/storage_goods.cpp
+        src/games/zeus/reimpl/building_queries.cpp src/games/zeus/reimpl/day_slot_helpers.cpp
+        src/games/zeus/reimpl/building_day.cpp src/games/zeus/reimpl/figure_errands.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_adventure_queries PRIVATE src)
+    target_link_options(test_adventure_queries PRIVATE -static)
+    target_link_libraries(test_adventure_queries PRIVATE minhook)
     # games/zeus/reimpl/offline_compare and core/reimpl/offline: our implementations against Zeus.exe's own machine
     # code, call by call (no game, no DLL; it needs your own Zeus.exe 2.1.4.0, checked by its SHA-256, except for
     # --self-test). It links the very object files of games/zeus/reimpl/ that ddraw.dll is linked from, so what it
@@ -356,6 +385,7 @@ macro(game_add_tests)
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/build/import_args.py
         VERBATIM)
     add_executable(offline_compare src/games/zeus/reimpl/offline_compare.cpp src/games/zeus/reimpl/offline_inputs.cpp
+        src/games/zeus/reimpl/offline_query_inputs.cpp
         src/core/reimpl/offline/offline.cpp src/core/reimpl/offline/code_map.cpp ${IMPORT_ARGS}
         src/core/reimpl/offline/self_test.cpp src/core/reimpl/reimpl.cpp
         src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp
@@ -393,6 +423,13 @@ macro(game_add_tests)
     add_executable(test_anim_clock src/games/zeus/test_anim_clock.cpp src/games/zeus/anim_clock.cpp)
     target_include_directories(test_anim_clock PRIVATE src)
     target_link_options(test_anim_clock PRIVATE -static)
+    # games/zeus/save_preview: a save's preview read from the file (a save made with the same PKWARE DCL code; cut
+    # short, wrong versions and lengths refused) (no game, no DLL). --dump writes real saves' previews as text.
+    add_executable(test_save_preview src/games/zeus/test_save_preview.cpp src/games/zeus/save_preview.cpp
+        src/core/options/save_minimap.cpp src/core/options/save_minimap_sg3.cpp src/core/assets/sg3.cpp src/core/log.cpp)
+    target_include_directories(test_save_preview PRIVATE src)
+    target_link_libraries(test_save_preview PRIVATE julius_zip)
+    target_link_options(test_save_preview PRIVATE -static)
     # games/zeus/side_panel: the sidebar's names as tooltips and the cost under the build buttons, the rules and the
     # real detours on a copy of the game's address range with fake game functions (no game, no DLL).
     add_executable(test_side_panel src/games/zeus/test_side_panel.cpp src/games/zeus/side_panel.cpp
@@ -422,7 +459,7 @@ macro(game_add_tests)
         src/core/options/game_options.cpp src/core/options/display_dialog.cpp
         src/core/options/updates.cpp src/core/platform/shell_open.cpp
         src/core/options/setting_rows.cpp src/core/options/hotkeys_page.cpp src/core/options/options_host.cpp src/core/options/window.cpp src/core/display/common_sizes.cpp
-        src/core/options/save_host.cpp src/core/options/save_window.cpp src/core/options/save_files.cpp
+        ${SAVE_HOST_SOURCES}
         src/games/zeus/options_window.cpp src/games/zeus/options_text.cpp src/games/zeus/options_entry.cpp
         src/core/ui/dropdown_hit.cpp src/games/zeus/options_original.cpp src/games/zeus/display_options.cpp
         src/games/zeus/sound.cpp src/core/sound/sound.cpp src/core/sound/master_volume.cpp

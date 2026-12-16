@@ -38,6 +38,10 @@ bool g_crtOk = false;
 
 // Fields of the save that differ from run to run for reasons outside the game, set when the game is loaded and not
 // hashed (every other byte of these blocks is):
+//   block 54 (the message list, 1,000 records of 60 bytes) +0x31: the byte after the one-byte field at +0x30 of a
+//     message's 42 bytes of content (+0x10). No instruction of the game writes or reads it: the content is built on
+//     the caller's stack and copied in whole when the message is posted (0x521a70), and the list's clearing
+//     (0x521840) sets every field of it but this byte, so it keeps whatever that stack held;
 //   block 67 (the city's ambient sounds, 70 records of 128 bytes) +0x50: when each sound last played, the real time
 //     in ms (set to the time of loading; Julius's city sound channels save last_played_time at the same offset);
 //   block 101 (232 records of 324 bytes) +0x4: an address of memory allocated at run time (it moves with the heap);
@@ -46,6 +50,7 @@ bool g_crtOk = false;
 //     +0x0 .. +0xd) and copied in whole by 0x42eec0, so they keep whatever that stack held.
 constexpr DWORD kFrameTime = 0xf9c0f4; // frame_time: timeGetTime() at the start of game_frame
 const core::diag::trace::Mask kMasks[] = {
+    {54, 0x31, 1, "padding", 0, "a byte of padding in each message's content, never written or read by the game"},
     {67, 0x50, 4, "time", kFrameTime, "when each city sound last played (real time, set when the game is loaded)"},
     {101, 0x4, 4, "pointer", 0, "an address of memory allocated at run time"},
     {134, 0xe, 2, "padding", 0, "the two bytes after each record's last field, never written or read by the game"},

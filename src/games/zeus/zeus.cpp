@@ -32,6 +32,7 @@
 #include "games/zeus/side_panel.h"
 #include "core/options/save_host.h"
 #include "games/zeus/game_menu.h"
+#include "games/zeus/save_preview_host.h"
 #include "games/zeus/save_window.h"
 #include "games/zeus/painter.h"
 #include "games/zeus/replaced.h"
@@ -232,6 +233,7 @@ extern "C" void zeus_attach(void)
     const bool painter = zeus::painter::Attach();
     zeus::game_menu::Attach(painter, zeus::timing::PresentHooked());
     zeus::save_window::Attach(); // our Load / Save / Delete window (the game menu's painter and input)
+    zeus::save_preview_host::Attach(); // its preview of the selected save
     zeus::keys::Attach();
     // The game's own options for the window (their texts through keys' lang_get_string hook).
     zeus::options_original::Attach();

@@ -2,6 +2,7 @@
 
 #include "core/display/tile_layout.h"
 #include "core/options/menu.h"
+#include "core/options/save_minimap.h"
 #include "core/log.h"
 #include "games/zeus/site.h"
 
@@ -37,6 +38,11 @@ const Site kRectDraw{"rect_draw", 0x509870, {0x53, 0x55, 0x56, 0x57, 0x8b, 0x7c,
 const Site kFillRect{"fill_rect", 0x509b20, {}};
 // dd_pixel_format_index 0xf9c0e4: 2 when the surfaces are RGB565 (the tooltip picks its colours by it).
 const Var<int> kPixelFormat{0xf9c0e4};
+// The game's picture: draw_buffer 0xf9c100 (0 while the game makes its surfaces again), screen_pitch, dd_width,
+// dd_height (as games/zeus/side_panel).
+const Var<unsigned char *> kDrawBuffer{0xf9c100};
+const Var<int> kPitch{0xf2a698};
+const Var<int> kDdWidth{0xf2a6a0}, kDdHeight{0xf2a69c};
 // font_glyph_map 0x63be2c: a character - 0x20 -> its glyph's number in a font group (0: none); '_' is 80.
 const DWORD kGlyphMap = 0x63be2c;
 
@@ -182,6 +188,17 @@ public:
     void Caret(int x, int y, co::Font) override
     {
         Function<Rect_fn>(kFillRect)(ox + x, oy + y + 15, 7, 2, *kPixelFormat == 2 ? 0xffff : 0x7fff);
+    }
+    // The save window's minimap and icons, and the highlight of selected text: straight into the game's picture.
+    void Pixels(int x, int y, int w, int h, const uint16_t *px, int stride) override
+    {
+        core::options::save_minimap::Blit(*kDrawBuffer, *kPitch, *kDdWidth, *kDdHeight, *kPixelFormat == 2, ox + x,
+                                          oy + y, px, w, h, stride);
+    }
+    void Selection(int x, int y, int w, int h) override
+    {
+        core::options::save_minimap::Fill(*kDrawBuffer, *kPitch, *kDdWidth, *kDdHeight, *kPixelFormat == 2, ox + x,
+                                          oy + y, w, h, core::options::save_minimap::kSelectionColour);
     }
     void Inset(int x, int y, int w, int h) override
     {
