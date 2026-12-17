@@ -22,11 +22,20 @@
 #include "games/zeus/reimpl/event_queries.h"
 #include "games/zeus/reimpl/event_shared_helpers.h"
 #include "games/zeus/reimpl/figure_services.h"
+#include "games/zeus/reimpl/goods_checks.h"
+#include "games/zeus/reimpl/population_houses.h"
+#include "games/zeus/reimpl/route_flood.h"
 #include "games/zeus/reimpl/route_reach.h"
 #include "games/zeus/reimpl/routing_path.h"
 #include "games/zeus/reimpl/storage_goods.h"
+#include "games/zeus/reimpl/tile_search.h"
 #include "games/zeus/reimpl/trade_helpers.h"
 #include "games/zeus/reimpl/warning_checks.h"
+#include "games/zeus/reimpl/season_and_city.h"
+#include "games/zeus/reimpl/event_god_queries.h"
+#include "games/zeus/reimpl/war_and_moves.h"
+#include "games/zeus/reimpl/undo_countdown.h"
+#include "games/zeus/reimpl/year_month_counters.h"
 #if defined(ZEUS_MATCHED)
 #include "games/zeus/reimpl/matched/matched.h"
 #endif
@@ -137,7 +146,36 @@
         &::zeus::reimpl::kBuildingIsOrchardTree, &::zeus::reimpl::kOrchardYieldPercent,                                \
         &::zeus::reimpl::kOrchardTreeYield, &::zeus::reimpl::kBuildingFindForFigure, &::zeus::reimpl::kBuildingIsField, \
         &::zeus::reimpl::kGodCanBuildSanctuary, &::zeus::reimpl::kClassCostEstimate, \
-        &::zeus::reimpl::kGoodsGodWaiting
+        &::zeus::reimpl::kGoodsGodWaiting, &::zeus::reimpl::kMonthStatsRollover,                                       \
+        &::zeus::reimpl::kRatingOverallUpdate, &::zeus::reimpl::kHousesPopulationSum,                                  \
+        &::zeus::reimpl::kPopulationRequestYearly, &::zeus::reimpl::kOrchardsAgeTick,                             \
+        &::zeus::reimpl::kOrchardAgeDecrement, &::zeus::reimpl::kOrchardsSeasonReset,                             \
+        &::zeus::reimpl::kOrchardHarvestReset, &::zeus::reimpl::kGodsFourSanctuaries,                             \
+        &::zeus::reimpl::kBuilding85CostShare, &::zeus::reimpl::kCityUnrestLevel, &::zeus::reimpl::kYearCycleCheck, \
+        &::zeus::reimpl::kCityRatioBelowHalf, &::zeus::reimpl::kTierMonthlyIncome,                               \
+        &::zeus::reimpl::kTierPopularityAdjust, &::zeus::reimpl::kEventIsType1Or1e,                               \
+        &::zeus::reimpl::kEventType1Active, &::zeus::reimpl::kEventField2e, &::zeus::reimpl::kEventType4Active,    \
+        &::zeus::reimpl::kGodBaseValue, &::zeus::reimpl::kGodValueByFlag, &::zeus::reimpl::kBuildingIsType2c2d85,  \
+        &::zeus::reimpl::kBuildingIsType2936, &::zeus::reimpl::kBuildingIsTypeSet4f,                             \
+        &::zeus::reimpl::kBuildingIsLivedHouse, &::zeus::reimpl::kFigureRouteTileAhead,                          \
+        &::zeus::reimpl::kFigureKindPercent, &::zeus::reimpl::kFigureFindTargetNear,                              \
+        &::zeus::reimpl::kFigureFindTargetAt, &::zeus::reimpl::kFigureFaceTargetTick,                            \
+        &::zeus::reimpl::kFigureNextRouteDirection, &::zeus::reimpl::kFormationNearestBuilding,                  \
+        &::zeus::reimpl::kFigureNearestOf8Points, &::zeus::reimpl::kMonsterKindFlag,                             \
+        &::zeus::reimpl::kFigureNearestType35, &::zeus::reimpl::kFigureNearestReachable28,                       \
+        &::zeus::reimpl::kBestOf5Hundreds, &::zeus::reimpl::kFigureFindFreeWaterTile, &::zeus::reimpl::kRoamAdjacentRoads, \
+        &::zeus::reimpl::kUndoReduceTimeAvailable, \
+        &::zeus::reimpl::kFloodReach17d, &::zeus::reimpl::kFloodFirstListed, &::zeus::reimpl::kFloodFindLast, \
+        &::zeus::reimpl::kFloodFindFirst, &::zeus::reimpl::kFloodAll, &::zeus::reimpl::kRegionLabel, \
+        &::zeus::reimpl::kFindBestTile, &::zeus::reimpl::kRingBestTile, &::zeus::reimpl::kRoadAccess4, \
+        &::zeus::reimpl::kRoadAccessTwo, &::zeus::reimpl::kHousesTake, &::zeus::reimpl::kPopulationMoodChange, \
+        &::zeus::reimpl::kPopulationYearAverage, &::zeus::reimpl::kPopulationLeave, \
+        &::zeus::reimpl::kBuildingWorkerBonus, &::zeus::reimpl::kBuildingMark16, \
+        &::zeus::reimpl::kBuildingWorkersFull, &::zeus::reimpl::kBuildingWalkerValid, &::zeus::reimpl::kValueTier, \
+        &::zeus::reimpl::kList5Has, &::zeus::reimpl::kAgoraRestockFlags, &::zeus::reimpl::kAgoraStockFlags, \
+        &::zeus::reimpl::kBuildingGoodsBelow, &::zeus::reimpl::kBuildingGoodsTotal5, \
+        &::zeus::reimpl::kBuildingProgressPercent, &::zeus::reimpl::kOrchardSeasonFlag, \
+        &::zeus::reimpl::kStorageFindReceiver
 
 // The matched functions (matched/) are in this build only with ZEUS_MATCHED: ddraw.dll when the build option is on,
 // the offline comparison always.

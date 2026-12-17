@@ -33,6 +33,7 @@
 #include "games/zeus/display_options.h"
 #include "games/zeus/fullscreen.h"
 #include "games/zeus/larger_tables.h"
+#include "games/zeus/limit_shift.h"
 #include "games/zeus/limit_tables.h"
 #include "games/zeus/resolution.h"
 #include "games/zeus/scroll.h"
@@ -568,6 +569,7 @@ void RunTick()
         g_simRandSeeded = true;
     }
     if (crt) {
+        zeus::limit_shift::BeforeEntry(); // the shift test renumbers the city once (its copy fails the trace if not)
         tr::Entry(g_simRand, *crt);
     }
     g_tickSwap.anim = g_tickSwap.crt = false;

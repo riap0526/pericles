@@ -18,6 +18,7 @@
 #include "games/zeus/limit_tables.h"
 #include "games/zeus/relocation.h"
 #include "games/zeus/test_larger_tables.h"
+#include "games/zeus/test_limit_shift.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -735,6 +736,7 @@ void RealExeLarger(const char *path, rl::Mode mode)
           "larger, the exe: the save table names the new places and keeps the original's counts");
     if (counts) {
         LargerTables(&Check);
+        LimitShift(&Check);
     }
     rl::ResetForTest();
 }

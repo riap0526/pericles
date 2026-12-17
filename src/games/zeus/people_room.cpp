@@ -8,6 +8,7 @@
 #include "core/diag/guard.h"
 #include "core/log.h"
 #include "games/zeus/larger_tables.h"
+#include "games/zeus/limit_shift.h"
 #include "games/zeus/limit_tables.h"
 
 namespace zeus::people_room {
@@ -298,6 +299,10 @@ void Attach()
 void AttachExtra()
 {
     if (kFigureTable.Count() <= kFigureTable.count) {
+        return;
+    }
+    if (zeus::limit_shift::On()) { // every number is past 1,999 there: the game's own ring hands them out
+        core_log("zeus: figures: the shift test: the numbers past 1,999 are not handed out here");
         return;
     }
     // The delete hook first: a number from 2,000 up must never be handed out without it.

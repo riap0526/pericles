@@ -86,11 +86,34 @@
 #               a copy of the game's address range: hand-written cases, random maps against a second model, maps
 #               open everywhere (the queue goes round), only the declared bytes written, every branch mark
 #               reached (no DLL)
+#   test_route_flood games/zeus/reimpl/route_flood: the five fills of the distances that end at a target, a tile
+#               of a list or nowhere, and the region labels, on a copy of the game's address range: hand-written
+#               cases, random maps against a second model (eax too), maps open everywhere (the queues go round),
+#               only the declared bytes written, every branch mark reached (no DLL)
+#   test_tile_search games/zeus/reimpl/tile_search: the best tile among a kind's offsets, the best tile of an area,
+#               the two road access wrappers (and the matched search for a tile off the walls) on a copy of the
+#               game's address range with fake callees: hand-written cases, random maps against a second model
+#               (eax, memory, the callees' calls), only the declared bytes written, every branch mark reached (no DLL)
+#   test_population_houses games/zeus/reimpl/population_houses: people moving into houses, the yearly mood change
+#               and average of the population, people leaving, a worker bonus, a mark, workers full, a building's
+#               walker, a value's tier, on a copy of the game's address range with fake callees: hand-written cases,
+#               random states against a second model (eax, memory, the callees' calls), only the declared bytes
+#               written, every branch mark reached (no DLL)
+#   test_goods_checks games/zeus/reimpl/goods_checks: a value in a list of five, the agora's restock and stock
+#               flags, a building's stock below its limit and its goods added up, its production in percent, the
+#               orchard flag of the day, a storage record's building that takes a good (and the matched layers of a
+#               storage space), on a copy of the game's address range with fake callees: hand-written cases, every
+#               entry of the jump tables, random states against a second model (eax, memory, the callees' calls),
+#               only the declared bytes written, every branch mark reached (no DLL)
 #   test_event_loop_helpers games/zeus/reimpl/event_loop_helpers: the helpers the event loop reaches (the flags of
 #               the tiles around the current tile, a point in the map, a tile's desirability class, a storage
 #               building's pool, figures' fields, the monthly finance and ratings, small tests) on a copy of the game's
 #               address range with fake callees: hand-written cases, random states against a second model, only the
 #               declared bytes written, every branch mark reached (no DLL)
+#   test_year_month_jobs games/zeus/reimpl/year_month_counters and the matched month and year jobs: the counters, the ledgers moved to the last period, the population history, the wages, the rating total (no DLL)
+#   test_season_and_city games/zeus/reimpl/season_and_city: the orchards, the four sanctuaries, the cost share, unrest, the year cycle, the city ratio, the two tier values (no DLL)
+#   test_event_god_queries games/zeus/reimpl/event_god_queries: the queries of events, gods, building types and figures (no DLL)
+#   test_war_and_moves games/zeus/reimpl/war_and_moves and undo_countdown: the war searches, the roaming sides, the free water tile, the undo countdown (no DLL)
 #   test_event_queries games/zeus/reimpl/event_queries: the small queries of events, foreign cities, goals and
 #               routes on a copy of the game's address range with fake callees: hand-written cases, random
 #               states against a second model, the callees' calls and arguments (this included), nothing written,
@@ -136,10 +159,18 @@ Run 'test_figure_moves' 'emulated' @()
 Run 'test_figure_targets' 'emulated' @()
 Run 'test_figure_goods' 'emulated' @()
 Run 'test_route_reach' 'emulated' @()
+Run 'test_route_flood' 'emulated' @()
+Run 'test_tile_search' 'emulated' @()
+Run 'test_population_houses' 'emulated' @()
+Run 'test_goods_checks' 'emulated' @()
 Run 'test_event_loop_helpers' 'emulated' @()
 Run 'test_event_shared_helpers' 'emulated' @()
 Run 'test_event_queries' 'emulated' @()
 Run 'test_adventure_queries' 'emulated' @()
+Run 'test_year_month_jobs' 'emulated' @()
+Run 'test_season_and_city' 'emulated' @()
+Run 'test_event_god_queries' 'emulated' @()
+Run 'test_war_and_moves' 'emulated' @()
 Run 'offline_compare' 'emulated' @('--self-test')
 Run 'offline_compare' 'emulated' @('--hang-test')
 # Our implementations against the player's own Zeus.exe 2.1.4.0 (run_tests.ps1 -GamePath): the quick run, which must

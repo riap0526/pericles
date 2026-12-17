@@ -18,7 +18,7 @@ extern const int kCalleeArgCount;
 extern const core::reimpl::offline::StackAddress kStackAddresses[];
 extern const int kStackAddressCount;
 // Where a __thiscall registration's this may point (core/reimpl/offline, ThisObjects), and the arguments that point to
-// a caller's buffer (BufferArg). Null and 0 while there are none.
+// a caller's buffer (BufferArg). Null and 0 when there are none.
 extern const core::reimpl::offline::ThisObjects *const kObjects;
 extern const int kObjectCount;
 extern const core::reimpl::offline::BufferArg *const kBufferArgs;

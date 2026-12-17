@@ -4,6 +4,7 @@
 #include "core/diag/guard.h"
 #include "core/log.h"
 #include "core/ui/notice.h"
+#include "games/zeus/limit_shift.h"
 #include "games/zeus/limit_tables.h"
 
 #include <cstring>
@@ -63,9 +64,9 @@ bool g_usedLogged = false, g_bytesLogged = false;
 const core::site::LimitTable *const kTables[] = {&kBuildingTable, &kBuildingListTable, &kFigureTable, &kRouteTable,
                                                  &kRouteOwnerTable};
 
-int InUse(const core::site::LimitTable &t, DWORD state, int width)
+// first: the table's record 0, in the game or (the check after a tick) as the shift test renumbers it back.
+int InUse(const core::site::LimitTable &t, DWORD state, int width, const unsigned char *first)
 {
-    const unsigned char *first = At<const unsigned char>(t);
     const DWORD count = t.Count();
     int n = 0;
     for (DWORD i = t.count; i < count; ++i) {
@@ -73,6 +74,17 @@ int InUse(const core::site::LimitTable &t, DWORD state, int width)
         n += s[0] != 0 || (width == 2 && s[1] != 0);
     }
     return n;
+}
+
+// copy: the tables as the shift test renumbers them back (limit_shift::Records; the game's own when it is off).
+Extra CountIn(bool copy)
+{
+    const auto first = [copy](const core::site::LimitTable &t) {
+        return copy ? zeus::limit_shift::Records(t) : At<const unsigned char>(t);
+    };
+    return {InUse(kBuildingTable, kBuildingState, 1, first(kBuildingTable)),
+            InUse(kFigureTable, kFigureState, 1, first(kFigureTable)),
+            InUse(kRouteOwnerTable, 0, 2, first(kRouteOwnerTable))};
 }
 
 void ClearBody(void *)
@@ -100,7 +112,7 @@ void TooLargeBody(void *p)
 void TickBody(void *)
 {
     if (!g_usedLogged) {
-        const Extra e = Count();
+        const Extra e = CountIn(true);
         if (e.Any()) {
             g_usedLogged = true;
             core_log("larger tables: extra records in use after %ld recorded ticks: buildings %d, figures %d, routes %d",
@@ -109,7 +121,7 @@ void TickBody(void *)
     }
     if (!g_usedLogged && !g_bytesLogged && g_checks % 100 == 0) {
         for (const core::site::LimitTable *t : kTables) {
-            const unsigned char *first = At<const unsigned char>(*t);
+            const unsigned char *first = zeus::limit_shift::Records(*t);
             for (DWORD i = t->count * t->size, end = t->Count() * t->size; i < end; ++i) {
                 if (first[i]) {
                     g_bytesLogged = true;
@@ -143,7 +155,9 @@ int __cdecl NewCity_detour(int a)
 int __cdecl SaveWrite_detour(const char *path, int parent)
 {
     if (!TooLargeToSave()) {
-        return Original(o_SaveWrite, kSaveWrite)(path, parent);
+        const int written = Original(o_SaveWrite, kSaveWrite)(path, parent);
+        core_log("larger tables: \"%s\" saved (the game's own save)", path ? path : "");
+        return written;
     }
     Extra e;
     core::diag::Guarded(g_checkFeature, [](void *p) { *static_cast<Extra *>(p) = Count(); }, &e);
@@ -256,8 +270,7 @@ void Attach()
 
 Extra Count()
 {
-    return {InUse(kBuildingTable, kBuildingState, 1), InUse(kFigureTable, kFigureState, 1),
-            InUse(kRouteOwnerTable, 0, 2)};
+    return CountIn(false);
 }
 
 void ExtraFigureMade()

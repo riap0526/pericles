@@ -1,0 +1,78 @@
+// A test of the larger tables with numbers past the original's: the shift test. Only in a traced run with the larger
+// counts, and only when the run asks (IMPRESSIONS_LIMIT_SHIFT=on; "off" or anything else: nothing, as without it).
+//
+// Before the first recorded tick the loaded city is renumbered: every building and every figure gets its number plus
+// 4,000, every route its number plus 2,000, and every field that holds such a number is changed with it. The order of the
+// records stays the same and the low numbers are left empty, so the game, walking its tables from the low numbers up and
+// skipping empty records, does the same things in the same order, only with larger numbers. New numbers are handed out
+// from the shifted start (buildings from 4,001, routes from 2,001: two hooks); figures get theirs from the game's own
+// ring of free numbers, which is renumbered with the rest, and the numbers past 1,999 the larger tables hand out
+// (games/zeus/people_room) are not used.
+//
+// The renumbering is an involution: numbers 1 .. n-1 of a table and the same numbers plus the shift change places
+// (records, and values in fields); everything else (0, the special negative values, the numbers the game's loops stop
+// at) stays. Done twice it gives back what was there. At every recorded tick's start and end the trace hashes a copy:
+// the exe's .data and the larger tables copied, then renumbered back (core/diag/trace View). A shifted run is then
+// compared with a run of the same build and save without the shift: any field that holds a number and is missing from
+// the list below (or one listed that holds something else) makes the two differ.
+//
+// What it cannot prove: the figure numbers past 1,999 as the larger tables hand them out (not used here), and anything
+// that depends on a number in another way than its order (for example a number divided by the highest number in use).
+#pragma once
+
+#include "core/diag/trace.h"
+#include "core/hook/limit_table.h"
+
+#include <cstddef>
+
+namespace zeus::limit_shift {
+
+// The shifts: buildings, figures, routes. Buildings must be 4,000 (1 .. 3,999 and 4,001 .. 7,999 within 8,000); figures
+// 1,999 .. 4,000, routes 999 .. 2,000.
+struct Shift {
+    int buildings = 4000, figures = 4000, routes = 2000;
+};
+
+// The run asked for the shift and the tables have the larger counts (read once, at the first call; logged).
+bool On();
+
+// From the frame hook, before the first recorded tick's Entry (and harmlessly before every later one): renumbers the city
+// once and installs the two hooks. False: it could not (logged); the run is not a shift test then and the trace must stop.
+bool BeforeEntry();
+
+// The copy the trace hashes (nullptr when the shift test is off).
+const core::diag::trace::View *View();
+
+// Record 0 of a larger table in the renumbered copy made for the last recorded Entry or Exit (the check of the extra
+// records after a tick reads the city as the original would have it); the table itself when the shift test is off.
+const unsigned char *Records(const core::site::LimitTable &t);
+
+// Memory the renumbering works on: record 0 of a larger table, and a game address of .data outside them.
+struct Memory {
+    unsigned char *(*table)(const core::site::LimitTable &t);
+    unsigned char *(*data)(unsigned long gameAddress);
+};
+
+// The renumbering itself (an involution), on any memory: for the offline tests.
+void Renumber(const Memory &m, const Shift &s);
+
+// One value renumbered: 1 .. count-1 and shift+1 .. shift+count-1 change places, anything else stays.
+inline int Swap(int v, int count, int shift)
+{
+    if (v >= 1 && v < count) {
+        return v + shift;
+    }
+    if (v > shift && v < shift + count) {
+        return v - shift;
+    }
+    return v;
+}
+
+// The offline tests: the two hooks' code, where each goes on, and the values they use.
+extern "C" void zeus_shift_building_first(void);
+extern "C" void zeus_shift_route_first(void);
+void SetHooksForTest(void *buildingBack, void *routeBack, int buildingFirst, void *buildingRecord, int routeFirst);
+// What installs the two hooks (the image of the offline tests is not where the game's code is).
+void SetInstallForTest(bool (*install)());
+
+} // namespace zeus::limit_shift

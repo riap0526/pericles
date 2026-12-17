@@ -5,6 +5,7 @@
 #include "core/game.h"
 #include "core/log.h"
 #include "core/platform/files.h"
+#include "games/zeus/limit_shift.h"
 #include "games/zeus/site.h"
 
 #include <iterator>
@@ -99,8 +100,10 @@ bool Attach(bool drawnOk, long (*ticks)(), int (*screen)(), unsigned (*frame)(),
     g_crtOk = true;
     std::wstring settings = core_files_folder();
     settings += core_game()->ini_file ? core_game()->ini_file : L"";
-    return tr::Attach(tr::Game{"zeus", kOptions, &Blocks, low, size, ticks, screen, frame, speed, settings,
-                               std::vector<tr::Mask>(std::begin(kMasks), std::end(kMasks))});
+    tr::Game g{"zeus", kOptions, &Blocks, low, size, ticks, screen, frame, speed, settings,
+               std::vector<tr::Mask>(std::begin(kMasks), std::end(kMasks))};
+    g.view = zeus::limit_shift::View(); // the shift test: the city renumbered back (nullptr otherwise)
+    return tr::Attach(g);
 }
 
 volatile unsigned long *CrtRandState()

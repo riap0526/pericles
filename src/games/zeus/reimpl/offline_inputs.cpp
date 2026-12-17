@@ -45,6 +45,11 @@
 //                             counter's block); the others write fixed addresses or nothing
 //   the queries of events, cities, the adventure and others (offline_query_inputs.cpp)  every input: they write
 //                             nothing, or one fixed dword through a callee
+//   the goods checks          the agora's two flags and the orchard flag: their building 0 .. 3999 (they write
+//                             its +0xae or +0xb7); the others write nothing
+//   the houses and the population  the two house cursors -1 or above (0xfe9170 a dword, 0xfe9174 a word: the walk
+//                             starts at the cursor + 1 with no lower check); the mark a building 0 .. 3999; the
+//                             others write fixed addresses or every building's same field, or nothing
 // Pointer-like arguments of the functions that write are kept near their arrays: a far one could write into this
 // program's own memory (the reserved ranges catch only what is below it).
 #include "games/zeus/reimpl/offline_inputs.h"
@@ -60,13 +65,17 @@
 #include "games/zeus/reimpl/figure_moves.h"
 #include "games/zeus/reimpl/figure_targets.h"
 #include "games/zeus/reimpl/figure_services.h"
+#include "games/zeus/reimpl/population_houses.h"
 #include "games/zeus/reimpl/route_reach.h"
+#include "games/zeus/reimpl/offline_periodic_inputs.h"
 #include "games/zeus/reimpl/offline_query_inputs.h"
 #include "games/zeus/reimpl/routing_path.h"
 #include "games/zeus/reimpl/storage_goods.h"
+#include "games/zeus/reimpl/tile_search.h"
 #include "games/zeus/reimpl/trade_helpers.h"
 #include "games/zeus/reimpl/warning_checks.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -3438,6 +3447,18 @@ int BySize(Feed &f, int top)
     return f.Rnd(below / 4, (below < top ? below : top) - 1);
 }
 
+// A value from lo (a power of two) to top, each power-of-two bucket (lo .. 2 lo - 1, 2 lo .. 4 lo - 1, ...) as likely
+// as the others: the small ones the game gives get as many calls as the large ones.
+int EvenBySize(Feed &f, int lo, int top)
+{
+    int buckets = 0;
+    for (int b = lo; b <= top; b *= 2) {
+        ++buckets;
+    }
+    const int from = lo << f.Rnd(0, buckets - 1);
+    return f.Rnd(from, from * 2 - 1 < top ? from * 2 - 1 : top);
+}
+
 // One input; false when none fits.
 bool MoveInput(Feed &f, int which, Input *in)
 {
@@ -3565,7 +3586,8 @@ void MoveCartReal(Feed &f) { MoveReal(f, kMoveCart, 200); }
 
 enum TargetHelper {
     kTargetSentry, kTargetPriority, kTargetNearest, kTargetLaunch, kTargetDelta, kTargetAdvanceY, kTargetAdvanceX,
-    kTargetBusy, kTargetPoseidon, kTargetGod, kTargetFind, kTargetNext
+    kTargetBusy, kTargetPoseidon, kTargetGod, kTargetFind, kTargetNext, kTargetAt, kTargetNear, kTargetFace,
+    kTargetNear35
 };
 
 // figure_stat (0x4e1b20, still the original's) answers most items of most kinds from this table (14 dwords a kind),
@@ -3869,6 +3891,42 @@ bool TargetInput(Feed &f, int which, Input *in)
         }
         return false;
     }
+    case kTargetAt: { // (x, y, limit): often a figure's own tile
+        const int g = f.Rnd(0, 1999);
+        const u8 *p = VendorFigure(f, g);
+        const bool own = f.Rnd(0, 3) != 0;
+        in->args[0] = own ? ErrandGet16(p, kFigureRecTileX) : f.Rnd(-2, 229);
+        in->args[1] = own ? ErrandGet16(p, kFigureRecTileY) : f.Rnd(-2, 229);
+        in->args[2] = Pick(f, {f.Rnd(3, 15), 5, f.Rnd(0, 40), f.Rnd(-2, 2), 10000});
+        in->inDomain = TargetCompaniesOk(f);
+        return true;
+    }
+    case kTargetNear: // (figure, limit)
+        in->args[0] = f.Rnd(0, 1999);
+        in->args[1] = Pick(f, {f.Rnd(3, 15), 5, f.Rnd(0, 40), f.Rnd(-2, 2), 10000});
+        in->inDomain = TargetCompaniesOk(f);
+        return true;
+    case kTargetFace: { // (figure): its count (+0x36) around 20
+        const int g = f.Rnd(0, 1999);
+        const DWORD at = kFigureRecords + static_cast<DWORD>(g) * kFigureSize + 0x36;
+        *f.At<s16>(at) = static_cast<s16>(Pick(f, {19, 19, 18, 20, 0, f.Rnd(-3, 40)}));
+        f.Commit(at, 2);
+        in->args[0] = g;
+        in->inDomain = TargetCompaniesOk(f);
+        return true;
+    }
+    case kTargetNear35: { // (figure, limit): a few figures of kind 0x35 with +0x68 0 or not
+        for (int k = 0; k < 4; ++k) {
+            const int h = f.Rnd(1, 1999);
+            const DWORD at = kFigureRecords + static_cast<DWORD>(h) * kFigureSize;
+            *f.At<u8>(at + kFigureRecType) = 0x35;
+            *f.At<u16>(at + 0x68) = static_cast<u16>(Pick(f, {0, 0, 0, 1, f.Rnd(0, 0xffff)}));
+            f.Commit(at, kFigureSize);
+        }
+        in->args[0] = f.Rnd(0, 1999);
+        in->args[1] = Pick(f, {f.Rnd(0, 40), f.Rnd(0, 300), 0x2710, 0x2711, f.Rnd(-2, 2)});
+        return true;
+    }
     default: { // kTargetNext
         in->self = kTargetOwnerThis;
         const int g = Pick(f, {f.Rnd(0, 7), f.Rnd(0, 7), f.Rnd(0, 1999), f.Rnd(-50, 2050), BySize(f, 2000)});
@@ -3943,6 +4001,14 @@ void TargetFindSynthetic(Feed &f) { TargetSynthetic(f, kTargetFind, 4, 1000); }
 void TargetFindReal(Feed &f) { TargetReal(f, kTargetFind, 300); }
 void TargetNextSynthetic(Feed &f) { TargetSynthetic(f, kTargetNext, 4, 1000); }
 void TargetNextReal(Feed &f) { TargetReal(f, kTargetNext, 300); }
+void TargetAtSynthetic(Feed &f) { TargetSynthetic(f, kTargetAt, 8, 150); }
+void TargetAtReal(Feed &f) { TargetReal(f, kTargetAt, 60); }
+void TargetNearSynthetic(Feed &f) { TargetSynthetic(f, kTargetNear, 8, 150); }
+void TargetNearReal(Feed &f) { TargetReal(f, kTargetNear, 60); }
+void TargetFaceSynthetic(Feed &f) { TargetSynthetic(f, kTargetFace, 8, 150); }
+void TargetFaceReal(Feed &f) { TargetReal(f, kTargetFace, 60); }
+void TargetNear35Synthetic(Feed &f) { TargetSynthetic(f, kTargetNear35, 8, 150); }
+void TargetNear35Real(Feed &f) { TargetReal(f, kTargetNear35, 60); }
 
 // The gods, heroes and monsters: figures of those kinds with the kinds that go with them (FightState); the gods'
 // records (+0: 1 makes figure_stat's item 0 of the god 10, else 9; +8 the sanctuary's building; +0x14 the god's
@@ -4642,6 +4708,38 @@ void ScratchSynthetic(Feed &f) { LoopSynthetic(f, kLoopScratch, 4, 1500); }
 void ScratchReal(Feed &f) { LoopRealInputs(f, kLoopScratch, 500); }
 void CitySynthetic(Feed &f) { LoopSynthetic(f, kLoopCity, 6, 1000); }
 void CityReal(Feed &f) { LoopRealInputs(f, kLoopCity, 500); }
+// The overall rating (0x432810) adds the lowest rating's value and the count below it and tells 100 or more and
+// below 0 apart. The values both are picked from are the exe's own tables (seven records of 0x38 bytes from
+// 0x5f00d0: a rating's index, seven values, six thresholds; 0 .. 100), which keep the sum in 0 .. 200: the event
+// loop's state, and two times in three the values and thresholds of any size or around 100 (the comparison does not
+// need the exe's tables, and only so is a sum below 0 reached). The indexes are left as they are.
+void RatingOverallSynthetic(Feed &f)
+{
+    for (int i = 0; i < 400 * f.Scale(); ++i) {
+        if (i % 4 == 0) {
+            f.Reset();
+            RandomLoopState(f, false);
+            const int kind = std::min(f.Rnd(0, 5), 3); // 0, 1: the exe's tables; 2: any size; 3 .. 5: around 100
+            if (kind >= 2) {
+                for (DWORD a = 0x5f00d4; a < 0x5f0278; a += 4) {
+                    if ((a - 0x5f00d0) % 0x38 == 0) {
+                        continue; // a rating's index
+                    }
+                    const int size = f.Rnd(0, 31);
+                    const u32 v = size == 0 ? 0 : (1u << (size - 1)) + (f.Bits() & ((1u << (size - 1)) - 1));
+                    *f.At<s32>(a) = kind == 3 ? f.Rnd(90, 130)
+                                              : (f.Rnd(0, 1) ? static_cast<s32>(v) : static_cast<s32>(0u - v));
+                }
+                f.Commit(0x5f00d4, 0x5f0278 - 0x5f00d4);
+            }
+        }
+        Input in;
+        in.args[0] = f.Rnd(0, 1); // pushed by the callers (0 or 1 in the game), not read
+        if (!f.Compare(in)) {
+            return;
+        }
+    }
+}
 void LoopNoArgumentsSynthetic(Feed &f) { LoopNoArguments(f, kLoopNoArguments, 200); }
 void LoopNoArgumentsReal(Feed &f) { LoopNoArguments(f, kLoopNoArguments, 3); }
 void Type33Synthetic(Feed &f) { LoopSynthetic(f, kLoopType33, 1, 5000); }
@@ -5239,6 +5337,239 @@ void FloodBSynthetic(Feed &f) { FloodSynthetic(f, 1); }
 void FloodCSynthetic(Feed &f) { FloodSynthetic(f, 2); }
 void FloodReal(Feed &f) { SharedReal(f, kShFlood, 10); }
 
+// The searches that run a flood first (war_and_moves.cpp): the shared state, then what they read besides: the eight
+// points (0x902bc4, x above 0 or not, and their y), the target the companies go for (0xfeaff0, 0xfeaff4), the
+// companies' tile (+0x2e, +0x30), and soldiers (kinds 0x28 .. 0x2a) among the figures, standing or not.
+// which: 0 a company (form_near_bld), 1 a figure (fig_nearest_of8), 2 a tile (fig_near_reach), 3 a figure
+// (fig_free_water), 4 a tile inside the map's border and a figure (roam_adj_roads). For the last two also kinds 0x18
+// and 6 (which leave a water tile free) and the kinds roaming tells apart, and buildings of the types it tests.
+// fig_free_water: the figure somewhere on the map, near its edges at times, standing alone on its tile at times; a
+// map smaller than the figure's place at times; water (terrain bit 2) around it, with figures on some water tiles:
+// kinds 0x18 and 6 (which leave it free) and others, one or a chain of two.
+void FreeWaterAround(Feed &f, int figure)
+{
+    u8 *g = VendorFigure(f, figure);
+    const int x = Pick(f, {f.Rnd(0, 227), f.Rnd(0, 4), f.Rnd(223, 227), f.Rnd(0, 227)});
+    const int y = Pick(f, {f.Rnd(0, 227), f.Rnd(0, 4), f.Rnd(223, 227), f.Rnd(0, 227)});
+    *reinterpret_cast<s16 *>(g + 0x14) = static_cast<s16>(x);
+    *reinterpret_cast<s16 *>(g + 0x16) = static_cast<s16>(y);
+    const int offset = *f.At<s32>(0xda2f80);
+    const int tile = Pick(f, {offset + y * 228 + x, offset + y * 228 + x, f.Rnd(0, 51983)});
+    *reinterpret_cast<s32 *>(g + 0x20) = tile;
+    f.Commit(kFigureRecords + static_cast<DWORD>(figure) * kFigureSize, kFigureSize);
+    if (tile >= 0 && tile < 51984) {
+        *f.At<s16>(0xd0d878 + static_cast<DWORD>(tile) * 2) =
+            static_cast<s16>(Pick(f, {figure, figure, 0, f.Rnd(1, 1999)}));
+        f.Commit(0xd0d878 + static_cast<DWORD>(tile) * 2, 2);
+    }
+    if (f.Rnd(0, 5) == 0) {
+        *f.At<s32>(0xda2f78) = Pick(f, {f.Rnd(1, 228), x, x + 1});
+        *f.At<s32>(0xda2f7c) = Pick(f, {f.Rnd(1, 228), y, y + 1});
+        f.Commit(0xda2f78, 8);
+    }
+    const bool dry = f.Rnd(0, 4) == 0;
+    for (int dy = -5; dy <= 5; ++dy) {
+        for (int dx = -5; dx <= 5; ++dx) {
+            const int t = offset + (y + dy) * 228 + (x + dx);
+            if (t < 0 || t >= 51984) {
+                continue;
+            }
+            u8 *terrain = f.At<u8>(0xcce128 + static_cast<DWORD>(t) * 4);
+            *terrain = static_cast<u8>(dry ? (*terrain & ~4u) : (f.Rnd(0, 2) ? (*terrain | 4u) : (*terrain & ~4u)));
+            f.Commit(0xcce128 + static_cast<DWORD>(t) * 4, 1);
+            int on = Pick(f, {0, 0, f.Rnd(1, 1999), f.Rnd(1, 1999)});
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+            *f.At<s16>(0xd0d878 + static_cast<DWORD>(t) * 2) = static_cast<s16>(on);
+            f.Commit(0xd0d878 + static_cast<DWORD>(t) * 2, 2);
+            for (int k = 0; on > 0 && k < 2; ++k) {
+                u8 *h = VendorFigure(f, on);
+                h[0x0a] = static_cast<u8>(Pick(f, {0x18, 0x18, 6, 6, f.Rnd(0, 0x50)}));
+                const int next = k == 0 ? Pick(f, {0, 0, f.Rnd(1, 1999)}) : 0;
+                *reinterpret_cast<s16 *>(h + 0x08) = static_cast<s16>(next);
+                f.Commit(kFigureRecords + static_cast<DWORD>(on) * kFigureSize, kFigureSize);
+                on = next;
+            }
+        }
+    }
+}
+
+// roam_adj_roads: the figure of a kind it tells apart (or one whose kind has two bits at 0x6396a4), the tile's own
+// bit 28 at times; each of the eight tiles around: what the figure may walk on, a building (bit 3) of a type it tests,
+// and the two-bit fields at 0xb1e8f8.
+void RoamAround(Feed &f, int tile, int figure)
+{
+    u8 *g = VendorFigure(f, figure);
+    g[0x0a] = static_cast<u8>(Pick(f, {0x42, 0x43, 0x43, 0x45, 0x45, 0x16, 0x1b, 7, 8, 0x0f, 0x10, 0x1a, 0x1d, 0x20,
+                                        0x26, 0x3c, 0x41, 0x48, f.Rnd(0, 0x4d)}));
+    f.Commit(kFigureRecords + static_cast<DWORD>(figure) * kFigureSize, kFigureSize);
+    u32 *own = f.At<u32>(0xcce128 + static_cast<DWORD>(tile) * 4);
+    *own = f.Rnd(0, 1) ? (*own | 0x10000000u) : (*own & ~0x10000000u);
+    f.Commit(0xcce128 + static_cast<DWORD>(tile) * 4, 4);
+    for (const int step : {-229, -228, -227, -1, 1, 227, 228, 229}) {
+        const DWORD t = static_cast<DWORD>(tile + step);
+        u32 terrain = 0;
+        for (const u32 bit : {0x40u, 0x40u, 8u, 8u, 0x400u, 0x10000000u}) {
+            if (f.Rnd(0, 2) == 0) {
+                terrain |= bit;
+            }
+        }
+        *f.At<u32>(0xcce128 + t * 4) = Pick(f, {static_cast<int>(terrain), static_cast<int>(terrain), f.Rnd(0, 0x7fff)});
+        f.Commit(0xcce128 + t * 4, 4);
+        const int b = f.Rnd(1, 3999);
+        *f.At<s16>(0xd26e98 + t * 2) = static_cast<s16>(b);
+        f.Commit(0xd26e98 + t * 2, 2);
+        *f.At<s16>(0x92e658 + static_cast<DWORD>(b) * 0x118 + 0x10) =
+            static_cast<s16>(Pick(f, {0x63, 0x64, 0x6a, 0x72, 0x73, 0x83, 0x83, 0x7b, 0xa4, 0xa4, f.Rnd(0, 0x110)}));
+        f.Commit(0x92e658 + static_cast<DWORD>(b) * 0x118 + 0x10, 2);
+        *f.At<s32>(0xb1e8f8 + t * 4) = f.Rnd(0, 3) ? f.Rnd(0, 0x7fff) * 0x10001 : Pick(f, {0, -1, 0x55555555});
+        f.Commit(0xb1e8f8 + t * 4, 4);
+    }
+}
+
+Input WarFloodInput(Feed &f, int which)
+{
+    Input in;
+    if (which == 0) {
+        in.args[0] = f.Rnd(0, 1) ? 0 : f.Rnd(0, 99); // the game's runs gave only the first company
+        // the target: anywhere, or at a corner, so that buildings lie on both sides of it and level with it
+        *f.At<s32>(0xfeaff0) = Pick(f, {f.Rnd(-2, 229), 0, f.Rnd(0, 20), f.Rnd(200, 229)});
+        *f.At<s32>(0xfeaff4) = Pick(f, {f.Rnd(-2, 229), 0, f.Rnd(0, 20), f.Rnd(200, 229)});
+        f.Commit(0xfeaff0, 8);
+        if (f.Rnd(0, 3) == 0) { // the company's tile closed in (its eight neighbours -1 in flood A's grid): the flood
+                                // stays on it, so no building is reached
+            const u32 c = 0xdb7b40 + static_cast<DWORD>(in.args[0]) * 0x9c;
+            const int tile = *f.At<s32>(0xda2f80) + *f.At<s16>(c + 0x2e) + *f.At<s16>(c + 0x30) * 228;
+            for (int d : {-229, -228, -227, -1, 1, 227, 228, 229}) {
+                if (tile + d >= 0 && tile + d < 228 * 228) {
+                    *f.At<std::int8_t>(kSharedPassA + static_cast<DWORD>(tile + d)) = -1;
+                    f.Commit(kSharedPassA + static_cast<DWORD>(tile + d), 1);
+                }
+            }
+        }
+    }
+    else if (which == 1) {
+        in.args[0] = f.Rnd(0, 1999);
+        in.args[1] = f.Rnd(-2, 2); // pushed by the callers, not read
+        if (f.Rnd(0, 3) == 0) { // the figure's own tile 0xff at 0x1053330: the flood (0x58d540) ends at once, every
+                                // distance 0, so no point is reached
+            const u8 *g = VendorFigure(f, in.args[0]);
+            const int x = *reinterpret_cast<const s16 *>(g + 0x14), y = *reinterpret_cast<const s16 *>(g + 0x16);
+            const int tile = *f.At<s32>(0xda2f80) + x + y * 228;
+            if (tile >= 0 && tile < 228 * 228) {
+                *f.At<u8>(0x1053330 + static_cast<DWORD>(tile)) = 0xff;
+                f.Commit(0x1053330 + static_cast<DWORD>(tile), 1);
+            }
+        }
+    }
+    else if (which == 2) { // often a soldier's own row or column, or its tile; on the map, whose first tile is (-1, -1)
+        const u8 *g = VendorFigure(f, f.Rnd(1, 1999));
+        const int gx = *reinterpret_cast<const s16 *>(g + 0x14), gy = *reinterpret_cast<const s16 *>(g + 0x16);
+        const int how = f.Rnd(0, 5);
+        in.args[0] = std::clamp(how == 0 || how == 2 ? gx : (how == 1 ? gx + f.Rnd(-4, 4) : f.Rnd(-1, 226)), -1, 226);
+        in.args[1] = std::clamp(how == 1 || how == 2 ? gy : (how == 0 ? gy + f.Rnd(-4, 4) : f.Rnd(-1, 226)), -1, 226);
+    }
+    else if (which == 3) {
+        in.args[0] = f.Rnd(0, 1999);
+        FreeWaterAround(f, in.args[0]);
+    }
+    else {
+        in.args[0] = f.Rnd(1, 226) * 228 + f.Rnd(1, 226);
+        // the figure: as often in each range 2^b .. 2^(b+1) - 1 as in another, three times in four
+        const int b = f.Rnd(0, 10);
+        in.args[1] = f.Rnd(0, 3) == 0 ? f.Rnd(0, 1999) : std::min(f.Rnd(b == 0 ? 0 : 1 << b, (2 << b) - 1), 1999);
+        RoamAround(f, in.args[0], in.args[1]);
+    }
+    return in;
+}
+void WarFloodState(Feed &f)
+{
+    RandomSharedState(f);
+    const bool none = f.Rnd(0, 5) == 0; // one state in six without a point (every x 0 or less)
+    for (DWORD k = 0; k < 8; ++k) {
+        *f.At<s16>(0x902bc4 + 2 * k) =
+            static_cast<s16>(none ? Pick(f, {0, -1, f.Rnd(-300, 0)})
+                                  : Pick(f, {f.Rnd(1, 227), f.Rnd(1, 227), 0, -1, f.Rnd(-300, 300)}));
+        *f.At<s16>(0x902bd4 + 2 * k) = static_cast<s16>(f.Rnd(0, 227));
+    }
+    f.Commit(0x902bc4, 32);
+    *f.At<s32>(0xfeaff0) = f.Rnd(-2, 229);
+    *f.At<s32>(0xfeaff4) = f.Rnd(-2, 229);
+    f.Commit(0xfeaff0, 8);
+    for (DWORD c = 0; c < 100; ++c) {
+        *f.At<s16>(0xdb7b40 + c * 0x9c + 0x2e) = static_cast<s16>(f.Rnd(0, 227));
+        *f.At<s16>(0xdb7b40 + c * 0x9c + 0x30) = static_cast<s16>(f.Rnd(0, 227));
+    }
+    f.Commit(0xdb7b40, 100 * 0x9c);
+    for (int i = 1; i < 2000; ++i) {
+        u8 *g = VendorFigure(f, i);
+        if (f.Rnd(0, 3) == 0) {
+            g[kFigureRecType] = static_cast<u8>(Pick(f, {0x28, 0x29, 0x2a, 0x2b, 0x27, 0x18, 6, 0x42, 0x43, 0x45, 0x16,
+                                                         0x1b, f.Rnd(0, 0x50)}));
+            g[kFigureRecState] = static_cast<u8>(Pick(f, {1, 1, 1, 0, 2}));
+            g[kFigureRecAction] = static_cast<u8>(Pick(f, {4, f.Rnd(0, 30), f.Rnd(0, 30)}));
+            g[0x65] = static_cast<u8>(f.Rnd(0, 3) ? 0 : 1);
+        }
+    }
+    f.Commit(kFigureRecords, 2000 * kFigureSize);
+    for (int b = 1; b < 4000; ++b) {
+        if (f.Rnd(0, 2) == 0) {
+            *f.At<s16>(0x92e658 + static_cast<DWORD>(b) * 0x118 + 0x10) =
+                static_cast<s16>(Pick(f, {0x63, 0x64, 0x6a, 0x72, 0x73, 0x83, 0x7b, 0xa4, f.Rnd(0, 0x110)}));
+        }
+        // its x and y (form_near_bld measures them against the target)
+        *f.At<s16>(0x92e658 + static_cast<DWORD>(b) * 0x118 + 6) = static_cast<s16>(f.Rnd(0, 227));
+        *f.At<s16>(0x92e658 + static_cast<DWORD>(b) * 0x118 + 8) = static_cast<s16>(f.Rnd(0, 227));
+    }
+    f.Commit(0x92e658, 4000 * 0x118);
+}
+void WarFloodSynthetic(Feed &f, int which)
+{
+    for (int e = 0; e < 12 * f.Scale(); ++e) {
+        WarFloodState(f);
+        if (e % 2 == 0) { // flood B open everywhere (as FloodOpen does), so that many soldiers are reached
+            for (DWORD i = 0; i < kLoopGridTiles + 0x200; ++i) {
+                f.At<u16>(kSharedPassB - 0x400)[i] = 0x11d;
+            }
+            f.Commit(kSharedPassB - 0x400, (kLoopGridTiles + 0x200) * 2);
+            for (DWORD i = 0; i < 0x200; ++i) {
+                *f.At<u32>(0x1079460 + (kLoopGridTiles + i) * 4) = 7;
+            }
+            f.Commit(0x1079460 + kLoopGridTiles * 4, 0x800);
+        }
+        if (e % 6 == 4) { // no point at all (fig_nearest_of8 gives -1 at once)
+            for (DWORD k = 0; k < 8; ++k) {
+                *f.At<s16>(0x902bc4 + 2 * k) = static_cast<s16>(-static_cast<int>(k));
+            }
+            f.Commit(0x902bc4, 16);
+        }
+        for (int i = 0; i < (which == 0 ? 20 : 30); ++i) {
+            if (!f.Compare(WarFloodInput(f, which))) {
+                return;
+            }
+        }
+    }
+}
+void WarFloodReal(Feed &f, int which)
+{
+    for (int i = 0; i < (which == 0 ? 6 : 20) * f.Scale(); ++i) {
+        if (!f.Compare(WarFloodInput(f, which))) {
+            return;
+        }
+    }
+}
+void FormationNearSynthetic(Feed &f) { WarFloodSynthetic(f, 0); }
+void FormationNearReal(Feed &f) { WarFloodReal(f, 0); }
+void PointsSynthetic(Feed &f) { WarFloodSynthetic(f, 1); }
+void PointsReal(Feed &f) { WarFloodReal(f, 1); }
+void WarReachSynthetic(Feed &f) { WarFloodSynthetic(f, 2); }
+void WarReachReal(Feed &f) { WarFloodReal(f, 2); }
+void FreeWaterSynthetic(Feed &f) { WarFloodSynthetic(f, 3); }
+void FreeWaterReal(Feed &f) { WarFloodReal(f, 3); }
+void RoamSidesSynthetic(Feed &f) { WarFloodSynthetic(f, 4); }
+void RoamSidesReal(Feed &f) { WarFloodReal(f, 4); }
+
 void SharedNone(Feed &f, int n)
 {
     for (int i = 0; i < n * f.Scale(); ++i) {
@@ -5405,7 +5736,9 @@ Input ReachRandom(Feed &f)
 {
     const int x = Pick(f, {f.Rnd(1, 224), f.Rnd(-1, 63), f.Rnd(-1, 3)});
     const int y = Pick(f, {f.Rnd(1, 224), f.Rnd(-1, 63), f.Rnd(-1, 3)});
-    switch (f.Rnd(0, 6)) {
+    switch (f.Rnd(0, 7)) {
+    case 7: // a target just before the table, as the game gives (-2, -2)
+        return ReachInput(x, y, Pick(f, {-2, -2, -1, -3}), Pick(f, {-2, -2, -1, -3}));
     case 5:
     case 6: // coordinates of every size, the small ones too
         return ReachInput(f.Rnd(0, 1) ? BySize(f, 225) : x, f.Rnd(0, 1) ? BySize(f, 225) : y, BySize(f, 225),
@@ -5522,6 +5855,993 @@ void ReachReal(Feed &f)
 {
     for (int i = 0; i < 12 * f.Scale(); ++i) {
         if (!f.Compare(ReachRandom(f))) {
+            return;
+        }
+    }
+}
+
+// --- the five fills and the region labels (route_flood.cpp)
+//
+// The fills are the search above with other ends, on the same states (ReachState with the fill's mask). 0x5883e0 has a
+// target and takes ReachInput; 0x58b3c0 none (the two extra arguments are not its own). Each queue-wrap setup makes one
+// of the four neighbours the one at the tail's last place; with the bit 1 in the mask (0x17d, 0x11d) the tiles past
+// the table are let through where their words, the distances, are odd, which moves it: (113, -1) gives the west one
+// there.
+//
+// The three with a list (0x588b20, 0x58a4d0, 0x58a8c0) get it as a caller buffer (kBufferArgs): room for 4000
+// entries (the longest list a caller hands in is 0xb16bb4's, 3999 places, 0x4a89fe), filled with tiles of the map and
+// a few that are not; an input of their own then writes tiles near its start at the front. n from 0 to the buffer's
+// length; below 0 only where it is safe: 0x58a8c0 compares nothing then, 0x58a4d0 reads its first entry at
+// list + (n - 1) * 4 and stops at the first one that is the tile (n = 1 - 0x40000000 + k reads the k-th entry first,
+// set to the start: found at a place below 0, the answer 0), and 0x588b20 marks from n - 1 down to 0 with no stop (n
+// below 0 would run through 2^32 entries: never given).
+
+constexpr DWORD kSpreadListBytes = 4000 * 4;
+enum SpreadKind { kSpreadListed, kSpreadLast, kSpreadFirst };
+
+void SpreadListFill(Feed &f, DWORD address, DWORD size)
+{
+    const u32 first = *f.At<u32>(kMapStartOffset);
+    for (DWORD o = 0; o + 4 <= size; o += 4) {
+        *f.At<s32>(address + o) = f.Rnd(0, 9) ? static_cast<s32>(first + static_cast<u32>(f.Rnd(0, 225)) * 228u +
+                                                                  static_cast<u32>(f.Rnd(0, 225)))
+                                              : Pick(f, {-1, -229, 0, 0xcb10, 0xcb0f, f.Rnd(-100000, 100000)});
+    }
+}
+
+// An input of a list fill: the buffer from Feed::Buffers, its first entries tiles near (x, y) (some the start itself)
+// or none of them; n as given.
+Input SpreadListInput(Feed &f, int x, int y, int n, int nearCount)
+{
+    Input in;
+    in.args[0] = x;
+    in.args[1] = y;
+    in.args[3] = n;
+    f.Buffers(in);
+    if (in.bufferCount > 0 && nearCount > 0) {
+        const DWORD list = in.buffers[0].address;
+        const u32 start = *f.At<u32>(kMapStartOffset) + static_cast<u32>(y) * 228u + static_cast<u32>(x);
+        for (int k = 0; k < nearCount && k < 4000; ++k) {
+            const int dx = f.Rnd(-6, 6), dy = f.Rnd(-6, 6);
+            *f.At<u32>(list + static_cast<DWORD>(k) * 4) =
+                f.Rnd(0, 7) ? start + static_cast<u32>(dy) * 228u + static_cast<u32>(dx) : start;
+        }
+        f.Commit(list, static_cast<DWORD>(nearCount < 4000 ? nearCount : 4000) * 4);
+    }
+    return in;
+}
+
+Input SpreadListRandom(Feed &f, int kind)
+{
+    const int x = Pick(f, {f.Rnd(1, 224), f.Rnd(-1, 63), f.Rnd(-1, 3)});
+    const int y = Pick(f, {f.Rnd(1, 224), f.Rnd(-1, 63), f.Rnd(-1, 3)});
+    const int even = EvenBySize(f, 16, 4000); // (the game's lists of 16 .. 1194 entries, each bucket enough calls)
+    int n = Pick(f, {0, 1, 2, f.Rnd(3, 12), f.Rnd(13, 200), f.Rnd(1, 4000), even, even, even, even});
+    if (kind == kSpreadFirst && f.Rnd(0, 9) == 0) {
+        n = Pick(f, {-1, -2, f.Rnd(-4000, -3), static_cast<int>(0x80000000u)});
+    }
+    if (kind == kSpreadLast && f.Rnd(0, 9) == 0) { // the k-th entry read first, at a place below 0
+        const int k = f.Rnd(0, 3999);
+        Input in = SpreadListInput(f, x, y, 1 - 0x40000000 + k, 0);
+        if (in.bufferCount > 0) {
+            *f.At<u32>(in.buffers[0].address + static_cast<DWORD>(k) * 4) =
+                *f.At<u32>(kMapStartOffset) + static_cast<u32>(y) * 228u + static_cast<u32>(x);
+            f.Commit(in.buffers[0].address + static_cast<DWORD>(k) * 4, 4);
+        }
+        return in;
+    }
+    const int nearCount = Pick(f, {0, f.Rnd(1, 4), f.Rnd(1, 40)});
+    return SpreadListInput(f, x, y, n, n > 0 ? (nearCount < n ? nearCount : n) : 0);
+}
+
+// The marks the random states do not reach: for 0x588b20 the start on tile 0xcb11, whose mark is read where
+// the count of searches is (that count + 1 below 0 and not), and list entries below 0 and past the table (the fill
+// writes those); for all three a list of the start alone, and n 0.
+bool SpreadListEdges(Feed &f, int kind, int mask)
+{
+    ReachState(f, mask, false);
+    if (kind == kSpreadListed) {
+        const int past = 0xcb11 - *f.At<s32>(kMapStartOffset); // (past, 0) is tile 0xcb11
+        for (const u32 count : {0x90000000u, 0x7ffffffeu, 0x41u}) {
+            *f.At<u32>(kRoutingSearchCount) = count;
+            f.Commit(kRoutingSearchCount, 4);
+            if (!f.Compare(SpreadListInput(f, past, 0, 0, 0))) {
+                return false;
+            }
+        }
+        Input in = SpreadListInput(f, 30, 30, 5, 0);
+        if (in.bufferCount > 0) {
+            const s32 entries[5] = {-1, 0xcb10, 0xcb0f, 0, -229};
+            std::memcpy(f.At<s32>(in.buffers[0].address), entries, sizeof entries);
+            f.Commit(in.buffers[0].address, sizeof entries);
+        }
+        if (!f.Compare(in)) {
+            return false;
+        }
+    }
+    return f.Compare(SpreadListInput(f, 40, 40, 1, 1)) && f.Compare(SpreadListInput(f, 40, 40, 0, 0));
+}
+
+// Every tile open, the row before the table closed (the words before the route bits are its tiles'; what the exe's
+// data holds there would decide which neighbour is the one at the tail's last place), one tile closed if asked.
+void SpreadOpenState(Feed &f, int mask, int closed)
+{
+    ReachState(f, mask, true);
+    std::memset(f.At<u8>(kRoutingBits - 228 * 2), 0, 228 * 2);
+    f.Commit(kRoutingBits - 228 * 2, 228 * 2);
+    if (closed >= 0) {
+        *f.At<u16>(kRoutingBits + static_cast<DWORD>(closed) * 2) = 0;
+        f.Commit(kRoutingBits + static_cast<DWORD>(closed) * 2, 2);
+    }
+}
+
+bool SpreadListOpen(Feed &f, int kind, int mask, int x, int y, int closed)
+{
+    SpreadOpenState(f, mask, closed);
+    // One entry no tile ever is (the list is looked at on every tile taken).
+    Input in = SpreadListInput(f, x, y, kind == kSpreadLast ? 0 : 1, 0);
+    if (in.bufferCount > 0) {
+        *f.At<s32>(in.buffers[0].address) = -9;
+        f.Commit(in.buffers[0].address, 4);
+    }
+    return f.Compare(in);
+}
+
+template <int Kind, int Mask> void SpreadListSynthetic(Feed &f)
+{
+    if (!SpreadListEdges(f, Kind, Mask)) {
+        return;
+    }
+    for (int e = 0; e < 12 * f.Scale(); ++e) {
+        ReachState(f, Mask, false);
+        for (int i = 0; i < 60; ++i) {
+            if (!f.Compare(SpreadListRandom(f, Kind))) {
+                return;
+            }
+        }
+    }
+    if (!SpreadListOpen(f, Kind, Mask, 112, -1, -1) || !SpreadListOpen(f, Kind, Mask, -1, -1, -1) ||
+        !SpreadListOpen(f, Kind, Mask, -1, 227, -1) || !SpreadListOpen(f, Kind, Mask, -1, 227, 115) ||
+        !SpreadListOpen(f, Kind, Mask, 113, -1, -1)) {
+        return;
+    }
+    for (int i = 0; i < 4 * f.Scale(); ++i) {
+        if (!SpreadListOpen(f, Kind, Mask, f.Rnd(-1, 226), f.Rnd(-1, 226), f.Rnd(0, 1) ? -1 : f.Rnd(0, 51983))) {
+            return;
+        }
+    }
+}
+template <int Kind> void SpreadListReal(Feed &f)
+{
+    for (int i = 0; i < 12 * f.Scale(); ++i) {
+        if (!f.Compare(SpreadListRandom(f, Kind))) {
+            return;
+        }
+    }
+}
+
+// 0x5883e0 and 0x58b3c0: the search's own inputs with their mask, and the fifth wrap setup.
+template <int Mask> void SpreadReachSynthetic(Feed &f)
+{
+    const struct {
+        int x, y, closed;
+    } setups[] = {{112, -1, -1}, {-1, -1, -1}, {-1, 227, -1}, {-1, 227, 115}, {113, -1, -1}};
+    for (const auto &s : setups) {
+        SpreadOpenState(f, Mask, s.closed);
+        if (!f.Compare(ReachInput(s.x, s.y, 300, -300))) {
+            return;
+        }
+    }
+    ReachSynthetic(f, Mask);
+}
+
+// The region labels (0x492120): tile offsets (not x, y) and a label whose low byte is written. The state: the route
+// bits with one of 0x4, 0x100, 0x10c, 0xc or 8 alone on most tiles (8 lets through only where the terrain has 0x400,
+// at random), none of 0x10c on the table's outer ring (the map's own edge: nothing leaves the table), about one tile
+// in seven labelled already, the numbers at 0x91d880 .. 0x91d888 at random (the run past 30 or not, the sub-label).
+// Its own inputs besides: a label with the low byte 0 (no tile is ever done: two open tiles take turns until the count
+// of 0xcb10, eax 0xcb11), an open square of 80 x 80 from its middle (the head of the ring of 1000 goes round), one of
+// 200 x 200 (the tail runs over the head), and the next tile below 0 (a tile of the first row whose north neighbour
+// before the table is open: it is labelled before the tables, outside the declared memory, so that input is not in
+// the domain).
+constexpr DWORD kRegionNumbers = 0x91d880;
+
+void RegionState(Feed &f, int openOf100)
+{
+    u16 *bits = f.At<u16>(kRoutingBits);
+    u32 *terrain = f.At<u32>(kTerrainGrid);
+    u8 *labels = f.At<u8>(0xc4f288), *sub = f.At<u8>(0xc42778);
+    for (DWORD t = 0; t < kLoopGridTiles; ++t) {
+        const DWORD x = t % 228, y = t / 228;
+        const bool edge = x == 0 || y == 0 || x == 227 || y == 227;
+        u16 w = static_cast<u16>(f.Bits() & 0xfef3u); // none of 0x10c
+        if (!edge && f.Rnd(1, 100) <= openOf100) {
+            w = static_cast<u16>(w | static_cast<u16>(Pick(f, {4, 0x100, 0x10c, 8, 8, 0xc})));
+        }
+        bits[t] = w;
+        terrain[t] = f.Bits() & (f.Rnd(0, 1) ? 0xffffffffu : ~0x400u);
+        labels[t] = static_cast<u8>(f.Rnd(0, 6) ? 0 : f.Rnd(1, 255));
+        sub[t] = static_cast<u8>(f.Bits());
+    }
+    *f.At<u32>(kRegionNumbers) = static_cast<u32>(f.Rnd(0, 50));
+    *f.At<s32>(kRegionNumbers + 4) = Pick(f, {0, 0, 29, 31, -5});
+    *f.At<u32>(kRegionNumbers + 8) = static_cast<u32>(f.Rnd(0, 300));
+    f.Commit(kRoutingBits, kLoopGridTiles * 2);
+    f.Commit(kTerrainGrid, kLoopGridTiles * 4);
+    f.Commit(0xc4f288, kLoopGridTiles);
+    f.Commit(0xc42778, kLoopGridTiles);
+    f.Commit(kRegionNumbers, 12);
+}
+
+Input RegionInput(int tile, int label, bool inDomain = true)
+{
+    Input in;
+    in.args[0] = tile;
+    in.args[1] = label;
+    in.inDomain = inDomain;
+    return in;
+}
+
+// A tile of the table's columns and rows 1 .. 226, and a label.
+Input RegionRandom(Feed &f)
+{
+    const int tile = 228 * f.Rnd(1, 226) + f.Rnd(1, 226);
+    const int small = EvenBySize(f, 1, 31); // (the game's labels 1 .. 19, each bucket enough calls)
+    return RegionInput(tile, Pick(f, {f.Rnd(1, 255), small, small, f.Rnd(0x100, 0x7fffffff), 0}));
+}
+
+// Every tile of the square [x0, x0 + size) x [y0, y0 + size) of the table open (0x104), the rest closed and unlabelled.
+void RegionSquare(Feed &f, int x0, int y0, int size)
+{
+    RegionState(f, 0);
+    u16 *bits = f.At<u16>(kRoutingBits);
+    u8 *labels = f.At<u8>(0xc4f288);
+    for (DWORD t = 0; t < kLoopGridTiles; ++t) {
+        const int x = static_cast<int>(t % 228), y = static_cast<int>(t / 228);
+        const bool in = x >= x0 && x < x0 + size && y >= y0 && y < y0 + size;
+        bits[t] = static_cast<u16>(in ? 0x104 : bits[t] & 0xfef3u);
+        labels[t] = 0;
+    }
+    f.Commit(kRoutingBits, kLoopGridTiles * 2);
+    f.Commit(0xc4f288, kLoopGridTiles);
+}
+
+void RegionSynthetic(Feed &f)
+{
+    RegionSquare(f, 70, 70, 2);
+    if (!f.Compare(RegionInput(228 * 70 + 70, 0x100))) {
+        return;
+    }
+    RegionSquare(f, 10, 10, 80);
+    if (!f.Compare(RegionInput(228 * 50 + 50, 77))) {
+        return;
+    }
+    RegionSquare(f, 10, 10, 200);
+    if (!f.Compare(RegionInput(228 * 110 + 110, 78)) || !f.Compare(RegionInput(228 * 110 + 110, 0))) {
+        return;
+    }
+    // Tile 5 and its north neighbour -223 (the word before the route bits) open, that neighbour not labelled (its
+    // label is the sub-labels' byte 0xcb10 - 223).
+    RegionSquare(f, 5, 0, 1);
+    const DWORD before = kRoutingBits - 223 * 2, label = 0xc4f288 - 223;
+    const u16 old = *f.At<u16>(before);
+    const u8 oldLabel = *f.At<u8>(label);
+    *f.At<u16>(before) = 0x100;
+    *f.At<u8>(label) = 0;
+    f.Commit(before, 2);
+    f.Commit(label, 1);
+    if (!f.Compare(RegionInput(5, 3))) { // (the row before the tables is declared)
+        return;
+    }
+    *f.At<u16>(before) = old;
+    *f.At<u8>(label) = oldLabel;
+    f.Commit(before, 2);
+    f.Commit(label, 1);
+    // A tile of the last row and its south neighbour past the table (its route bits in the word after the table, its
+    // label in the byte after the labels) open and not labelled: written in the row declared after the tables.
+    {
+        const int last = 228 * 227 + 5;
+        RegionSquare(f, 5, 227, 1);
+        const DWORD after = kRoutingBits + static_cast<DWORD>(last + 228) * 2,
+                    past = 0xc4f288 + static_cast<DWORD>(last + 228);
+        const u16 oldAfter = *f.At<u16>(after);
+        const u8 oldPast = *f.At<u8>(past);
+        *f.At<u16>(after) = 0x100;
+        *f.At<u8>(past) = 0;
+        f.Commit(after, 2);
+        f.Commit(past, 1);
+        if (!f.Compare(RegionInput(last, 3))) {
+            return;
+        }
+        *f.At<u16>(after) = oldAfter;
+        *f.At<u8>(past) = oldPast;
+        f.Commit(after, 2);
+        f.Commit(past, 1);
+    }
+    for (int e = 0; e < 12 * f.Scale(); ++e) {
+        RegionState(f, Pick(f, {55, 70, 85, 95}));
+        for (int i = 0; i < 25; ++i) {
+            if (!f.Compare(RegionRandom(f))) {
+                return;
+            }
+        }
+    }
+}
+void RegionReal(Feed &f)
+{
+    for (int i = 0; i < 12 * f.Scale(); ++i) {
+        if (!f.Compare(RegionRandom(f))) {
+            return;
+        }
+    }
+}
+
+// --- the tile searches (tile_search.cpp) and the matched search for a tile off the walls (ring_free_tile)
+//
+// The state: a map of 20 .. 226 tiles a side at a start offset of 229 (sometimes another), the building grid with a
+// building on about one tile in five (some numbers 0 or below), the buildings' types often 0x76, 0x7e (looked at one
+// step away by 0x418b00, still the original) or 0x7b (passed over), the terrain's bits 0x40 and 4 mixed, the edge
+// grid 0x418b00 reads at random, the distances (0 or below on many tiles), the region labels 0 .. 12 and the ten
+// preferred labels from the same few values, the walls' route table mostly not 0. The offsets of the kinds are the
+// exe's own (kind 0 is empty); kinds 200 and 201 are rewritten with 24 offsets and none 0 (the loop runs its 24).
+// Everything these functions write is at fixed addresses, so every input is in the domain. Their own inputs besides:
+// a tile kept below 0 in the second pass of 0x4a4560 (start 0, (0, 0), an offset of -1 whose distance, the dword
+// before the table, is above 0), areas with no row or no column, areas wider than the map.
+constexpr DWORD kSearchEdgeGrid = 0xd404b8, kSearchWalls = 0x1039d10, kSearchLabels = 0xc4f288;
+constexpr DWORD kSearchFullKind = 200;
+
+void SearchState(Feed &f)
+{
+    const int width = f.Rnd(0, 3) ? 226 : f.Rnd(20, 226);
+    const int height = f.Rnd(0, 3) ? 226 : f.Rnd(20, 226);
+    *f.At<s32>(kMapWidth) = width;
+    *f.At<s32>(kMapHeight) = height;
+    *f.At<s32>(kMapStartOffset) = f.Rnd(0, 5) ? static_cast<s32>(kMapStart) : f.Rnd(0, 700);
+    f.Commit(kMapWidth, 12);
+    for (int i = 0; i < static_cast<int>(kBuildingCount); ++i) {
+        Set<s16>(Building(f, i), kBuildingType,
+                 static_cast<s16>(Pick(f, {0x76, 0x7e, 0x7b, f.Rnd(0, 0x90), f.Rnd(0, 0x90), f.Rnd(-32768, 32767)})));
+    }
+    f.Commit(kBuildings, kBuildingCount * kBuildingSize);
+    s16 *grid = f.At<s16>(kBuildingGrid);
+    u32 *terrain = f.At<u32>(kTerrainGrid);
+    s32 *distance = f.At<s32>(kRoutingDistanceGrid);
+    u8 *edge = f.At<u8>(kSearchEdgeGrid), *labels = f.At<u8>(kSearchLabels), *walls = f.At<u8>(kSearchWalls);
+    const int roads = f.Rnd(1, 8); // in eight: how many tiles have the bit 0x40
+    for (DWORD t = 0; t < kDayGridTiles; ++t) {
+        grid[t] = static_cast<s16>(f.Rnd(0, 4) ? 0 : (f.Rnd(0, 9) ? f.Rnd(1, 3999) : f.Rnd(-3, 0)));
+        u32 bits = f.Bits() & ~0x44u;
+        if (f.Rnd(1, 8) <= roads) {
+            bits |= 0x40u;
+        }
+        if (f.Rnd(0, 4) == 0) {
+            bits |= 4u;
+        }
+        terrain[t] = bits;
+        edge[t] = static_cast<u8>(f.Bits());
+        distance[t] = f.Rnd(0, 2) ? 0 : Pick(f, {f.Rnd(1, 40), f.Rnd(1, 40), f.Rnd(-5, 0), f.Rnd(1, 200000)});
+        labels[t] = static_cast<u8>(f.Rnd(0, 3) ? f.Rnd(0, 12) : f.Rnd(0, 255));
+        walls[t] = static_cast<u8>(f.Rnd(0, 9) ? f.Rnd(1, 255) : 0);
+    }
+    for (DWORD k = 0; k < 10; ++k) {
+        *f.At<s32>(kPreferredRegions + k * 8) = f.Rnd(0, 4) ? f.Rnd(0, 12) : static_cast<s32>(f.Bits());
+    }
+    for (DWORD kind = kSearchFullKind; kind < kSearchFullKind + 2; ++kind) {
+        for (DWORD i = 0; i < 24; ++i) {
+            s32 d = f.Rnd(-3, 3) * 228 + f.Rnd(-3, 3);
+            *f.At<s32>(kTileSearchOffsets + kind * 96 + i * 4) = d != 0 ? d : 1;
+        }
+    }
+    f.Commit(kBuildingGrid, kDayGridTiles * 2);
+    f.Commit(kTerrainGrid, kDayGridTiles * 4);
+    f.Commit(kRoutingDistanceGrid, kDayGridTiles * 4);
+    f.Commit(kSearchEdgeGrid, kDayGridTiles);
+    f.Commit(kSearchLabels, kDayGridTiles);
+    f.Commit(kSearchWalls, kDayGridTiles);
+    f.Commit(kPreferredRegions, 80);
+    f.Commit(kTileSearchOffsets + kSearchFullKind * 96, 2 * 96);
+}
+
+// A place: inside the map mostly, now and then past its sides.
+int SearchCoordinate(Feed &f)
+{
+    return f.Rnd(0, 12) ? f.Rnd(0, 225) : f.Rnd(-8, 235);
+}
+
+// On the last rows a tile past the grid's end reads its building number from the edge grid after it (any number,
+// whose type may lie past the building table), as the original does.
+Input BestTileInput(Feed &f)
+{
+    Input in;
+    in.args[0] = SearchCoordinate(f);
+    in.args[1] = SearchCoordinate(f);
+    in.args[2] = Pick(f, {f.Rnd(0, 255), f.Rnd(1, 30), f.Rnd(1, 30), static_cast<int>(kSearchFullKind),
+                          static_cast<int>(kSearchFullKind) + 1, 0});
+    return in;
+}
+
+// (x, y, size, r) of the two area searches: the sizes and rings their callers give (sizes 1 .. 6 mostly, up to 20 seen
+// in the game; rings from 0 or 1 up), now and then a ring past the map, a size of 0 or below, or a place past the
+// map's sides (no row, no column).
+Input AreaInput(Feed &f)
+{
+    Input in;
+    in.args[0] = SearchCoordinate(f);
+    in.args[1] = SearchCoordinate(f);
+    in.args[2] = f.Rnd(0, 15) ? (f.Rnd(0, 3) ? f.Rnd(1, 6) : f.Rnd(7, 31)) : f.Rnd(-3, 0);
+    in.args[3] = f.Rnd(0, 15) ? f.Rnd(0, 8) : f.Rnd(9, 120);
+    if (f.Rnd(0, 20) == 0) {
+        const int side = f.Rnd(0, 1);
+        in.args[side] = (side == 0 ? *f.At<s32>(kMapWidth) : *f.At<s32>(kMapHeight)) + f.Rnd(0, 4) + in.args[3];
+    }
+    return in;
+}
+
+// The tile kept below 0 (start 0, place (0, 0), kind 201): its offsets 229, -5 and then tiles with distance 0, none of
+// them with the terrain's 0x40 (the first pass finds none). The second pass keeps 229 (distance 9), then -5 (the dword
+// 20 bytes before the distances, 3): answer 0, nothing written. With 229's distance 0 the tile below 0 wins alone.
+bool BestTileBelowZero(Feed &f)
+{
+    SearchState(f);
+    *f.At<s32>(kMapStartOffset) = 0;
+    f.Commit(kMapStartOffset, 4);
+    const DWORD kind = kSearchFullKind + 1;
+    for (DWORD i = 0; i < 24; ++i) {
+        const s32 d = i == 0 ? 229 : (i == 1 ? -5 : static_cast<s32>(i) * 228 + 1);
+        *f.At<s32>(kTileSearchOffsets + kind * 96 + i * 4) = d;
+        *f.At<s32>(kRoutingDistanceGrid + static_cast<DWORD>(d) * 4) = i == 0 ? 9 : (i == 1 ? 3 : 0);
+        *f.At<u32>(kTerrainGrid + static_cast<DWORD>(d) * 4) = 0;
+        *f.At<s16>(kBuildingGrid + static_cast<DWORD>(d) * 2) = 0;
+        f.Commit(kRoutingDistanceGrid + static_cast<DWORD>(d) * 4, 4);
+        f.Commit(kTerrainGrid + static_cast<DWORD>(d) * 4, 4);
+        f.Commit(kBuildingGrid + static_cast<DWORD>(d) * 2, 2);
+    }
+    f.Commit(kTileSearchOffsets + kind * 96, 96);
+    Input in;
+    in.args[2] = static_cast<int>(kind);
+    if (!f.Compare(in)) {
+        return false;
+    }
+    *f.At<s32>(kRoutingDistanceGrid + 229 * 4) = 0;
+    f.Commit(kRoutingDistanceGrid + 229 * 4, 4);
+    return f.Compare(in);
+}
+
+template <int Which> void SearchSynthetic(Feed &f)
+{
+    if (Which == 0 && !BestTileBelowZero(f)) {
+        return;
+    }
+    for (int e = 0; e < 6 * f.Scale(); ++e) {
+        SearchState(f);
+        for (int i = 0; i < 400; ++i) {
+            if (!f.Compare(Which == 0 ? BestTileInput(f) : AreaInput(f))) {
+                return;
+            }
+        }
+    }
+}
+template <int Which> void SearchReal(Feed &f)
+{
+    for (int i = 0; i < 400 * f.Scale(); ++i) {
+        if (!f.Compare(Which == 0 ? BestTileInput(f) : AreaInput(f))) {
+            return;
+        }
+    }
+}
+
+// The two road access wrappers: the daily jobs' state (the terrain's road bits, the buildings), the places their
+// callers give and a direction of 0, 1 or another.
+Input RoadWrapInput(Feed &f)
+{
+    Input in;
+    in.args[0] = f.Rnd(0, 20) ? f.Rnd(0, 225) : f.Rnd(-3, 230);
+    in.args[1] = f.Rnd(0, 20) ? f.Rnd(0, 225) : f.Rnd(-3, 230);
+    in.args[2] = Pick(f, {0, 1, 0, 1, f.Rnd(2, 7), f.Rnd(-2, -1)});
+    return in;
+}
+void RoadWrapSynthetic(Feed &f)
+{
+    for (int e = 0; e < 4 * f.Scale(); ++e) {
+        RandomDayState(f, false);
+        for (int i = 0; i < 1500; ++i) {
+            if (!f.Compare(RoadWrapInput(f))) {
+                return;
+            }
+        }
+    }
+}
+void RoadWrapReal(Feed &f)
+{
+    for (int i = 0; i < 1500 * f.Scale(); ++i) {
+        if (!f.Compare(RoadWrapInput(f))) {
+            return;
+        }
+    }
+}
+
+// --- the houses and the population (population_houses.cpp)
+//
+// The state: every building's fields these read (in use, a house's size, its type around 9 .. 14, its level, people,
+// room and the +0x20 they need above 0; the walker word +0x2a, +0x3c around 100, the workers +0x40, +0xda), the
+// figures 0 .. 1999 (in use, of kind 0, 4 or another, their building), the two god records whose sanctuary 0x4e9440
+// is asked about (their sanctuary building of the right type or not, its +0x32 set or not), the table of types with no
+// worker bonus, the capacities house_model_value reads (column 0x11) and the costs building_cost reads (kind 5), the
+// city's numbers. The two cursors lie in -1 .. 4005 (the word one in -1 .. 3999): below -1 the walk over the houses
+// starts before the table (out of the domain). The years' average: the years -1, or -2 with a sum of 0x80000000, fault
+// in the division in both sides (not compared); a state in twenty-five is one of these.
+constexpr DWORD kHousesFigures = 0xdbd788, kHousesFigureSize = 0x184, kHousesNoBonus = 0xef60b0;
+constexpr DWORD kHousesMoodGod = 0xef6048, kHousesBonusGod = 0xef607c, kHousesGodSize = 52;
+constexpr DWORD kHousesValues = 0x78b24c, kHousesCapacityColumn = 0x11, kHousesCosts = 0x782f70;
+constexpr DWORD kHousesCityLow = 0xfe6a6c, kHousesCityLowSize = 0x14; // 0xfe6a6c .. 0xfe6a7f
+constexpr DWORD kHousesYearsLow = 0xfe9150, kHousesYearsSize = 0x26;   // 0xfe9150 .. 0xfe9175
+constexpr DWORD kHousesTop = 0xfeb0ec, kHousesTakeCursor = 0xfe9170, kHousesRemoveCursor = 0xfe9174;
+
+// A god record whose sanctuary building has the type 0x4e8b40 gives for its kind (0x54 + kind; kind 1: 0x55 or 0x62)
+// now and then, in use, its +0x32 set or not; otherwise another building or none.
+void HousesGod(Feed &f, DWORD god)
+{
+    const int kind = f.Rnd(0, 5) ? f.Rnd(0, 13) : f.Rnd(-2, 20);
+    const int building = Pick(f, {0, f.Rnd(1, 3999), f.Rnd(1, 3999), f.Rnd(1, 3999)});
+    *f.At<s32>(god + 8) = building;
+    *f.At<s32>(god + 0x14) = kind;
+    f.Commit(god, kHousesGodSize);
+    if (building > 0 && f.Rnd(0, 3)) {
+        u8 *b = Building(f, building);
+        const int type = kind == 1 ? Pick(f, {0x55, 0x62}) : 0x54 + kind;
+        Set<s16>(b, 0x10, static_cast<s16>(f.Rnd(0, 5) ? type : f.Rnd(0x54, 0x62)));
+        b[0] = static_cast<u8>(f.Rnd(0, 4) ? 1 : 0);
+        b[0x32] = static_cast<u8>(f.Rnd(0, 2) ? f.Rnd(1, 255) : 0);
+        f.Commit(kBuildings + static_cast<DWORD>(building) * kBuildingSize, kBuildingSize);
+    }
+}
+
+void HousesState(Feed &f)
+{
+    const int houses = f.Rnd(0, 3) == 0 ? f.Rnd(0, 20) : f.Rnd(20, 100); // in a hundred
+    for (int i = 0; i < static_cast<int>(kBuildingCount); ++i) {
+        u8 *b = Building(f, i);
+        const bool house = f.Rnd(0, 99) < houses;
+        b[0] = static_cast<u8>(house ? 1 : Pick(f, {0, 1, 2, 3}));
+        b[5] = static_cast<u8>(house ? Pick(f, {1, 2, 3, 4}) : Pick(f, {0, 0, 2}));
+        Set<s16>(b, 0x10, static_cast<s16>(Pick(f, {f.Rnd(0, 20), f.Rnd(0, 20), f.Rnd(8, 15), f.Rnd(0, 220),
+                                                    f.Rnd(-32768, 32767)})));
+        Set<s16>(b, 0x12, static_cast<s16>(f.Rnd(0, 6) ? f.Rnd(0, 20) : f.Rnd(-30, 30)));
+        Set<s16>(b, 0x1c, static_cast<s16>(Pick(f, {f.Rnd(1, 60), f.Rnd(1, 120), 0, f.Rnd(-5, 0),
+                                                    f.Rnd(-32768, 32767)})));
+        Set<u16>(b, 0x1e, static_cast<u16>(f.Bits()));
+        Set<s16>(b, 0x20, static_cast<s16>(Pick(f, {f.Rnd(1, 30), f.Rnd(1, 30), 0, f.Rnd(-3, 0)})));
+        Set<s16>(b, 0x2a, static_cast<s16>(Pick(f, {f.Rnd(1, 1999), f.Rnd(1, 1999), 0, f.Rnd(-5, -1)})));
+        b[0x32] = static_cast<u8>(f.Bits());
+        Set<s16>(b, 0x3c, static_cast<s16>(Pick(f, {f.Rnd(95, 105), f.Rnd(0, 200), f.Rnd(-32768, 32767)})));
+        Set<s16>(b, 0x40, static_cast<s16>(Pick(f, {f.Rnd(-3, 3), f.Rnd(0, 300), f.Rnd(-32768, 32767)})));
+        b[0xda] = static_cast<u8>(f.Rnd(0, 2) ? 0 : f.Rnd(1, 255));
+    }
+    f.Commit(kBuildings, kBuildingCount * kBuildingSize);
+    for (DWORD i = 0; i < 2000; ++i) {
+        u8 *p = f.At<u8>(kHousesFigures + i * kHousesFigureSize);
+        p[0xe] = static_cast<u8>(f.Rnd(0, 3) ? 1 : 0);
+        p[0xa] = static_cast<u8>(Pick(f, {0, 4, 4, f.Rnd(0, 255)}));
+        Set<s16>(p, 0x5a, static_cast<s16>(f.Rnd(0, 3999)));
+    }
+    f.Commit(kHousesFigures, 2000 * kHousesFigureSize);
+    HousesGod(f, kHousesMoodGod);
+    HousesGod(f, kHousesBonusGod);
+    for (DWORD t = 0; t < 221; ++t) {
+        *f.At<u8>(kHousesNoBonus + t) = static_cast<u8>(f.Rnd(0, 2) ? 0 : f.Rnd(1, 255));
+    }
+    f.Commit(kHousesNoBonus, 221);
+    for (DWORD l = 0; l <= 20; ++l) { // house_model_value reads [level * 21 + column] (0x433dfa .. 0x433e0d)
+        const DWORD at = kHousesValues + (l * 21 + kHousesCapacityColumn) * 4;
+        *f.At<s32>(at) = Pick(f, {f.Rnd(0, 150), f.Rnd(5, 60), 0, f.Rnd(-5, -1)});
+        f.Commit(at, 4);
+    }
+    for (DWORD t = 0; t < 221; ++t) {
+        const DWORD at = kHousesCosts + (t * 10 + 5) * 4;
+        *f.At<s32>(at) = Pick(f, {f.Rnd(0, 400), f.Rnd(0, 40), 0, static_cast<int>(f.Bits() & 0xffffu)});
+        f.Commit(at, 4);
+    }
+    s32 *city = f.At<s32>(kHousesCityLow);
+    city[0] = Pick(f, {f.Rnd(0, 60), 30, 31, static_cast<int>(f.Bits())});              // 0xfe6a6c
+    city[1] = Pick(f, {f.Rnd(-5, 100), 90, 91, 80, 81, 70, 71, 60, 61, 50, 51, 40, 41, 20, 21, 10, 11, 0, 1,
+                       static_cast<int>(f.Bits())});                                  // 0xfe6a70
+    city[4] = Pick(f, {f.Rnd(0, 20000), f.Rnd(0, 300), 0, f.Rnd(-5, -1), static_cast<int>(f.Bits())}); // population
+    f.Commit(kHousesCityLow, kHousesCityLowSize);
+    *f.At<s32>(kHousesTop) = Pick(f, {f.Rnd(0, 20000), static_cast<int>(f.Bits())});
+    f.Commit(kHousesTop, 4);
+    *f.At<u32>(kHousesYearsLow) = f.Bits(); // the people who left
+    *f.At<u32>(0xfe9158) = f.Bits();        // the average
+    *f.At<u32>(0xfe915c) = f.Rnd(0, 3) ? static_cast<u32>(f.Rnd(0, 3000000)) : f.Bits();
+    s32 years = Pick(f, {f.Rnd(0, 200), 0, f.Rnd(-200, -3), static_cast<int>(f.Bits())});
+    if (f.Rnd(0, 24) == 0) { // a faulting division
+        years = f.Rnd(0, 1) ? -1 : -2;
+        if (years == -2) {
+            *f.At<u32>(0xfe915c) = 0x80000000u - *f.At<u32>(0xfe6a7c);
+        }
+    }
+    else if (years == -1 || years == -2) {
+        years = 3;
+    }
+    *f.At<s32>(0xfe9168) = years;
+    *f.At<u32>(0xfe916c) = f.Bits();
+    *f.At<s32>(kHousesTakeCursor) = Pick(f, {f.Rnd(-1, 3999), f.Rnd(3990, 4005), -1, 0, 3999});
+    *f.At<s16>(kHousesRemoveCursor) = static_cast<s16>(f.Rnd(-1, 3999));
+    f.Commit(kHousesYearsLow, kHousesYearsSize);
+}
+
+// The walk over the houses starts at the cursor + 1: in the table from -1 (0x486f27 has no lower check).
+bool HousesCursorsInDomain(Feed &f)
+{
+    return *f.At<s32>(kHousesTakeCursor) >= -1 && *f.At<s16>(kHousesRemoveCursor) >= -1;
+}
+
+enum HousesFn { kHousesTakeFn, kHousesMood, kHousesYear, kHousesLeave, kHousesBonus, kHousesMark, kHousesFull,
+                kHousesWalker, kHousesTier };
+
+Input HousesInput(Feed &f, int which)
+{
+    Input in;
+    switch (which) {
+    case kHousesTakeFn:
+        in.args[0] = Pick(f, {0, f.Rnd(1, 50), f.Rnd(1, 3000), f.Rnd(-50, -1), f.Rnd(100000, 2000000),
+                              EvenBySize(f, 1, 511), EvenBySize(f, 1, 511)});
+        in.args[1] = Pick(f, {0, 0, 0, 1, f.Rnd(1, 255), 0x100, static_cast<int>(f.Bits())});
+        in.inDomain = HousesCursorsInDomain(f);
+        break;
+    case kHousesMood: in.inDomain = HousesCursorsInDomain(f); break;
+    case kHousesLeave: in.args[0] = Pick(f, {f.Rnd(0, 100), f.Rnd(-100, 100), static_cast<int>(f.Bits())}); break;
+    case kHousesBonus:
+    case kHousesFull: in.args[0] = f.Rnd(0, 20) ? f.Rnd(0, 3999) : f.Rnd(-5, 4010); break; // they write nothing
+    case kHousesMark:
+        in.args[0] = f.Rnd(0, 20) ? f.Rnd(0, 3999) : f.Rnd(-3, 4003);
+        in.inDomain = in.args[0] >= 0 && in.args[0] <= 3999;
+        break;
+    case kHousesWalker:
+        in.self = f.Bits();
+        in.args[0] = f.Rnd(0, 3999);
+        break;
+    case kHousesTier:
+        in.self = f.Bits();
+        in.args[0] = Pick(f, {f.Rnd(-10, 300), f.Rnd(-10, 300), 49, 50, 74, 75, 99, 100, 0x7fffffff,
+                              static_cast<int>(0x80000000u), Wide(f)});
+        break;
+    default: break;
+    }
+    return in;
+}
+
+// Before an input (a generator's own state only), what a rarer side needs: the level's value and the mood god's
+// sanctuary drawn again; the walker's figure naming its building back.
+void HousesPlant(Feed &f, int which, const Input &in)
+{
+    if (f.Snapshot()) {
+        return;
+    }
+    if (which == kHousesMood && f.Rnd(0, 1)) {
+        s32 *city = f.At<s32>(kHousesCityLow);
+        city[0] = Pick(f, {f.Rnd(0, 60), 30, 31});
+        city[1] = Pick(f, {f.Rnd(-5, 100), 90, 91, 80, 81, 70, 71, 60, 61, 50, 51, 40, 41, 20, 21, 10, 11, 0, 1});
+        f.Commit(kHousesCityLow, 8);
+        HousesGod(f, kHousesMoodGod);
+    }
+    if (which == kHousesWalker && f.Rnd(0, 1)) {
+        const s16 fig = *f.At<s16>(kBuildings + static_cast<DWORD>(in.args[0]) * kBuildingSize + 0x2a);
+        if (fig > 0 && fig < 2000) {
+            const DWORD at = kHousesFigures + static_cast<DWORD>(fig) * kHousesFigureSize + 0x5a;
+            *f.At<s16>(at) = static_cast<s16>(in.args[0]);
+            f.Commit(at, 2);
+        }
+    }
+}
+
+template <int Which> void HousesSynthetic(Feed &f)
+{
+    const int states = Which == kHousesTakeFn || Which == kHousesMood || Which == kHousesYear ? 40 : 6;
+    const int per = Which == kHousesTakeFn ? 60 : (Which == kHousesMood || Which == kHousesYear ? 30 : 600);
+    for (int e = 0; e < states * f.Scale(); ++e) {
+        HousesState(f);
+        for (int i = 0; i < per; ++i) {
+            Input in = HousesInput(f, Which);
+            HousesPlant(f, Which, in);
+            if (Which == kHousesMood) {
+                in.inDomain = HousesCursorsInDomain(f);
+            }
+            if (!f.Compare(in)) {
+                return;
+            }
+        }
+    }
+}
+template <int Which> void HousesReal(Feed &f)
+{
+    const int n = Which == kHousesMood || Which == kHousesYear ? 3 : (Which == kHousesTakeFn ? 60 : 600);
+    for (int i = 0; i < n * f.Scale(); ++i) {
+        if (!f.Compare(HousesInput(f, Which))) {
+            return;
+        }
+    }
+}
+
+// --- the goods checks (goods_checks.cpp) and the layers of a storage space (matched)
+//
+// The state: every building's fields these and their callees read (the type around 0x39 .. 0x3e and the six farm
+// types, +0x14, +0x20, +0x38 a building 1 .. 3999 or 0 and below, the chain link +0x3a likewise, +0x40, +0x44, the
+// progress and stock words +0x54 .. +0x80, +0xae, +0xb7, +0xda, +0x114, +0x116); the storage records (their building
+// 1 .. 3999 or 0 and below, in use or not, the state, limit and wanted bytes of the goods 0 .. 31); the highest record
+// in use; the scenario flag 0x902c0c; the day count; the seven bytes of this - 1 .. this + 5 of 0x4a98c0; the goods
+// list (count -2 .. 30) and the agora's two tables p (0xb12cc4) and q (0xa3fd58); the costs building_cost reads
+// (kind 5) and science_names' two values. Only restock_flags, stock_flags (+0xae) and orchard_flag (+0xb7) write:
+// their building 0 .. 3999 is the domain.
+constexpr DWORD kGcNoMarkets = 0x902c0c, kGcDayCount = 0x91ec0c, kGcThis = 0xdb68aa;
+constexpr DWORD kGcListCount = 0x10dfda8, kGcList = 0x10dfdac, kGcP = 0xb12cc4, kGcQ = 0xa3fd58;
+constexpr DWORD kGcCosts = 0x782f70, kGcScienceMode = 0x6aa4e0, kGcScienceWord = 0x902bb0;
+constexpr DWORD kGcStorageHighest = 0x91ebf0;
+
+int GcBuildingOrNot(Feed &f)
+{
+    return f.Rnd(0, 7) ? f.Rnd(1, 3999) : f.Rnd(-3, 0);
+}
+
+void GcBuilding(Feed &f, int i)
+{
+    u8 *b = Building(f, i);
+    Set<s16>(b, 0x10, static_cast<s16>(Pick(f, {f.Rnd(0x39, 0x3e), f.Rnd(0x39, 0x3e), Pick(f, {0x1f, 0x20, 0x21, 0x23,
+                                                                                            0x24, 0xd9}),
+                                                f.Rnd(0x1e, 0xda), f.Rnd(0, 230), f.Rnd(-32768, 32767)})));
+    b[0x14] = static_cast<u8>(Pick(f, {f.Rnd(0, 5), f.Rnd(0, 255)}));
+    Set<s16>(b, 0x20, static_cast<s16>(Pick(f, {f.Rnd(1, 20), f.Rnd(1, 20), 0, f.Rnd(-3, 0)})));
+    Set<s16>(b, 0x38, static_cast<s16>(GcBuildingOrNot(f)));
+    Set<s16>(b, 0x3a, static_cast<s16>(f.Rnd(0, 2) ? f.Rnd(-1, 0) : f.Rnd(1, 3999)));
+    Set<s16>(b, 0x40, static_cast<s16>(Pick(f, {f.Rnd(0, 2000), f.Rnd(0, 50), 0, -1, f.Rnd(-50, 50),
+                                                f.Rnd(-32768, 32767)})));
+    b[0x44] = static_cast<u8>(f.Rnd(0, 5) ? f.Rnd(1, 255) : 0);
+    for (DWORD s = 0; s < 0x16; ++s) { // +0x54 (the progress) .. +0x80
+        Set<s16>(b, 0x54 + 2 * s, static_cast<s16>(Pick(f, {0, f.Rnd(1, 600), f.Rnd(0, 450), f.Rnd(-100, 100),
+                                                            f.Rnd(-32768, 32767)})));
+    }
+    b[0xae] = static_cast<u8>(f.Rnd(0, 255));
+    b[0xb7] = static_cast<u8>(f.Rnd(0, 255));
+    b[0xda] = static_cast<u8>(f.Rnd(0, 5) ? 0 : f.Rnd(1, 255));
+    Set<s16>(b, 0x114, static_cast<s16>(Pick(f, {0, f.Rnd(-2, 0), f.Rnd(1, 400), f.Rnd(1, 400)})));
+    Set<s16>(b, 0x116, static_cast<s16>(f.Rnd(0, 400)));
+}
+
+void GcState(Feed &f)
+{
+    for (int i = 0; i < static_cast<int>(kBuildingCount); ++i) {
+        GcBuilding(f, i);
+    }
+    f.Commit(kBuildings, kBuildingCount * kBuildingSize);
+    for (DWORD r = 0; r < kStorageCount; ++r) {
+        u8 *st = f.At<u8>(kStorages + r * kStorageSize);
+        Set<s16>(st, 4, static_cast<s16>(GcBuildingOrNot(f)));
+        st[8] = static_cast<u8>(f.Rnd(0, 5) ? 1 : 0);
+        for (DWORD g = 0; g < 0x20; ++g) {
+            st[0xa + g] = static_cast<u8>(Pick(f, {0, 2, 0, 2, 1, 5, f.Rnd(0, 255)}));
+            st[0xc4 + g] = static_cast<u8>(Pick(f, {7, 7, 7, 5, f.Rnd(0, 9)}));
+            Set<s16>(st, 0x34 + 2 * g, static_cast<s16>(Pick(f, {f.Rnd(-10, 600), f.Rnd(0, 600), f.Rnd(-32768, 32767)})));
+        }
+    }
+    f.Commit(kStorages, kStorageCount * kStorageSize);
+    *f.At<s32>(kGcStorageHighest) = Pick(f, {f.Rnd(1, 6), f.Rnd(1, 30), 0, f.Rnd(-3, 0), f.Rnd(150, 199)});
+    f.Commit(kGcStorageHighest, 4);
+    *f.At<u32>(kGcNoMarkets) = f.Rnd(0, 4) ? 0u : static_cast<u32>(f.Rnd(1, 1000));
+    f.Commit(kGcNoMarkets, 4);
+    *f.At<u32>(kGcDayCount) = f.Rnd(0, 4) ? 0u : f.Bits();
+    f.Commit(kGcDayCount, 4);
+    for (DWORD a = kGcThis - 1; a <= kGcThis + 5; ++a) {
+        *f.At<u8>(a) = static_cast<u8>(f.Rnd(0, 1) ? 0 : f.Rnd(1, 255));
+    }
+    f.Commit(kGcThis - 1, 7);
+    *f.At<s32>(kGcListCount) = Pick(f, {f.Rnd(1, 8), f.Rnd(1, 30), 0, f.Rnd(-2, 0)});
+    for (DWORD i = 0; i < 30; ++i) {
+        *f.At<s32>(kGcList + 4 * i) = Pick(f, {0, f.Rnd(1, 22), f.Rnd(1, 22), f.Rnd(1, 30), f.Rnd(-3, -1),
+                                               static_cast<int>(f.Bits())});
+    }
+    f.Commit(kGcListCount, 31 * 4);
+    for (DWORD i = 0; i < 27; ++i) {
+        *f.At<u32>(kGcP + 4 * i) = f.Rnd(0, 2) ? 0u : f.Bits();
+        *f.At<u32>(kGcQ + 4 * i) = f.Bits();
+    }
+    f.Commit(kGcP, 27 * 4);
+    f.Commit(kGcQ, 27 * 4);
+    for (DWORD t = 0; t < 221; ++t) { // building_cost (type, 5): [(type * 10 + 5) * 4 + 0x782f70]
+        const DWORD at = kGcCosts + (t * 10 + 5) * 4;
+        *f.At<s32>(at) = Pick(f, {f.Rnd(1, 300), f.Rnd(1, 300), 0, f.Rnd(-50, -1), f.Rnd(1, 1000000)});
+        f.Commit(at, 4);
+    }
+    *f.At<s32>(kGcScienceMode) = Pick(f, {1, 1, 0, 2});
+    *f.At<u16>(kGcScienceWord) = static_cast<u16>(Pick(f, {1, 1, 0}));
+    f.Commit(kGcScienceMode, 4);
+    f.Commit(kGcScienceWord, 2);
+}
+
+enum GcFn { kGcList5, kGcRestock, kGcStock, kGcBelow, kGcTotal, kGcProgress, kGcOrchard, kGcReceiver, kGcLayers };
+
+// The caller's five dwords of list5_has: -1 (what the callers clear them to), small goods, anything now and then.
+void List5Fill(Feed &f, DWORD address, DWORD size)
+{
+    for (DWORD o = 0; o + 4 <= size; o += 4) {
+        *f.At<s32>(address + o) = Pick(f, {-1, -1, f.Rnd(0, 30), f.Rnd(0, 30), static_cast<int>(f.Bits())});
+    }
+}
+
+Input GcInput(Feed &f, int which)
+{
+    Input in;
+    switch (which) {
+    case kGcList5:
+        in.args[0] = Pick(f, {f.Rnd(-2, 40), f.Rnd(-2, 40), -1, Wide(f)});
+        // (not read; the game leaves 0 .. 2871 there: each power-of-two bucket of it as well as anything)
+        in.args[1] = f.Rnd(0, 1) ? static_cast<int>(f.Bits()) : (f.Rnd(0, 12) ? EvenBySize(f, 1, 4095) : 0);
+        f.Buffers(in);
+        if (in.bufferCount > 0 && f.Rnd(0, 1)) { // the value in one of the five
+            const DWORD at = in.buffers[0].address + static_cast<DWORD>(f.Rnd(0, 4)) * 4;
+            *f.At<s32>(at) = in.args[0];
+            f.Commit(at, 4);
+        }
+        break;
+    case kGcRestock:
+    case kGcStock:
+        in.args[0] = f.Rnd(0, 40) ? f.Rnd(0, 3999) : f.Rnd(-3, 4003);
+        in.args[1] = static_cast<int>(kGcP);
+        in.args[2] = static_cast<int>(kGcQ);
+        in.inDomain = in.args[0] >= 0 && in.args[0] <= 3999;
+        break;
+    case kGcBelow:
+        in.args[0] = f.Rnd(0, 3999);
+        in.args[1] = Pick(f, {f.Rnd(1, 8), 0xf, 0x16, 0x12, f.Rnd(0, 30), f.Rnd(-3, 0)});
+        in.args[2] = Pick(f, {0, 1, 0x100, 0x101, static_cast<int>(f.Bits())});
+        break;
+    case kGcTotal: in.args[0] = f.Rnd(0, 3999); break;
+    case kGcProgress:
+        in.self = f.Bits();
+        in.args[0] = f.Rnd(0, 20) ? f.Rnd(0, 3999) : f.Rnd(-5, 4010); // it writes nothing
+        break;
+    case kGcOrchard:
+        in.self = f.Objects() > 0 ? f.Object(0) : kGcThis;
+        in.args[0] = f.Rnd(0, 40) ? f.Rnd(0, 3999) : f.Rnd(-3, 4003);
+        in.inDomain = in.args[0] >= 0 && in.args[0] <= 3999;
+        break;
+    case kGcReceiver:
+        in.args[0] = Pick(f, {f.Rnd(1, 8), f.Rnd(1, 8), 7, 0, f.Rnd(-3, -1), f.Rnd(9, 31)});
+        in.args[1] = Pick(f, {0, f.Rnd(1, 400), f.Rnd(-5, 5)});
+        in.args[2] = Pick(f, {f.Rnd(0, 3), f.Rnd(0, 255), static_cast<int>(f.Bits())});
+        in.args[3] = Pick(f, {0, f.Rnd(1, 3999), f.Rnd(-3, 0)});
+        break;
+    default:
+        in.args[0] = Pick(f, {f.Rnd(-10, 1000), f.Rnd(195, 405), 400, 300, 200, 299, 399, 401, Wide(f),
+                              EvenBySize(f, 1, 1023), EvenBySize(f, 1, 1023)});
+        break;
+    }
+    return in;
+}
+
+// Before an input (a generator's own state only): what the rarer sides need. The agora's list and p; the four stock
+// words and p[8 .. 11]; the day count, a farm type and this's bytes; a few storage records whose buildings mostly pass
+// the receiver's checks for this good and value.
+void GcPlant(Feed &f, int which, const Input &in)
+{
+    if (f.Snapshot()) {
+        return;
+    }
+    if (which == kGcRestock && f.Rnd(0, 1)) {
+        *f.At<s32>(kGcListCount) = Pick(f, {f.Rnd(1, 8), f.Rnd(1, 4), 0, f.Rnd(-2, 0)});
+        for (DWORD j = 0; j < 8; ++j) {
+            *f.At<s32>(kGcList + 4 * j) = Pick(f, {0, f.Rnd(1, 22), f.Rnd(1, 22), f.Rnd(1, 30), f.Rnd(-3, -1)});
+        }
+        *f.At<u32>(kGcP) = f.Rnd(0, 2) ? 0u : static_cast<u32>(f.Rnd(1, 9));
+        f.Commit(kGcListCount, 9 * 4);
+        f.Commit(kGcP, 4);
+    }
+    if (which == kGcStock && in.inDomain && f.Rnd(0, 1)) {
+        u8 *b = Building(f, in.args[0]);
+        for (DWORD s = 0; s < 4; ++s) {
+            Set<s16>(b, 0x66 + 2 * s, static_cast<s16>(Pick(f, {0, 0, f.Rnd(1, 600), f.Rnd(-100, 100), f.Rnd(0, 250)})));
+            *f.At<u32>(kGcP + 0x20 + 4 * s) = f.Rnd(0, 2) ? 0u : static_cast<u32>(f.Rnd(1, 9));
+        }
+        f.Commit(kBuildings + static_cast<DWORD>(in.args[0]) * kBuildingSize + 0x66, 8);
+        f.Commit(kGcP + 0x20, 16);
+    }
+    if (which == kGcOrchard && in.inDomain && f.Rnd(0, 1)) {
+        *f.At<u32>(kGcDayCount) = f.Rnd(0, 4) ? 0u : 1u;
+        f.Commit(kGcDayCount, 4);
+        for (DWORD a = kGcThis - 1; a <= kGcThis + 5; ++a) {
+            *f.At<u8>(a) = static_cast<u8>(f.Rnd(0, 1) ? 0 : f.Rnd(1, 255));
+        }
+        f.Commit(kGcThis - 1, 7);
+        Set<s16>(Building(f, in.args[0]), 0x10,
+                 static_cast<s16>(Pick(f, {0x1f, 0x20, 0x21, 0x23, 0x24, 0xd9, f.Rnd(0x1e, 0xda)})));
+        f.Commit(kBuildings + static_cast<DWORD>(in.args[0]) * kBuildingSize + 0x10, 2);
+    }
+    if (which == kGcReceiver) {
+        const int n = Pick(f, {f.Rnd(1, 6), f.Rnd(1, 6), f.Rnd(1, 6), 0, f.Rnd(-2, 0), f.Rnd(7, 12)});
+        *f.At<s32>(kGcStorageHighest) = n;
+        f.Commit(kGcStorageHighest, 4);
+        const DWORD k = static_cast<DWORD>(in.args[0]);
+        for (int i = 1; i <= n && i <= 8; ++i) {
+            const DWORD rec = kStorages + static_cast<DWORD>(i) * kStorageSize;
+            u8 *st = f.At<u8>(rec);
+            const int b = f.Rnd(1, 3999), b2 = f.Rnd(1, 3999);
+            st[8] = static_cast<u8>(f.Rnd(0, 6) ? 1 : 0);
+            Set<s16>(st, 4, static_cast<s16>(f.Rnd(0, 12) ? b : Pick(f, {0, in.args[3]})));
+            *f.At<u8>(rec + 0xa + k) = static_cast<u8>(Pick(f, {0, 2, 0, 2, 1, 3}));
+            *f.At<s16>(rec + 0x34 + 2 * k) = static_cast<s16>(f.Rnd(0, 600));
+            *f.At<u8>(rec + 0xc4 + k) = static_cast<u8>(f.Rnd(0, 6) ? 7 : 6);
+            f.Commit(rec, kStorageSize);
+            f.Commit(rec + 0xa + k, 1);
+            f.Commit(rec + 0x34 + 2 * k, 2);
+            f.Commit(rec + 0xc4 + k, 1);
+            u8 *p = Building(f, b);
+            Set<s16>(p, 0x10, static_cast<s16>(f.Rnd(0, 8) ? f.Rnd(0x39, 0x3e) : f.Rnd(0, 200)));
+            p[0x44] = static_cast<u8>(f.Rnd(0, 6) ? 1 : 0);
+            Set<s16>(p, 0x20, static_cast<s16>(f.Rnd(0, 6) ? f.Rnd(1, 9) : f.Rnd(-1, 0)));
+            p[0x14] = static_cast<u8>(f.Rnd(0, 6) ? in.args[2] & 0xff : f.Rnd(0, 255));
+            p[0xda] = static_cast<u8>(f.Rnd(0, 6) ? 0 : 1);
+            Set<s16>(p, 0x40, static_cast<s16>(f.Rnd(0, 6) ? f.Rnd(200, 3000) : f.Rnd(0, 30)));
+            Set<s16>(p, 0x56, static_cast<s16>(f.Rnd(0, 6) ? f.Rnd(1, 400) : 0));
+            Set<s16>(p, 0x38, static_cast<s16>(b2));
+            Set<s16>(p, 0x114, static_cast<s16>(Pick(f, {0, f.Rnd(1, 400), f.Rnd(1, 400)})));
+            Set<s16>(p, 0x116, static_cast<s16>(f.Rnd(0, 400)));
+            f.Commit(kBuildings + static_cast<DWORD>(b) * kBuildingSize, kBuildingSize);
+            const DWORD have = kBuildings + static_cast<DWORD>(b) * kBuildingSize + 0x56 + 2 * k;
+            *f.At<s16>(have) = static_cast<s16>(f.Rnd(0, 6) ? f.Rnd(0, 300) : f.Rnd(-32768, 32767));
+            f.Commit(have, 2);
+            const DWORD workers = kBuildings + static_cast<DWORD>(b2) * kBuildingSize + 0x40;
+            *f.At<s16>(workers) = static_cast<s16>(Pick(f, {0, -1, f.Rnd(1, 20), f.Rnd(1, 20), f.Rnd(-20, 20)}));
+            f.Commit(workers, 2);
+            if (f.Rnd(0, 3) == 0) {
+                // A full chain: 15 spaces of another good with 400 each, so building_chain_needs_work finds its sum
+                // at the limit of the types 0x3d and 0x3e (15 * 400) and answers al 0.
+                Set<s16>(p, 0x10, static_cast<s16>(f.Rnd(0x3d, 0x3e)));
+                f.Commit(kBuildings + static_cast<DWORD>(b) * kBuildingSize + 0x10, 2);
+                const s16 other = static_cast<s16>(k == 1 ? 2 : 1);
+                int prev = b;
+                for (int c = 0; c < 15; ++c) {
+                    const int space = f.Rnd(1, 3999);
+                    Set<s16>(Building(f, prev), 0x3a, static_cast<s16>(space));
+                    f.Commit(kBuildings + static_cast<DWORD>(prev) * kBuildingSize + 0x3a, 2);
+                    u8 *sp = Building(f, space);
+                    Set<s16>(sp, 0x12, other);
+                    Set<s16>(sp, 0x3c, 400);
+                    Set<s16>(sp, 0x3a, 0);
+                    f.Commit(kBuildings + static_cast<DWORD>(space) * kBuildingSize + 0x12, 2);
+                    f.Commit(kBuildings + static_cast<DWORD>(space) * kBuildingSize + 0x3a, 4);
+                    prev = space;
+                }
+            }
+        }
+    }
+}
+
+template <int Which> void GcSynthetic(Feed &f)
+{
+    if (Which == kGcLayers) {
+        for (int x = -10; x <= 1000; ++x) {
+            Input in;
+            in.args[0] = x;
+            if (!f.Compare(in)) {
+                return;
+            }
+        }
+    }
+    const int states = Which == kGcReceiver ? 12 : 6;
+    const int per = Which == kGcReceiver ? 1000 : 600;
+    for (int e = 0; e < states * f.Scale(); ++e) {
+        GcState(f);
+        for (int i = 0; i < per; ++i) {
+            const Input in = GcInput(f, Which);
+            GcPlant(f, Which, in);
+            if (!f.Compare(in)) {
+                return;
+            }
+        }
+    }
+}
+template <int Which> void GcReal(Feed &f)
+{
+    for (int i = 0; i < 600 * f.Scale(); ++i) {
+        if (!f.Compare(GcInput(f, Which))) {
             return;
         }
     }
@@ -5728,6 +7048,35 @@ const core::reimpl::offline::Inputs kInputs[] = {
     {"route_reach_mask_19c", ReachBy<0x19c>, ReachReal},
     {"route_reach_mask_10c", ReachBy<0x10c>, ReachReal},
     {"route_reach_walls", ReachBy<kReachWallRule>, ReachReal},
+    {"flood_reach_17d", SpreadReachSynthetic<0x17d>, ReachReal},
+    {"flood_first_listed", SpreadListSynthetic<kSpreadListed, 0x11d>, SpreadListReal<kSpreadListed>},
+    {"flood_find_last", SpreadListSynthetic<kSpreadLast, 0x19c>, SpreadListReal<kSpreadLast>},
+    {"flood_find_first", SpreadListSynthetic<kSpreadFirst, 0x10c>, SpreadListReal<kSpreadFirst>},
+    {"flood_all", SpreadReachSynthetic<0x10c>, ReachReal},
+    {"region_label", RegionSynthetic, RegionReal},
+    {"find_best_tile", SearchSynthetic<0>, SearchReal<0>},
+    {"ring_best_tile", SearchSynthetic<1>, SearchReal<1>},
+    {"ring_free_tile", SearchSynthetic<1>, SearchReal<1>},
+    {"road_access_4", RoadWrapSynthetic, RoadWrapReal},
+    {"road_access_two", RoadWrapSynthetic, RoadWrapReal},
+    {"houses_take", HousesSynthetic<kHousesTakeFn>, HousesReal<kHousesTakeFn>},
+    {"pop_mood_change", HousesSynthetic<kHousesMood>, HousesReal<kHousesMood>},
+    {"pop_year_avg", HousesSynthetic<kHousesYear>, HousesReal<kHousesYear>},
+    {"pop_leave", HousesSynthetic<kHousesLeave>, HousesReal<kHousesLeave>},
+    {"worker_bonus", HousesSynthetic<kHousesBonus>, HousesReal<kHousesBonus>},
+    {"bld_mark_16", HousesSynthetic<kHousesMark>, HousesReal<kHousesMark>},
+    {"workers_full", HousesSynthetic<kHousesFull>, HousesReal<kHousesFull>},
+    {"walker_valid", HousesSynthetic<kHousesWalker>, HousesReal<kHousesWalker>},
+    {"value_tier", HousesSynthetic<kHousesTier>, HousesReal<kHousesTier>},
+    {"list5_has", GcSynthetic<kGcList5>, GcReal<kGcList5>},
+    {"restock_flags", GcSynthetic<kGcRestock>, GcReal<kGcRestock>},
+    {"stock_flags", GcSynthetic<kGcStock>, GcReal<kGcStock>},
+    {"goods_below", GcSynthetic<kGcBelow>, GcReal<kGcBelow>},
+    {"goods_total_5", GcSynthetic<kGcTotal>, GcReal<kGcTotal>},
+    {"progress_pct", GcSynthetic<kGcProgress>, GcReal<kGcProgress>},
+    {"orchard_flag", GcSynthetic<kGcOrchard>, GcReal<kGcOrchard>},
+    {"storage_receiver", GcSynthetic<kGcReceiver>, GcReal<kGcReceiver>},
+    {"space_layers", GcSynthetic<kGcLayers>, GcReal<kGcLayers>},
     {"formation_first_living", FirstLivingSynthetic, FirstLivingReal},
     {"event_flag_a", QuerySyntheticOf<kQueryEvent>, QueryRealOf<kQueryEvent>},
     {"event_flag_b", QuerySyntheticOf<kQueryEvent>, QueryRealOf<kQueryEvent>},
@@ -5789,6 +7138,58 @@ const core::reimpl::offline::Inputs kInputs[] = {
     {"god_can_build", QuerySyntheticOf<kQueryGod>, QueryRealOf<kQueryGod>},
     {"class_cost", QuerySyntheticOf<kQueryEstimate>, QueryRealOf<kQueryEstimate>},
     {"goods_god_wait", QuerySyntheticOf<kQueryGood>, QueryRealOf<kQueryGood>},
+    // The month's, the year's and the tick's jobs (offline_periodic_inputs.cpp; the overall rating and the houses'
+    // population on the event loop's state, which fills the ratings and the buildings they read).
+    {"month_stats_roll", PeriodicSyntheticOf<kPeriodicCity>, PeriodicRealOf<kPeriodicCity>},
+    {"rating_overall", RatingOverallSynthetic, LoopNoArgumentsReal},
+    {"houses_pop_sum", LoopNoArgumentsSynthetic, LoopNoArgumentsReal},
+    {"pop_req_yearly", LoopNoArgumentsSynthetic, LoopNoArgumentsReal},
+    {"pay_wages", PeriodicSyntheticOf<kPeriodicCity>, PeriodicRealOf<kPeriodicCity>},
+    {"year_wages_roll", PeriodicSyntheticOf<kPeriodicCity>, PeriodicRealOf<kPeriodicCity>},
+    {"year_roll_pair", PeriodicSyntheticOf<kPeriodicCity>, PeriodicRealOf<kPeriodicCity>},
+    {"year_roll_e4", PeriodicSyntheticOf<kPeriodicCity>, PeriodicRealOf<kPeriodicCity>},
+    {"year_roll_b1a8", PeriodicSyntheticOf<kPeriodicCity>, PeriodicRealOf<kPeriodicCity>},
+    {"year_roll_aef4", PeriodicSyntheticOf<kPeriodicCity>, PeriodicRealOf<kPeriodicCity>},
+    {"year_totals", PeriodicSyntheticOf<kPeriodicCity>, PeriodicRealOf<kPeriodicCity>},
+    {"pop_record_month", PeriodicSyntheticOf<kPeriodicCity>, PeriodicRealOf<kPeriodicCity>},
+    {"govern_months", PeriodicSyntheticOf<kPeriodicCity>, PeriodicRealOf<kPeriodicCity>},
+    {"tick_cycles", PeriodicSyntheticOf<kPeriodicCity>, PeriodicRealOf<kPeriodicCity>},
+    {"orchards_tick", PeriodicSyntheticOf<kPeriodicOrchards>, PeriodicRealOf<kPeriodicOrchards>},
+    {"orchard_age_dec", PeriodicSyntheticOf<kPeriodicOrchardOne>, PeriodicRealOf<kPeriodicOrchardOne>},
+    {"orchards_season", PeriodicSyntheticOf<kPeriodicOrchards>, PeriodicRealOf<kPeriodicOrchards>},
+    {"orchard_reset", PeriodicSyntheticOf<kPeriodicOrchardOne>, PeriodicRealOf<kPeriodicOrchardOne>},
+    {"gods_four_sanct", PeriodicSyntheticOf<kPeriodicGods>, PeriodicRealOf<kPeriodicGods>},
+    {"bld85_cost_share", PeriodicSyntheticOf<kPeriodicCost>, PeriodicRealOf<kPeriodicCost>},
+    {"unrest_level", PeriodicSyntheticOf<kPeriodicUnrest>, PeriodicRealOf<kPeriodicUnrest>},
+    {"year_cycle_chk", PeriodicSyntheticOf<kPeriodicYearObject>, PeriodicRealOf<kPeriodicYearObject>},
+    {"city_ratio_low", PeriodicSyntheticOf<kPeriodicCityRecord>, PeriodicRealOf<kPeriodicCityRecord>},
+    {"tier_income", PeriodicSyntheticOf<kPeriodicTierObject>, PeriodicRealOf<kPeriodicTierObject>},
+    {"tier_popularity", PeriodicSyntheticOf<kPeriodicTierObject>, PeriodicRealOf<kPeriodicTierObject>},
+    {"fig_target_near", TargetNearSynthetic, TargetNearReal},
+    {"fig_target_at", TargetAtSynthetic, TargetAtReal},
+    {"fig_face_target", TargetFaceSynthetic, TargetFaceReal},
+    {"fig_route_dir", PeriodicSyntheticOf<kPeriodicFigure>, PeriodicRealOf<kPeriodicFigure>},
+    {"form_near_bld", FormationNearSynthetic, FormationNearReal},
+    {"fig_nearest_of8", PointsSynthetic, PointsReal},
+    {"monster_kind", PeriodicSyntheticOf<kPeriodicMonster>, PeriodicRealOf<kPeriodicMonster>},
+    {"fig_near_kind35", TargetNear35Synthetic, TargetNear35Real},
+    {"fig_near_reach", WarReachSynthetic, WarReachReal},
+    {"best_of5", PeriodicSyntheticOf<kPeriodicBest5>, PeriodicRealOf<kPeriodicBest5>},
+    {"fig_free_water", FreeWaterSynthetic, FreeWaterReal},
+    {"roam_adj_roads", RoamSidesSynthetic, RoamSidesReal},
+    {"undo_time", PeriodicSyntheticOf<kPeriodicUndo>, PeriodicRealOf<kPeriodicUndo>},
+    {"event_is_kind1", PeriodicSyntheticOf<kPeriodicEvent>, PeriodicRealOf<kPeriodicEvent>},
+    {"event_kind1_on", PeriodicSyntheticOf<kPeriodicEvent>, PeriodicRealOf<kPeriodicEvent>},
+    {"event_field_2e", PeriodicSyntheticOf<kPeriodicEvent>, PeriodicRealOf<kPeriodicEvent>},
+    {"event_kind4_on", PeriodicSyntheticOf<kPeriodicEvent>, PeriodicRealOf<kPeriodicEvent>},
+    {"god_base_value", PeriodicSyntheticOf<kPeriodicGod>, PeriodicRealOf<kPeriodicGod>},
+    {"god_value_flag", PeriodicSyntheticOf<kPeriodicGod>, PeriodicRealOf<kPeriodicGod>},
+    {"bld_type_2c_85", PeriodicSyntheticOf<kPeriodicBuildingType>, PeriodicRealOf<kPeriodicBuildingType>},
+    {"bld_type_29_36", PeriodicSyntheticOf<kPeriodicBuildingType>, PeriodicRealOf<kPeriodicBuildingType>},
+    {"bld_type_set_4f", PeriodicSyntheticOf<kPeriodicBuildingType>, PeriodicRealOf<kPeriodicBuildingType>},
+    {"bld_house_lived", PeriodicSyntheticOf<kPeriodicBuildingType>, PeriodicRealOf<kPeriodicBuildingType>},
+    {"fig_route_ahead", PeriodicSyntheticOf<kPeriodicFigure>, PeriodicRealOf<kPeriodicFigure>},
+    {"fig_kind_pct", PeriodicSyntheticOf<kPeriodicFigure>, PeriodicRealOf<kPeriodicFigure>},
 };
 const int kInputCount = static_cast<int>(sizeof kInputs / sizeof kInputs[0]);
 
@@ -5814,7 +7215,9 @@ const core::reimpl::offline::CalleeArgs kCalleeArgs[] = {
     {"city_can_export_goods", 2}, // 0x5b92e0 (city, good); 8 after it (0x5b977e)
     {"map_road_tile_near", 4},    // 0x4a3a20 (x, y, size, radius); 0x10 after it (0x4cfe0f)
     {"population_add", 1},        // 0x567650 (people); its caller pops the one dword after it (0x5675f8)
-    {"figure_stat", 2},           // 0x4e1b20 (figure, item); 8 after it (0x4dcd92)
+    {"figure_stat", 2},
+    {"figure_find_target", 2},    // 0x4e1670 (figure, limit); 0xc after it (0x4d26f2 takes 0x18 for both calls)
+    {"flood_from_tile", 2},       // 0x58d500 (x, y); 8 after it (0x4a4107)           // 0x4e1b20 (figure, item); 8 after it (0x4dcd92)
     {"footprint_tile_test", 5},     // 0x4a4e70 (x, y, 1, size, index)
     {"foreign_city_index", 1},      // 0x5b9350 (value)
     {"foreign_city_flag", 1},       // 0x5b93a0 (index)
@@ -5826,6 +7229,11 @@ const core::reimpl::offline::CalleeArgs kCalleeArgs[] = {
     {"god_sanctuary_active", 0, core::reimpl::offline::CalleeThis::kCompared}, // 0x4e9440: no arguments, hands this on
     {"gods_may_fight", 2, core::reimpl::offline::CalleeThis::kCompared},       // 0x4ee5b0 (first, second): ret 8 (0x4ee62b), hands this on
     {"hero_monster_check", 2},    // 0x4fcd60 (hero, monster); 8 after it (0x4d5454)
+    // The callers set ecx to a fixed object (0x69d980) that the method does not read.
+    {"edge_step_418b00", 1, core::reimpl::offline::CalleeThis::kNotRead}, // 0x418b00 (tile): ret 4 (0x418b21)
+    {"houses_remove_people", 2}, // 0x487020 (people, flag); its caller takes 0xc off after the next call (0x566e28)
+    // The caller sets ecx to 0xdb68aa (0x48d22a) and hands it on; neither 0x4a9680 nor 0x4a9590 reads it.
+    {"building_is_farm_4a9680", 1, core::reimpl::offline::CalleeThis::kNotRead}, // 0x4a9680 (building): ret 4
 };
 const int kCalleeArgCount = static_cast<int>(sizeof kCalleeArgs / sizeof kCalleeArgs[0]);
 
@@ -5887,11 +7295,40 @@ const core::reimpl::offline::ThisObjects kObjectRows[] = {
     {"hero_can_build", 0xf0e4e8, 28, 8},
     {"monster_on_land", 0xfe43f0, 32, 18},
     {"god_can_build", 0xef5dd8, 52, 14},
+    // Three fixed objects: the year's (0x565a80's callers set ecx to 0xfe6908), the city's (0xfe6a58) and the
+    // tiers' (0xff80d0).
+    {"year_cycle_chk", 0xfe6908, 0, 1},
+    {"city_ratio_low", 0xfe6a58, 0, 1},
+    {"tier_income", 0xff80d0, 0, 1},
+    {"tier_popularity", 0xff80d0, 0, 1},
+    // A monster kind's record (0x52f150 reads only its first dword): the callers' this is 0xfe43f0 + 32 times a
+    // figure's +0xb.
+    {"monster_kind", 0xfe43f0, 32, 256},
+    {"event_is_kind1", 0x9173f4, 124, 150},
+    {"event_kind1_on", 0x9173f4, 124, 150},
+    {"event_field_2e", 0x9173f4, 124, 150},
+    {"event_kind4_on", 0x9173f4, 124, 150},
+    {"god_base_value", 0xef5dd8, 52, 14},
+    {"god_value_flag", 0xef5dd8, 52, 14},
+    // orchard_flag (0x4a98c0): its one call site sets ecx to 0xdb68aa (0x48d22a), a small table of the day the
+    // method reads from this - 1 to this + 5 (the generators set those seven bytes).
+    {"orchard_flag", 0xdb68aa, 0, 1},
 };
 // A message, 60 bytes: 0x47581c and nine more give a record of the messages' list, 0x5219d2 may give one of its
 // caller's. Of the message only the word at +0x28 is read.
 const core::reimpl::offline::BufferArg kBufferRows[] = {
     {"event_of_message", 0, 60, QueryMessageFill},
+    {"best_of5", 0, 20, Best5Fill}, // five ints on the caller's stack
+    // The lists of the three list fills (their third argument). The callers hand in a local array of their own stack
+    // (0x48a4f0, 0x4d0765, 0x48a4cc), a list of the game's
+    // data (0xb16bb4, 0xdb6bb4, from 0xa3fdc4) or one their own caller gave them (0x4d7d10): the generators hand in a
+    // buffer of 4000 entries (SpreadListFill), the most a caller gives.
+    {"flood_first_listed", 2, kSpreadListBytes, SpreadListFill},
+    {"flood_find_last", 2, kSpreadListBytes, SpreadListFill},
+    {"flood_find_first", 2, kSpreadListBytes, SpreadListFill},
+    // list5_has (0x40d820): its callers hand in five dwords of their caller's stack (0x40a6f5, 0x495caa, 0x56f516
+    // through 0x40ead0), cleared to -1 and filled with goods.
+    {"list5_has", 2, 20, List5Fill},
 };
 
 } // namespace
@@ -6000,6 +7437,11 @@ const int kEndsDomainCount = static_cast<int>(sizeof kEndsDomainRows / sizeof kE
 const core::reimpl::offline::UnreachedMark kUnreachedMarks[] = {
     {"route_flood_b", 7},
     {"route_flood_b", 13},
+    // orchard_flag (0x4a98c0): the jump past the table (0x4a98ff) and the table's default (0x4a9935). The farm test
+    // before them (0x4a9680 through 0x4a9590, still the original) says yes only for six types, each with its own place
+    // in the table, and the same type word is read with nothing written in between.
+    {"orchard_flag", 13},
+    {"orchard_flag", 14},
 };
 const int kUnreachedMarkCount = static_cast<int>(sizeof kUnreachedMarks / sizeof kUnreachedMarks[0]);
 

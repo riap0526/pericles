@@ -47,6 +47,7 @@ See **[CHANGELOG.md](CHANGELOG.md)** for what changed in each release.
 - **Options window** (F6) with the game's settings and Pericles's together.
 - **Key rebinding** for almost every key, with two keys per action, and **overlay keys**.
 - **Esc closes windows** and opens a **Pause menu** in the city.
+- **Better saved game management:** a bigger load, save and delete window with sorting and a filter, a preview of the selected game (its map, date, population and funds), copy and paste in the name box, and deleted games go to the Recycle Bin.
 - **Difficulty and auto defend** in Options, too.
 - **Steady game speed:** a big city at a high resolution no longer runs slower than the speed you set, and 100 % is a steady speed, one step above 90 %, instead of as fast as your computer can draw.
 - **Sound:** a master volume, music and sounds that pause while you're switched away, ambient sounds at a steady rate, and the game's 3D nature sounds without the stutters they caused.
