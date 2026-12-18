@@ -9,6 +9,11 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - **A bigger window for loading, saving and deleting games.** It shows 20 saved games at a time, newest first or by name, with a filter box, and each file's name and save time on the right. Saving starts with your city's name, and names can be up to 50 letters. Deleted games go to the Recycle Bin.
 - **The load and save window shows the selected game's map, date, population and funds.** The map is drawn as the side panel's small map draws it, next to the city's name and the adventure. The file is read in the background, and the saved games are unchanged.
 - **Copy and paste text in the load and save window's name and filter boxes.** Ctrl+A selects everything; Ctrl+C, Ctrl+X and Ctrl+V (or Ctrl+Insert, Shift+Delete and Shift+Insert) use the Windows clipboard.
+- **Autosave settings: how often and how many.** Options > General has two new autosave settings: save the city every 1, 2, 3, 6 or 12 months, and keep 2 to 10 autosaves. They are numbered, and _1 is always the newest. The save at the start of a mission keeps older copies too, as -old1 and -old2.
+
+### Changed
+
+- **Autosave speed.** An autosave takes about 0.02 seconds instead of a third to half a second, so the game no longer stops for a moment. The original game reads it.
 
 ### Fixed
 
@@ -17,6 +22,8 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 ### Upgrade notes
 
 - New setting: `save_window_sort` in `[ui]`. It takes its default when it is missing; no setting was renamed.
+- New settings: `autosave_interval` and `autosave_count` in `[gameplay]`. They take their defaults when they are missing; no setting was renamed.
+- The regular autosaves now have numbered names (`autosave_history_1.sav`, `_2` and so on) instead of `autosave_history.sav`. Without Pericles, the game writes its own names again.
 
 ## 0.2.0 (2026-12-04)
 

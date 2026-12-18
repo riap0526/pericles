@@ -81,6 +81,7 @@ set(GAME_SOURCES
     src/games/zeus/options_entry.cpp
     src/games/zeus/options_original.cpp
     src/games/zeus/message_list.cpp
+    src/games/zeus/autosave.cpp
     src/games/zeus/people_room.cpp
     src/games/zeus/preview_colors.cpp
     src/games/zeus/display_options.cpp

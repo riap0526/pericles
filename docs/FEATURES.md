@@ -69,6 +69,8 @@ Everything here works in *Zeus* and in *Poseidon* alike.
   - *Difficulty* (Beginner to Olympian) changes at once, one level at a time, as the game itself does it. The episode's result counts the lowest difficulty you played it at: once you lower it, raising it again later does not change that.
   - *Auto defend*: when enemies come, your soldiers gather and march out by themselves. It can't be changed while enemies are attacking.
 
+- **Autosave settings** (Options > General, after the game's own Autosave switch). *How often*: every 1, 2, 3, 6 or 12 months (6, twice a year, is the original). *How many*: 2 to 10 autosaves (default 5). They are numbered: `autosave_history_1.sav` (or `autosave_1.sav` outside an adventure) is always the newest, `_2` the one before it, and the oldest one past the number is deleted. *Resume Adventure* opens the newest. The save at the start of a mission keeps its name, `autosave_replay.sav`, and its older copies are `-old1`, `-old2` and so on. Autosaves are written with a faster compression in the same format, so the game no longer stops for a third to half a second each time; your own saves use the game's compression as before. The original game reads all of them.
+
 - **New players start at 80 % game speed and 50 % scroll speed** (the original defaults are 90 % and 60 %), which work better with smooth scrolling. If you have played before, your settings stay the same.
 
 - **Intro movie**: play it (default) or skip it (Options > General). The game's own files are not changed.

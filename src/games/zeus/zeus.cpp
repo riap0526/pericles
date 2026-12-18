@@ -18,6 +18,7 @@
 #include "games/zeus/fullscreen.h"
 #include "games/zeus/intro.h"
 #include "games/zeus/keys.h"
+#include "games/zeus/autosave.h"
 #include "games/zeus/message_list.h"
 #include "games/zeus/people_room.h"
 #include "games/zeus/options_entry.h"
@@ -134,6 +135,7 @@ bool ApplyResolution(int, const char *, bool initial)
 extern "C" void zeus_register_settings(void)
 {
     zeus::timing::RegisterSettings(); // [gameplay] keep_speed, full_speed, simulate_while_scrolling
+    zeus::autosave::RegisterSettings(); // [gameplay] autosave_interval, autosave_count
     zeus::message_list::RegisterSettings(); // [gameplay] message_list_full
     zeus::diag::RegisterSettings();   // retires [debug] draw_census
     zeus::state_check::RegisterSettings(); // [debug] state_check
@@ -180,6 +182,8 @@ extern "C" void zeus_attach(void)
     core::display::SetKeyFilter(&KeyFilter);
     core_log("zeus: F5 and Alt+Enter switch between full screen and a window (the game's own F5 is not used)");
     zeus::timing::Attach(); // frames follow the display, the simulation pace, figure animations
+    // After timing, which checks sim_after_tick's first bytes (our hook changes them).
+    zeus::autosave::Attach(); // [gameplay] autosave_interval, autosave_count; the autosave's faster compression
     zeus::diag::Attach();   // state line, panel sections, game end, layout logs
     zeus::state_check::Attach(); // [debug] state_check: drawings that do not count leave the save data as it was
     zeus::intro::Attach();       // [ui] intro_movie (before game_main reaches the movie)
