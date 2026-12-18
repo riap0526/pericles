@@ -36,6 +36,10 @@
 #include "games/zeus/reimpl/war_and_moves.h"
 #include "games/zeus/reimpl/undo_countdown.h"
 #include "games/zeus/reimpl/year_month_counters.h"
+#include "games/zeus/reimpl/house_day_jobs.h"
+#include "games/zeus/reimpl/city_event_methods.h"
+#include "games/zeus/reimpl/legion_figure_jobs.h"
+#include "games/zeus/reimpl/terrain_context.h"
 #if defined(ZEUS_MATCHED)
 #include "games/zeus/reimpl/matched/matched.h"
 #endif
@@ -175,7 +179,19 @@
         &::zeus::reimpl::kList5Has, &::zeus::reimpl::kAgoraRestockFlags, &::zeus::reimpl::kAgoraStockFlags, \
         &::zeus::reimpl::kBuildingGoodsBelow, &::zeus::reimpl::kBuildingGoodsTotal5, \
         &::zeus::reimpl::kBuildingProgressPercent, &::zeus::reimpl::kOrchardSeasonFlag, \
-        &::zeus::reimpl::kStorageFindReceiver
+        &::zeus::reimpl::kStorageFindReceiver, &::zeus::reimpl::kHouseServiceDecay, \
+        &::zeus::reimpl::kHouseWaterFlagsReset, &::zeus::reimpl::kBuildingDesirabilityUpdate, \
+        &::zeus::reimpl::kHouseListFill, &::zeus::reimpl::kBuildingTimerTick, \
+        &::zeus::reimpl::kGranaryStocksCalculate, &::zeus::reimpl::kBuildingUnlinkFigure, \
+        &::zeus::reimpl::kCitiesYearClear, &::zeus::reimpl::kYearResetCounters, \
+        &::zeus::reimpl::kCityCoverageStatsA, &::zeus::reimpl::kCityCoverageStatsB, \
+        &::zeus::reimpl::kCityAddFavor, &::zeus::reimpl::kCityFavorDrift, &::zeus::reimpl::kCityValueSub, \
+        &::zeus::reimpl::kCityValueMove, &::zeus::reimpl::kQueuedRecordsAdd, &::zeus::reimpl::kRouteFind, \
+        &::zeus::reimpl::kEventNextKind4, &::zeus::reimpl::kInvasionEventNext, \
+        &::zeus::reimpl::kFormationLegionTotals, &::zeus::reimpl::kLegionDamageDecrease, \
+        &::zeus::reimpl::kLegionMaxFiguresSet, &::zeus::reimpl::kFormationUpdateDirections, \
+        &::zeus::reimpl::kFigureUnlinkTarget, &::zeus::reimpl::kFigureScratchClear, \
+        &::zeus::reimpl::kTerrainImageContextGet
 
 // The matched functions (matched/) are in this build only with ZEUS_MATCHED: ddraw.dll when the build option is on,
 // the offline comparison always.

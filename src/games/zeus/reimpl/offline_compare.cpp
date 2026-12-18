@@ -40,6 +40,10 @@ int main()
         zeus::reimpl::offline::kEndsDomainCount,
         zeus::reimpl::offline::kUnreachedMarks,
         zeus::reimpl::offline::kUnreachedMarkCount,
+        zeus::reimpl::offline::kPairedArgs,
+        zeus::reimpl::offline::kPairedArgCount,
+        zeus::reimpl::offline::kArgEntries,
+        zeus::reimpl::offline::kArgEntryCount,
     };
     return core::reimpl::offline::Main(game);
 }

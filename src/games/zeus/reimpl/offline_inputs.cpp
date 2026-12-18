@@ -68,6 +68,7 @@
 #include "games/zeus/reimpl/population_houses.h"
 #include "games/zeus/reimpl/route_reach.h"
 #include "games/zeus/reimpl/offline_periodic_inputs.h"
+#include "games/zeus/reimpl/offline_pointer_inputs.h"
 #include "games/zeus/reimpl/offline_query_inputs.h"
 #include "games/zeus/reimpl/routing_path.h"
 #include "games/zeus/reimpl/storage_goods.h"
@@ -7190,6 +7191,37 @@ const core::reimpl::offline::Inputs kInputs[] = {
     {"bld_house_lived", PeriodicSyntheticOf<kPeriodicBuildingType>, PeriodicRealOf<kPeriodicBuildingType>},
     {"fig_route_ahead", PeriodicSyntheticOf<kPeriodicFigure>, PeriodicRealOf<kPeriodicFigure>},
     {"fig_kind_pct", PeriodicSyntheticOf<kPeriodicFigure>, PeriodicRealOf<kPeriodicFigure>},
+    // The jobs that write through pointers into the game's tables (offline_pointer_inputs.cpp).
+    {"house_svc_decay", PointerSyntheticOf<kPointerHouses>, PointerRealOf<kPointerHouses>},
+    {"house_water_reset", PointerSyntheticOf<kPointerHouses>, PointerRealOf<kPointerHouses>},
+    {"bld_desirability", PointerSyntheticOf<kPointerHouses>, PointerRealOf<kPointerHouses>},
+    {"house_list_fill", PointerSyntheticOf<kPointerHouses>, PointerRealOf<kPointerHouses>},
+    {"bld_timer_tick", PointerSyntheticOf<kPointerHouses>, PointerRealOf<kPointerHouses>},
+    {"year_reset_counters", PointerSyntheticOf<kPointerHouses>, PointerRealOf<kPointerHouses>},
+    {"coverage_a", PointerSyntheticOf<kPointerCoverage>, PointerRealOf<kPointerCoverage>},
+    {"coverage_b", PointerSyntheticOf<kPointerCoverageB>, PointerRealOf<kPointerCoverageB>},
+    {"granary_stocks", PointerSyntheticOf<kPointerGranaries>, PointerRealOf<kPointerGranaries>},
+    {"bld_unlink_fig", PointerSyntheticOf<kPointerUnlink>, PointerRealOf<kPointerUnlink>},
+    {"cities_year_clear", PointerSyntheticOf<kPointerCitiesYear>, PointerRealOf<kPointerCitiesYear>},
+    {"year_roll_block", PointerSyntheticOf<kPointerYearBlock>, PointerRealOf<kPointerYearBlock>},
+    {"city_add_favor", PointerSyntheticOf<kPointerCity>, PointerRealOf<kPointerCity>},
+    {"city_favor_drift", PointerSyntheticOf<kPointerCity>, PointerRealOf<kPointerCity>},
+    {"city_value_sub", PointerSyntheticOf<kPointerCity>, PointerRealOf<kPointerCity>},
+    {"city_value_move", PointerSyntheticOf<kPointerCity>, PointerRealOf<kPointerCity>},
+    {"queued_add", PointerSyntheticOf<kPointerQueue>, PointerRealOf<kPointerQueue>},
+    {"route_find", PointerSyntheticOf<kPointerRoutes>, PointerRealOf<kPointerRoutes>},
+    {"event_next_kind4", PointerSyntheticOf<kPointerEvents>, PointerRealOf<kPointerEvents>},
+    {"invasion_next", PointerSyntheticOf<kPointerInvasion>, PointerRealOf<kPointerInvasion>},
+    {"legion_totals", PointerSyntheticOf<kPointerArmies>, PointerRealOf<kPointerArmies>},
+    {"legion_damage_dec", PointerSyntheticOf<kPointerFigures>, PointerRealOf<kPointerFigures>},
+    {"legion_max_figs", PointerSyntheticOf<kPointerArmies>, PointerRealOf<kPointerArmies>},
+    {"formation_dirs", PointerSyntheticOf<kPointerArmies>, PointerRealOf<kPointerArmies>},
+    {"fig_unlink_target", PointerSyntheticOf<kPointerUnlinkTarget>, PointerRealOf<kPointerUnlinkTarget>},
+    {"fig_scratch_clear", PointerSyntheticOf<kPointerScratch>, PointerRealOf<kPointerScratch>},
+    {"terrain_img_ctx", PointerSyntheticOf<kPointerTerrain>, PointerRealOf<kPointerTerrain>},
+    {"tile_nb_invert", PointerSyntheticOf<kPointerNeighbours>, PointerRealOf<kPointerNeighbours>},
+    {"tile_nb_normalize", PointerSyntheticOf<kPointerNeighbours>, PointerRealOf<kPointerNeighbours>},
+    {"msg_delays_dec", PointerSyntheticOf<kPointerMessages>, PointerRealOf<kPointerMessages>},
 };
 const int kInputCount = static_cast<int>(sizeof kInputs / sizeof kInputs[0]);
 
@@ -7313,6 +7345,16 @@ const core::reimpl::offline::ThisObjects kObjectRows[] = {
     // orchard_flag (0x4a98c0): its one call site sets ecx to 0xdb68aa (0x48d22a), a small table of the day the
     // method reads from this - 1 to this + 5 (the generators set those seven bytes).
     {"orchard_flag", 0xdb68aa, 0, 1},
+    // The foreign cities' methods (their callers: a city of the 22 from 0x8fbac0), the queue of records (0x7796d0),
+    // the routes (0x9034f8) and the events' list (0x9173f0), as their call sites set ecx.
+    {"city_add_favor", 0x8fbac0, 0x23c, 22},
+    {"city_favor_drift", 0x8fbac0, 0x23c, 22},
+    {"city_value_sub", 0x8fbac0, 0x23c, 22},
+    {"city_value_move", 0x8fbac0, 0x23c, 22},
+    {"queued_add", 0x7796d0, 0, 1},
+    {"route_find", 0x9034f8, 0, 1},
+    {"event_next_kind4", 0x9173f0, 0, 1},
+    {"invasion_next", 0x9173f0, 0, 1},
 };
 // A message, 60 bytes: 0x47581c and nine more give a record of the messages' list, 0x5219d2 may give one of its
 // caller's. Of the message only the word at +0x28 is read.
@@ -7329,6 +7371,8 @@ const core::reimpl::offline::BufferArg kBufferRows[] = {
     // list5_has (0x40d820): its callers hand in five dwords of their caller's stack (0x40a6f5, 0x495caa, 0x56f516
     // through 0x40ead0), cleared to -1 and filled with goods.
     {"list5_has", 2, 20, List5Fill},
+    // queued_add (0x42eec0): the record to add, 16 bytes its callers build on their own stack.
+    {"queued_add", 0, 16, QueueRecordFill},
 };
 
 } // namespace
@@ -7444,5 +7488,45 @@ const core::reimpl::offline::UnreachedMark kUnreachedMarks[] = {
     {"orchard_flag", 14},
 };
 const int kUnreachedMarkCount = static_cast<int>(sizeof kUnreachedMarks / sizeof kUnreachedMarks[0]);
+
+namespace {
+
+// terrain_img_ctx (0x4a6920): the table, its count, the variant and the direction come only as the 32 call sites give
+// them, 13 rows (pushed as direction, variant, count, table). The variant is -1, 0 (ebx cleared before the call), or a
+// byte of the map. The same rows as the generator's (offline_pointer_inputs.cpp, kContextCalls).
+constexpr core::reimpl::offline::PairedValue kMinusOneCell{-1, -1}, kZeroCell{0, 0}, kByteCell{0, 255};
+constexpr core::reimpl::offline::PairedValue kTerrainContextRows[] = {
+    {0x5e92b8, 0x5e92b8}, {0x2f, 0x2f}, kMinusOneCell, {0, 0}, // 0x418d99, 0x418e0d, 0x418ecc, 0x418f43, 0x419446
+    {0x636d38, 0x636d38}, {0x1a, 0x1a}, kMinusOneCell, {0, 0}, // 0x49c105, 0x51f8a3
+    {0x636d38, 0x636d38}, {0x1a, 0x1a}, kByteCell,     {1, 1}, // 0x49efcc, 0x52104c
+    {0x636be0, 0x636be0}, {0x11, 0x11}, kMinusOneCell, {0, 0}, // 0x49e652
+    {0x636be0, 0x636be0}, {0x11, 0x11}, kByteCell,     {0, 0}, // 0x5205ce
+    {0x635740, 0x635740}, {0x18, 0x18}, kZeroCell,     {1, 1}, // 0x49e9d7, 0x520bd2
+    {0x634c00, 0x634c00}, {0x30, 0x30}, kByteCell,     {0, 0}, // 0x49ec24, 0x520cdb, 0x521187
+    {0x6375b0, 0x6375b0}, {0x20, 0x20}, kByteCell,     {0, 0}, // 0x49f323, 0x520985
+    {0x637830, 0x637830}, {0x30, 0x30}, kByteCell,     {0, 0}, // 0x49f37f, 0x49f41f, 0x49f471, 0x5209e3, 0x520a83, 0x520ad6
+    {0x636820, 0x636820}, {0x30, 0x30}, kMinusOneCell, {0, 0}, // 0x49fa9d, 0x49fc7a, 0x49fdf2
+    {0x6371f0, 0x6371f0}, {0x30, 0x30}, kMinusOneCell, {0, 0}, // 0x4a02c2, 0x4a025a
+    {0x637098, 0x637098}, {0x11, 0x11}, kMinusOneCell, {0, 0}, // 0x4a028e, 0x4a03a6
+    {0x634fc0, 0x634fc0}, {0x30, 0x30}, kByteCell,     {0, 0}, // 0x520872
+};
+const core::reimpl::offline::PairedArgs kPairedArgRows[] = {
+    {"terrain_img_ctx", {0, 1, 2, 3}, 4, kTerrainContextRows,
+     static_cast<int>(sizeof kTerrainContextRows / sizeof kTerrainContextRows[0] / 4)},
+};
+
+// The two event searches (0x46d3e0, 0x46d520) are called in loops: first with 0, then with the event the previous call
+// returned; the first argument is never anything else. The events: 150 of 0x7c from 0x9173f4.
+const core::reimpl::offline::ArgEntries kArgEntryRows[] = {
+    {"event_next_kind4", 0, 0x9173f4, 0x7c, 150, true},
+    {"invasion_next", 0, 0x9173f4, 0x7c, 150, true},
+};
+
+} // namespace
+
+const core::reimpl::offline::PairedArgs *const kPairedArgs = kPairedArgRows;
+const int kPairedArgCount = static_cast<int>(sizeof kPairedArgRows / sizeof kPairedArgRows[0]);
+const core::reimpl::offline::ArgEntries *const kArgEntries = kArgEntryRows;
+const int kArgEntryCount = static_cast<int>(sizeof kArgEntryRows / sizeof kArgEntryRows[0]);
 
 } // namespace zeus::reimpl::offline

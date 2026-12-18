@@ -105,6 +105,11 @@
 #               storage space), on a copy of the game's address range with fake callees: hand-written cases, every
 #               entry of the jump tables, random states against a second model (eax, memory, the callees' calls),
 #               only the declared bytes written, every branch mark reached (no DLL)
+#   test_pointer_jobs games/zeus/reimpl/house_day_jobs, city_event_methods, legion_figure_jobs, terrain_context: the
+#               buildings' daily and yearly jobs, the foreign cities', the queue's, the routes' and the events'
+#               methods, the legions and figures, the terrain chooser (and the matched year block, neighbour flags and
+#               message delays), on a copy of the game's address range: hand-written cases, random states against a
+#               second model (eax, memory), only the declared bytes written, every branch mark reached (no DLL)
 #   test_event_loop_helpers games/zeus/reimpl/event_loop_helpers: the helpers the event loop reaches (the flags of
 #               the tiles around the current tile, a point in the map, a tile's desirability class, a storage
 #               building's pool, figures' fields, the monthly finance and ratings, small tests) on a copy of the game's
@@ -163,6 +168,7 @@ Run 'test_route_flood' 'emulated' @()
 Run 'test_tile_search' 'emulated' @()
 Run 'test_population_houses' 'emulated' @()
 Run 'test_goods_checks' 'emulated' @()
+Run 'test_pointer_jobs' 'emulated' @()
 Run 'test_event_loop_helpers' 'emulated' @()
 Run 'test_event_shared_helpers' 'emulated' @()
 Run 'test_event_queries' 'emulated' @()

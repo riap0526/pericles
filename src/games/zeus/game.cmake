@@ -55,6 +55,10 @@ set(GAME_SOURCES
     src/games/zeus/reimpl/tile_search.cpp
     src/games/zeus/reimpl/population_houses.cpp
     src/games/zeus/reimpl/goods_checks.cpp
+    src/games/zeus/reimpl/house_day_jobs.cpp
+    src/games/zeus/reimpl/city_event_methods.cpp
+    src/games/zeus/reimpl/legion_figure_jobs.cpp
+    src/games/zeus/reimpl/terrain_context.cpp
     src/games/zeus/anim_clock.cpp
     src/games/zeus/diag.cpp
     src/games/zeus/state_check.cpp
@@ -391,6 +395,32 @@ macro(game_add_tests)
     target_include_directories(test_goods_checks PRIVATE src)
     target_link_options(test_goods_checks PRIVATE -static)
     target_link_libraries(test_goods_checks PRIVATE minhook)
+    # games/zeus/reimpl/house_day_jobs, city_event_methods, legion_figure_jobs, terrain_context: the daily and yearly
+    # jobs of the buildings, the foreign cities', the queue's, the routes' and the events' methods, the legions and
+    # figures, the terrain chooser, on a copy of the game's address range, against the results the disassembly gives
+    # and a second model; only the declared bytes change; every branch mark reached (no game, no DLL).
+    add_executable(test_pointer_jobs src/games/zeus/reimpl/test_pointer_jobs.cpp
+        src/games/zeus/reimpl/house_day_jobs.cpp src/games/zeus/reimpl/city_event_methods.cpp
+        src/games/zeus/reimpl/legion_figure_jobs.cpp src/games/zeus/reimpl/terrain_context.cpp
+        src/games/zeus/reimpl/calc_direction.cpp src/games/zeus/reimpl/building_day.cpp
+        src/games/zeus/reimpl/building_queries.cpp src/games/zeus/reimpl/desirability_rect.cpp
+        src/games/zeus/reimpl/routing_path.cpp src/games/zeus/reimpl/storage_goods.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/day_slot_helpers.cpp
+        src/games/zeus/reimpl/warning_checks.cpp src/games/zeus/reimpl/agora_vendor.cpp
+        src/games/zeus/reimpl/trade_helpers.cpp src/games/zeus/reimpl/figure_errands.cpp
+        src/games/zeus/reimpl/figure_carriers.cpp src/games/zeus/reimpl/figure_moves.cpp
+        src/games/zeus/reimpl/figure_targets.cpp src/games/zeus/reimpl/figure_goods.cpp
+        src/games/zeus/reimpl/route_reach.cpp src/games/zeus/reimpl/event_loop_helpers.cpp
+        src/games/zeus/reimpl/event_shared_helpers.cpp src/games/zeus/reimpl/event_queries.cpp
+        src/games/zeus/reimpl/adventure_queries.cpp src/games/zeus/reimpl/year_month_counters.cpp
+        src/games/zeus/reimpl/season_and_city.cpp src/games/zeus/reimpl/event_god_queries.cpp
+        src/games/zeus/reimpl/war_and_moves.cpp src/games/zeus/reimpl/undo_countdown.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_pointer_jobs PRIVATE src)
+    target_link_options(test_pointer_jobs PRIVATE -static)
+    target_link_libraries(test_pointer_jobs PRIVATE minhook)
     # games/zeus/reimpl/event_loop_helpers: the helpers the event loop reaches on a copy of the game's address range
     # with fake callees, against the results the disassembly gives and a second model: the callees' calls, arguments
     # and order; only the declared bytes change; every branch mark reached (no game, no DLL).
@@ -553,6 +583,7 @@ macro(game_add_tests)
         VERBATIM)
     add_executable(offline_compare src/games/zeus/reimpl/offline_compare.cpp src/games/zeus/reimpl/offline_inputs.cpp
         src/games/zeus/reimpl/offline_query_inputs.cpp src/games/zeus/reimpl/offline_periodic_inputs.cpp
+        src/games/zeus/reimpl/offline_pointer_inputs.cpp
         src/core/reimpl/offline/offline.cpp src/core/reimpl/offline/code_map.cpp ${IMPORT_ARGS}
         src/core/reimpl/offline/self_test.cpp src/core/reimpl/reimpl.cpp
         src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp
@@ -573,6 +604,7 @@ macro(game_add_tests)
         target_compile_definitions(test_war_and_moves PRIVATE ZEUS_MATCHED_TESTS)
         target_compile_definitions(test_tile_search PRIVATE ZEUS_MATCHED_TESTS)
         target_compile_definitions(test_goods_checks PRIVATE ZEUS_MATCHED_TESTS)
+        target_compile_definitions(test_pointer_jobs PRIVATE ZEUS_MATCHED_TESTS)
     endif()
     target_include_directories(offline_compare PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated/offline
         third_party/minhook/src/hde)

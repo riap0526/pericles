@@ -29,5 +29,13 @@ extern const core::reimpl::offline::EndsDomain *const kEndsDomain;
 extern const int kEndsDomainCount;
 extern const core::reimpl::offline::UnreachedMark kUnreachedMarks[];
 extern const int kUnreachedMarkCount;
+// Arguments the game only ever gives together, and the rows of values they come in, from the call sites
+// (core/reimpl/offline, PairedArgs). Null and 0 while there are none.
+extern const core::reimpl::offline::PairedArgs *const kPairedArgs;
+extern const int kPairedArgCount;
+// Arguments the game only ever gives as 0 or an entry of a table of its data (core/reimpl/offline, ArgEntries). Null
+// and 0 while there are none.
+extern const core::reimpl::offline::ArgEntries *const kArgEntries;
+extern const int kArgEntryCount;
 
 } // namespace zeus::reimpl::offline
