@@ -16,6 +16,10 @@
 
 namespace zeus::save_preview {
 
+// The mark of a larger city's save (core/save/svx; games/zeus/save_svx writes it). Read reads such a save too: the
+// game's own blocks from its section, the buildings from 4000 up for the minimap from theirs.
+inline constexpr char kLargerMark[9] = "PERICLES";
+
 // Preview::gameFlags bits.
 constexpr unsigned kScienceNames = 1; // Poseidon's two renamed buildings (science_names 0x4200f0 would hold)
 

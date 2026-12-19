@@ -8,6 +8,7 @@
 //   test_save_preview --minimap <dir> <game dir> <exe> <file...>  each file's minimap drawn with the game's pictures
 //                                            (core/options/save_preview_dump.h MinimapFiles)
 #include "games/zeus/save_preview.h"
+#include "core/save/svx.h"
 
 #include "core/options/save_preview_dump.h"
 
@@ -119,7 +120,8 @@ Bytes Block(int block)
     return Bytes(static_cast<size_t>(size) * count, 0);
 }
 
-Made Sample()
+// number: the building on the map (from 4000 up only a larger city's save has it).
+Made Sample(int number = 5)
 {
     Bytes c4 = Block(4), c5 = Block(5), c6 = Block(6), c7 = Block(7), c9 = Block(9), c16 = Block(16), c17 = Block(17),
           c15 = Block(15), c20 = Block(20), c35 = Block(35), c22 = Block(22);
@@ -141,7 +143,8 @@ Made Sample()
     auto g = [&](int x, int y) { return (oy + y) * 228 + ox + x; };
     Put32(c17, 4 * g(0, 0), 0x80000);           // outside the edge
     Put32(c17, 4 * g(1, 0), 8);                 // a building's main tile
-    c16[2 * g(1, 0)] = 5;
+    c16[2 * g(1, 0)] = static_cast<unsigned char>(number);
+    c16[2 * g(1, 0) + 1] = static_cast<unsigned char>(number >> 8);
     c15[g(1, 0)] = 0x40;
     c20[g(1, 0)] = 2;
     c35[280 * 5 + 0x10] = 0x23;
@@ -219,6 +222,28 @@ void Checks()
     Put32(bad, 8 + 20 * 8 + 12, 0x40000000);
     Check(!Read(bad, &p, &why), "a block too large is refused");
     Check(!Read(Bytes(), &p, &why) && !zeus::save_preview::Read(nullptr, 100, &p, &why), "no data is refused");
+
+    // A larger city's save: the game's blocks from their section, building 4100 from the buildings' section.
+    {
+        namespace svx = core::save::svx;
+        const Made big = Sample(4100);
+        sp::Preview q;
+        Check(Read(big.file, &q, &why) && q.tiles.size() == 8 && q.tiles[1].rule == 34,
+              "a .sav with building 4100 on the map: not a building's number");
+        Bytes records(280 * 101, 0);
+        records[280 * 100 + 0x10] = 0x29;
+        std::vector<svx::Section> sections;
+        sections.push_back(svx::Pack(svx::Kind::Blocks, 0, 0, 0, big.file.data(), big.file.size(), nullptr));
+        sections.push_back(svx::Pack(svx::Kind::Records, 35, 280, 4000, records.data(), records.size(), &svx::Implode));
+        const Bytes larger = svx::Build(zeus::save_preview::kLargerMark, svx::Header{}, sections);
+        q = sp::Preview{};
+        Check(Read(larger, &q, &why) && q.city == "Sparta" && q.tiles.size() == 8 &&
+                  q.tiles[1].kind == sp::Tile::Building && q.tiles[1].value == 0x29,
+              "a larger city's save (.svx): read; building 4100 from its section on the minimap");
+        Bytes cut = larger;
+        cut[cut.size() - 2] ^= 1;
+        Check(!Read(cut, &q, &why), "a larger city's save that does not check out: refused");
+    }
 
     using zeus::save_preview::AdventureName;
     Check(AdventureName("#Zeus and Europa") == "Zeus and Europa" && AdventureName("^Atlantis") == "Atlantis" &&

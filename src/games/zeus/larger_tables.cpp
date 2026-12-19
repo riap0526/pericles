@@ -6,6 +6,7 @@
 #include "core/ui/notice.h"
 #include "games/zeus/limit_shift.h"
 #include "games/zeus/limit_tables.h"
+#include "games/zeus/save_svx.h"
 
 #include <cstring>
 #include <initializer_list>
@@ -39,6 +40,10 @@ const Site kNewCity{"the city cleared for a new one", 0x5b0990, {0x53, 0x56, 0x3
 const Site kRowOfNumbers{"building_create: several in a row", 0x493f89, {0x8d, 0x8b, 0x18, 0x01, 0x00, 0x00, 0x80, 0x39}};
 constexpr DWORD kRowRefused = 0x493fbf;
 
+// figure_route_slot(figure, &route number), __cdecl, ret; al: a route was found (the number in *route). Hands out the
+// route numbers. mov eax, [esp + 4]; push ebx; xor ebx, ebx; push ebp.
+const Site kRouteSlot{"figure_route_slot", 0x4cc650, {0x8b, 0x44, 0x24, 0x04, 0x53, 0x33, 0xdb, 0x55}};
+
 // building_highest_id_ever: the game raises it now and then, not with every building, so it misses one that is gone
 // again by then; it is in the save, so it also knows of earlier play.
 const Var<int> kHighestBuildingEver{0x91ebf4};
@@ -52,12 +57,17 @@ using SaveWrite_fn = int(__cdecl *)(const char *, int);
 using Nearest_fn = int(__cdecl *)(int, int, int *, int *, int);
 using BuildingCreate_fn = int(__cdecl *)(int, int, int, int, int);
 using NewCity_fn = int(__cdecl *)(int);
+using RouteSlot_fn = int(__cdecl *)(int, int *);
 SaveWrite_fn o_SaveWrite;
 Nearest_fn o_Nearest;
 BuildingCreate_fn o_BuildingCreate;
 NewCity_fn o_NewCity;
+RouteSlot_fn o_RouteSlot;
 
-bool g_extraMade = false; // an extra building or figure was made in this city
+// An extra building, figure or route was made in this city, or it was read from a larger city's save: it is saved as
+// one from now on (games/zeus/save_svx), even when every extra record is empty again, because some record may still
+// hold such a number.
+bool g_extraMade = false;
 long g_checks = 0;
 bool g_usedLogged = false, g_bytesLogged = false;
 
@@ -152,20 +162,38 @@ int __cdecl NewCity_detour(int a)
     return Original(o_NewCity, kNewCity)(a);
 }
 
+int __cdecl RouteSlot_detour(int figure, int *route)
+{
+    const int found = Original(o_RouteSlot, kRouteSlot)(figure, route);
+    if ((found & 0xff) && route && *route >= static_cast<int>(kRouteTable.count)) {
+        g_extraMade = true;
+    }
+    return found;
+}
+
 int __cdecl SaveWrite_detour(const char *path, int parent)
 {
-    if (!TooLargeToSave()) {
+    const DWORD caller = GameAddress(__builtin_return_address(0));
+    const Fit fit = Decide(parent);
+    if (fit == Fit::Fits) {
+        zeus::save_svx::BeforeGameSave(path);
         const int written = Original(o_SaveWrite, kSaveWrite)(path, parent);
         core_log("larger tables: \"%s\" saved (the game's own save)", path ? path : "");
+        zeus::save_svx::AfterGameSave(path, caller, written);
         return written;
     }
     Extra e;
     core::diag::Guarded(g_checkFeature, [](void *p) { *static_cast<Extra *>(p) = Count(); }, &e);
-    core_log("larger tables: \"%s\" was not saved: the city has more than the save file holds (extra buildings %d, "
-             "figures %d, routes %d; extra buildings or figures were made: %s; highest building number %d); a file of "
-             "that name stays as it was",
-             path ? path : "", e.buildings, e.figures, e.routes, g_extraMade ? "yes" : "no", *kHighestBuildingEver);
-    core::ui::notice::Post(core::ui::notice::kCityTooLargeToSave, true);
+    core_log("larger tables: \"%s\": the city has more than the game's save file holds or holds a number past it "
+             "(extra buildings %d, figures %d, routes %d; extra numbers were made or read: %s; highest building "
+             "number %d)%s",
+             path ? path : "", e.buildings, e.figures, e.routes, g_extraMade ? "yes" : "no", *kHighestBuildingEver,
+             fit == Fit::Larger ? "" : "; the check failed");
+    if (fit == Fit::Larger) {
+        return zeus::save_svx::Write(path, parent, caller, Original(o_SaveWrite, kSaveWrite));
+    }
+    core_log("larger tables: \"%s\" was not saved; a file of that name stays as it was", path ? path : "");
+    core::ui::notice::Post(core::ui::notice::kGameNotSaved, true);
     return 1;
 }
 
@@ -229,14 +257,15 @@ namespace zeus::larger_tables {
 
 bool SitesMatch()
 {
-    for (const Site *s : {&kLoadBlocks, &kSaveWrite, &kStallStore, &kNearest, &kBuildingCreate, &kNewCity, &kRowOfNumbers}) {
+    for (const Site *s : {&kLoadBlocks, &kSaveWrite, &kStallStore, &kNearest, &kBuildingCreate, &kNewCity, &kRowOfNumbers,
+                          &kRouteSlot}) {
         if (!Matches(*s)) {
             core_log("larger tables: %s at 0x%lx does not match the known Zeus.exe", s->name,
                      static_cast<unsigned long>(s->address));
             return false;
         }
     }
-    return true;
+    return zeus::save_svx::SitesMatch();
 }
 
 void Attach()
@@ -255,6 +284,8 @@ void Attach()
     ok = Install(kNearest, &Nearest_detour, o_Nearest) && ok;
     ok = Install(kBuildingCreate, &BuildingCreate_detour, o_BuildingCreate) && ok;
     ok = Install(kNewCity, &NewCity_detour, o_NewCity) && ok;
+    ok = Install(kRouteSlot, &RouteSlot_detour, o_RouteSlot) && ok;
+    ok = zeus::save_svx::Attach() && ok; // reading .svx before anything can write one
     ok = Install(kSaveWrite, &SaveWrite_detour, o_SaveWrite) && ok;
     if (!ok) {
         const BYTE never[] = {0xb8, 1, 0, 0, 0, 0xc3}; // mov eax, 1; ret
@@ -280,11 +311,25 @@ void ExtraFigureMade()
 
 bool TooLargeToSave()
 {
-    bool tooLarge = true; // also when the check faults, now or before
-    if (core::diag::Enabled(g_saveFeature) && !core::diag::Guarded(g_saveFeature, &TooLargeBody, &tooLarge)) {
-        tooLarge = true;
+    return Decide(0) != Fit::Fits;
+}
+
+Fit Decide(int parent)
+{
+    bool tooLarge = true;
+    if (!core::diag::Enabled(g_saveFeature) || !core::diag::Guarded(g_saveFeature, &TooLargeBody, &tooLarge)) {
+        return Fit::Unknown; // the check faulted, now or before
     }
-    return tooLarge;
+    if (tooLarge) {
+        return Fit::Larger;
+    }
+    // A colony carries its parent city's file; one in the larger format must not be cut to the game's 500,000 bytes.
+    return zeus::save_svx::TakesParent(parent) && zeus::save_svx::ParentIsOurs() ? Fit::Larger : Fit::Fits;
+}
+
+void MarkLarger()
+{
+    g_extraMade = true;
 }
 
 void TickCheck()
@@ -323,6 +368,7 @@ const Detour *Detours(int *count)
         {&kBuildingCreate, reinterpret_cast<void *>(&BuildingCreate_detour)},
         {&kRowOfNumbers, reinterpret_cast<void *>(&zeus_row_of_numbers_detour)},
         {&kNewCity, reinterpret_cast<void *>(&NewCity_detour)},
+        {&kRouteSlot, reinterpret_cast<void *>(&RouteSlot_detour)},
     };
     *count = static_cast<int>(sizeof(kDetours) / sizeof(kDetours[0]));
     return kDetours;

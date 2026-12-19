@@ -84,6 +84,8 @@ constexpr int kThumbSize = 26;
 constexpr int kFontPak = 0;
 constexpr int kFontNormal = 1, kFontTitle = 6, kFontConfirmTitle = 7, kFontTitleWidth = 6;
 constexpr int kFontLight = 3, kFontYellow = 9, kFontGold = 4, kFontSmall = 13;
+// Group 5: dark, the size of groups 1 and 3; on the inset it reads as a dimmed name.
+constexpr int kFontDark = 5;
 // The side panel's own information panel: its light text is group 13 (as kFontSmall), its yellow 14, the small dark text
 // on its buttons ("See Supplies") 10 [confirmed: the groups drawn out and compared with a screenshot, pixel by pixel].
 constexpr int kFontSideValue = 14, kFontSideButton = 10;
@@ -114,6 +116,7 @@ int FontOf(co::Font f)
     case co::Font::Title: return FontId(kFontTitle);
     case co::Font::Gold: return FontId(kFontYellow);
     case co::Font::Label: return FontId(kFontLight);
+    case co::Font::Unavailable: return FontId(kFontDark);
     case co::Font::Accent:
     case co::Font::Disabled: return FontId(kFontGold); // no red font the size of the others
     case co::Font::Small:

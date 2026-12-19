@@ -15,6 +15,7 @@
 #include "games/zeus/relocation.h"
 
 #include "games/zeus/larger_tables.h"
+#include "games/zeus/save_svx.h"
 #include "games/zeus/zeus.h"
 
 #include "core/diag/guard.h"
@@ -145,12 +146,16 @@ extern "C" void zeus_before_hooks(int at_exe_entry)
     const bool larger = core::relocate::Larger(mode);
     if (larger && at_exe_entry && core::exe::Tested() && !zeus::larger_tables::SitesMatch()) {
         core_log("limit tables: nothing moved: a place the larger tables need does not match");
+        zeus::save_svx::AttachGuard();
         return;
     }
     if (core::relocate::Run(kPlan, mode, at_exe_entry != 0, core::exe::Tested())) {
         AttachSaveCopy();
         if (larger) {
             zeus::larger_tables::Attach();
+            return;
         }
     }
+    // Without the larger tables a larger city's save is never read; only kept from the game.
+    zeus::save_svx::AttachGuard();
 }

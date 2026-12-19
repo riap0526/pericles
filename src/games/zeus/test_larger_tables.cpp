@@ -2,6 +2,7 @@
 // test_relocation with the tables enlarged on a copy of the exe's image. The game's functions are models of ours, written
 // from the disassembly (the ring of free numbers: 0x4d9ed0, 0x4d9f40, 0x4d9fd0, 0x4da250), placed at the game's addresses.
 #include "games/zeus/test_larger_tables.h"
+#include "games/zeus/test_save_svx.h"
 
 #include "core/diag/autorun.h"
 #include "core/ui/notice.h"
@@ -445,11 +446,14 @@ void LoadAndSave()
         const int r = save("a.sav", 1);
         return r == 7 && g_saved == "a.sav" && g_savedParent == 1 && g_notice.empty();
     };
+    // A larger city goes the .svx way: the game is asked for its blocks in a part file, without the parent city (the
+    // model returns 7, as a game that could not open the file: nothing more is written and the game's own message is
+    // the player's).
     const auto refuses = [&] {
         g_saved.clear();
         g_notice.clear();
         const int r = save("a.sav", 1);
-        return r == 1 && g_saved.empty() && g_notice == core::ui::notice::kCityTooLargeToSave;
+        return r == 1 && g_saved == "a.svx.part" && g_savedParent == 0 && g_notice.empty();
     };
     const auto fresh = [] {
         zeus_load_blocks(0);
@@ -503,7 +507,7 @@ void LoadAndSave()
     Building(3999)[0] = 1;
     Figure(1999)[0xe] = 1;
     Owner(999) = 5;
-    g_check(ok && saves(), "saving: any extra building, figure or route, now or before, and nothing is written; the player is told");
+    g_check(ok && saves(), "saving: any extra building, figure or route, now or before: written as .svx, never in the game's own format");
 
     // Loading: the whole file clears the extra records, the first blocks only leave the running city alone.
     Building(4000)[7] = Building(7999)[279] = 9;
@@ -656,4 +660,5 @@ void LargerTables(void (*check)(bool ok, const char *what))
     RowsOfNumbers(); // before the others put a model at 0x493e70
     LoadAndSave();
     Numbers();
+    SvxFiles(g_check);
 }

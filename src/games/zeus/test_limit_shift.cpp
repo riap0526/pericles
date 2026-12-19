@@ -199,6 +199,7 @@ void Renumbering()
     Rec(kFigureTable, 18)[0x16c] = 0x11;      // kind 6 with a building in +0x178
     Put16(Rec(kFigureTable, 18) + 0x178, 9);
     Put16(Rec(kFigureTable, 11) + 0xb4, 9);   // kind 0x25: a building
+    Put16(Rec(kFigureTable, 11) + 0xb8, 9);   // and a third
     Put32(At<unsigned char>(0xfe43f0 + 3 * 32), 10); // monster record 3: a kind that walks to a map point
     Put32(At<unsigned char>(0xfe43f0 + 4 * 32), 2);  // monster record 4: one that goes to a building
     Put16(Rec(kFigureTable, 19) + 0xe, 1);
@@ -267,7 +268,7 @@ void Renumbering()
     g_check(moved, "shift: the records moved up (building 5 to 4,005, figure 7 to 4,007, route 3 to 2,003, its owner)");
     const unsigned char *b = Rec(kBuildingTable, 4005), *f = Rec(kFigureTable, 4007), *g = Rec(kFigureTable, 4008);
     const bool fields = Short(b + 0x2a) == 4007 && Short(b + 0x38) == 4009 &&
-                        static_cast<unsigned short>(Short(b + 0xb6)) == (0x8000 | 4007) && Long(b + 0x5c) == 8 && static_cast<unsigned short>(Short(Rec(kBuildingTable, 4010) + 0xb6)) == (0x8000 | 4007) && Short(Rec(kBuildingTable, 4010) + 0x2c) == 7 && Short(Rec(kBuildingTable, 4011) + 0x2c) == 4007 && Short(Rec(kBuildingTable, 4011) + 0xb6) == 7 && Short(Rec(kBuildingTable, 4011) + 0x30) == 4008 && Short(Rec(kBuildingTable, 4012) + 0x30) == 4009 && Long(Rec(kFigureTable, 4016) + 0x128) == 4007 && Long(Rec(kFigureTable, 4017) + 0x128) == 100 && Short(Rec(kFigureTable, 4018) + 0x178) == 4009 && Short(Rec(kFigureTable, 4011) + 0xb4) == 4009 && Short(Rec(kFigureTable, 4019) + 0x5e) == 1 && Short(Rec(kFigureTable, 4020) + 0x5e) == 4009 && Short(Rec(kFigureTable, 4021) + 0xb0) == 4009 && Long(Rec(kBuildingTable, 4009) + 0x5c) == 4007 &&
+                        static_cast<unsigned short>(Short(b + 0xb6)) == (0x8000 | 4007) && Long(b + 0x5c) == 8 && static_cast<unsigned short>(Short(Rec(kBuildingTable, 4010) + 0xb6)) == (0x8000 | 4007) && Short(Rec(kBuildingTable, 4010) + 0x2c) == 7 && Short(Rec(kBuildingTable, 4011) + 0x2c) == 4007 && Short(Rec(kBuildingTable, 4011) + 0xb6) == 7 && Short(Rec(kBuildingTable, 4011) + 0x30) == 4008 && Short(Rec(kBuildingTable, 4012) + 0x30) == 4009 && Long(Rec(kFigureTable, 4016) + 0x128) == 4007 && Long(Rec(kFigureTable, 4017) + 0x128) == 100 && Short(Rec(kFigureTable, 4018) + 0x178) == 4009 && Short(Rec(kFigureTable, 4011) + 0xb4) == 4009 && Short(Rec(kFigureTable, 4011) + 0xb8) == 4009 && Short(Rec(kFigureTable, 4019) + 0x5e) == 1 && Short(Rec(kFigureTable, 4020) + 0x5e) == 4009 && Short(Rec(kFigureTable, 4021) + 0xb0) == 4009 && Long(Rec(kBuildingTable, 4009) + 0x5c) == 4007 &&
                         Short(f + 0x5c) == 4005 && Short(f + 0x5a) == 4005 && Short(f + 0x3a) == 2003 && Short(f + 0x82) == -1 &&
                         Short(g + 0x5c) == 100 && Short(Rec(kRouteOwnerTable, 2003)) == 4007 &&
                         Short(Rec(kBuildingListTable, 0)) == 4005 && Short(Rec(kBuildingListTable, 1)) == 4009 &&

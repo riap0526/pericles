@@ -134,6 +134,7 @@ const ByKind kFigureByKind[] = {
     {{0x164, Width::k32, Of::kFigure}, {0x1e, 0x1f}},       // others: a constant (17, 11, 10, 49)
     {{0xb0, Width::k16, Of::kBuilding}, {0x25}},
     {{0xb4, Width::k16, Of::kBuilding}, {0x25}}, // another building of the same figure (kind 58 seen)
+    {{0xb8, Width::k16, Of::kBuilding}, {0x25}}, // a third (a city read back from a larger save: 1139, shifted 5139)
     {{0x128, Width::k32, Of::kFigure}, {0x41}}, // the cart behind it (kind 4, whose +0x68 names it); others: an amount
 };
 
@@ -187,6 +188,7 @@ const Fixed kFixed[] = {
     {0xffa0f0, 4, 1, 0, Width::k32, Of::kFigure},
     {0xfe9170, 4, 1, 0, Width::k32, Of::kBuilding}, // the cursors of loops that go round the buildings
     {0xfe9174, 2, 1, 0, Width::k16, Of::kBuilding},
+    {0xfe919c, 2, 7, 0, Width::k16, Of::kBuilding}, // one a good: where the round of kind 0x39 goes on (0x48b7c4)
     {0xfe91aa, 2, 1, 0, Width::k16, Of::kBuilding},
     {0xfeb0e8, 4, 1, 0, Width::k32, Of::kBuilding},
     {0xfe91e8, 4, 1, 0, Width::k32, Of::kBuilding},
@@ -252,6 +254,7 @@ void SwapRecords(unsigned char *first, DWORD size, int count, int shift)
 // --- the run
 
 bool g_read = false, g_on = false, g_shifted = false, g_failed = false;
+bool g_loaded = false; // "loaded": the city was read already shifted (a larger city's save of a shifted run)
 Shift g_shift;
 
 // The view: .data as CopyFromGame gives it, and each larger table whole, renumbered back.
@@ -349,6 +352,9 @@ bool Read()
     if (std::wcscmp(v, L"copy") == 0) {
         g_shift = Shift{0, 0, 0};
     }
+    else if (std::wcscmp(v, L"loaded") == 0) {
+        g_loaded = true; // as "on", but the city is not renumbered
+    }
     else if (std::wcscmp(v, L"buildings") == 0) {
         g_shift = Shift{all.buildings, 0, 0};
     }
@@ -397,8 +403,9 @@ bool On()
             std::snprintf(g_viewName, sizeof g_viewName,
                           "limit shift: the city renumbered back; shifts: buildings %d, figures %d, routes %d",
                           g_shift.buildings, g_shift.figures, g_shift.routes);
-            core_log("limit shift: on: the city is renumbered before the first recorded tick (buildings +%d, figures "
-                     "+%d, routes +%d); the trace hashes it renumbered back",
+            core_log("limit shift: on: %s (buildings +%d, figures +%d, routes +%d); the trace hashes it renumbered back",
+                     g_loaded ? "the city is read shifted already, only the figures' free ring is rebuilt"
+                              : "the city is renumbered before the first recorded tick",
                      g_shift.buildings, g_shift.figures, g_shift.routes);
         }
     }
@@ -450,6 +457,31 @@ bool (*g_install)() = &InstallHooks;
 
 } // namespace
 
+// "loaded": the game rebuilt its ring of free figure numbers after loading (figure_free_list_rebuild 0x4d9f40) from
+// the low numbers, which are all empty in a shifted city. The ring a shifted run would have: the same rule (from
+// 1,999 down, a record whose state +0xe is 0 goes to the tail, state 2 and the others do not) on the shifted numbers.
+// The slots past the ring's count keep what was there before the load: in a game just started (the trace starts only
+// so), what figure_init 0x4d9ed0 wrote, slot k = k + 1, shifted as a shifted run renumbers it.
+void RebuildRing()
+{
+    const Var<int> head{0xdbb840}, tail{0xdbb844}, count{0xdbb848};
+    int *slot = At<int>(0xdbb84c);
+    const unsigned char *figures = LiveTable(kFigureTable);
+    int n = 0;
+    for (int i = static_cast<int>(kFigureTable.count) - 1; i >= 1; --i) {
+        const int number = i + g_shift.figures;
+        if (figures[static_cast<DWORD>(number) * kFigureTable.size + 0xe] == 0) {
+            slot[n++] = number;
+        }
+    }
+    for (int k = n; k < static_cast<int>(kFigureTable.count) - 1; ++k) {
+        slot[k] = k + 1 + g_shift.figures;
+    }
+    *head = 0;
+    *tail = n < static_cast<int>(kFigureTable.count) - 1 ? n : 0;
+    *count = n;
+}
+
 bool BeforeEntry()
 {
     if (!On() || g_shifted) {
@@ -465,11 +497,17 @@ bool BeforeEntry()
     if (!g_install()) {
         return false;
     }
-    Renumber(Memory{&LiveTable, &LiveData}, g_shift);
+    if (g_loaded) {
+        RebuildRing();
+    }
+    else {
+        Renumber(Memory{&LiveTable, &LiveData}, g_shift);
+    }
     g_shifted = true;
     g_failed = false;
-    core_log("limit shift: the city renumbered; new buildings from %d, new routes from %d", g_zeusShiftBuildingFirst,
-             g_zeusShiftRouteFirst);
+    core_log("limit shift: the city %s; new buildings from %d, new routes from %d",
+             g_loaded ? "read shifted already (the figures' free ring rebuilt on the shifted numbers)" : "renumbered",
+             g_zeusShiftBuildingFirst, g_zeusShiftRouteFirst);
     return true;
 }
 

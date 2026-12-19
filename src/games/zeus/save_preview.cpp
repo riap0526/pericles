@@ -5,6 +5,8 @@
 // rules from minimap_draw 0x454980, the branch taken outside the editor (0x454f2e onwards).
 #include "games/zeus/save_preview.h"
 
+#include "core/save/svx.h"
+
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -265,9 +267,38 @@ Tile Terrain(uint32_t T, unsigned r, unsigned anim, unsigned g99, unsigned g102,
 bool Read(const unsigned char *data, size_t size, sp::Preview *out, std::string *why)
 {
     std::vector<unsigned char> blocks[kWanted];
+    std::vector<unsigned char> extra; // a larger city's buildings from 4000 up, as its save holds them
+    if (data && core::save::svx::IsOurs(data, size, kLargerMark)) {
+        namespace svx = core::save::svx;
+        svx::File f;
+        std::string w;
+        if (svx::Parse(data, size, kLargerMark, &f, &w) != svx::Check::Ok) {
+            return Fail(why, "a larger city's save that does not check out: " + w);
+        }
+        data = nullptr;
+        for (const svx::SectionView &s : f.sections) {
+            if (s.kind == svx::Kind::Blocks) {
+                data = s.data;
+                size = s.size;
+            }
+            else if (s.kind == svx::Kind::Records && s.table == 35 && s.recordSize == 280 && s.first >= 4000 &&
+                     s.first < 64000) {
+                std::vector<unsigned char> u;
+                if (!svx::Unpack(s, &u, &w)) {
+                    return Fail(why, w);
+                }
+                const size_t at = static_cast<size_t>(s.first - 4000) * 280;
+                if (extra.size() < at + u.size()) {
+                    extra.resize(at + u.size(), 0);
+                }
+                std::memcpy(extra.data() + at, u.data(), u.size());
+            }
+        }
+    }
     if (!data || !ReadBlocks(data, size, blocks, why)) {
         return false;
     }
+    const int extraBuildings = static_cast<int>(extra.size() / 280);
     auto block = [&](int b) { return blocks[WantIndex(b)].data(); };
     sp::Preview p;
     const unsigned char *c4 = block(4), *c7 = block(7), *c9 = block(9);
@@ -326,15 +357,16 @@ bool Read(const unsigned char *data, size_t size, sp::Preview *out, std::string 
                 if (!(edge[g] & 0x40)) {
                     t.rule = 32; // a building's other tile: its main tile's picture covers it
                 }
-                else if (b < 0 || b >= 4000) {
+                else if (b < 0 || b >= 4000 + extraBuildings) {
                     t.rule = 34; // not a building's number
                 }
                 else {
                     t.kind = Tile::Building;
                     t.rule = 30;
-                    t.value = static_cast<uint16_t>(I16(b35 + 280 * b + 0x10));
+                    const unsigned char *rec = b < 4000 ? b35 + 280 * b : extra.data() + 280 * (b - 4000);
+                    t.value = static_cast<uint16_t>(I16(rec + 0x10));
                     t.size = bits[g] & 0xf;
-                    t.flags = static_cast<uint8_t>((I16(b35 + 280 * b + 0x4a) != 0 ? Tile::Tint : 0) |
+                    t.flags = static_cast<uint8_t>((I16(rec + 0x4a) != 0 ? Tile::Tint : 0) |
                                                    ((T & 0x10000000) ? Tile::NoPicture : 0));
                 }
             }

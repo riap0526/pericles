@@ -9,6 +9,7 @@
 #include "games/zeus/game_menu.h"
 #include "games/zeus/keys.h"
 #include "games/zeus/options_window.h"
+#include "games/zeus/save_svx.h"
 #include "games/zeus/site.h"
 
 #include <cstring>
@@ -174,7 +175,8 @@ bool Attach()
         return false;
     }
     static const sh::SaveGame kGame(zeus::game_menu::Pause(), &Folder, &CityName, &LastName, &Texts, &Confirm,
-                                    co::save_files::ExtraLetters{kLetters, 1252}, co::Font::Title, &Frame);
+                                    co::save_files::ExtraLetters{kLetters, 1252}, co::Font::Title, &Frame, ".svx",
+                                    &zeus::save_svx::Classify, &zeus::save_svx::ChooseFile);
     sh::Attach(kGame);
     if (!Install(kLoad, &Load_detour, o_Load) || !Install(kSave, &Save_detour, o_Save) ||
         !Install(kDelete, &Delete_detour, o_Delete)) {

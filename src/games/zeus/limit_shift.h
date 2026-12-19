@@ -16,6 +16,11 @@
 // compared with a run of the same build and save without the shift: any field that holds a number and is missing from
 // the list below (or one listed that holds something else) makes the two differ.
 //
+// IMPRESSIONS_LIMIT_SHIFT=loaded: the same, for a city read from a larger city's save that a shifted run wrote (it is
+// shifted already): nothing is renumbered, only the figures' free ring, which the game rebuilt from the low numbers
+// after loading, is rebuilt by the same rule on the shifted numbers. Such a run continued from the save is compared with
+// a run that continued from the game's own save of the unshifted city at the same tick.
+//
 // What it cannot prove: the figure numbers past 1,999 as the larger tables hand them out (not used here), and anything
 // that depends on a number in another way than its order (for example a number divided by the highest number in use).
 #pragma once

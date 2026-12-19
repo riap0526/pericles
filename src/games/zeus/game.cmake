@@ -20,6 +20,7 @@ set(GAME_SOURCES
     src/games/zeus/game.cpp
     src/games/zeus/relocation.cpp
     src/games/zeus/larger_tables.cpp
+    src/games/zeus/save_svx.cpp
     src/games/zeus/limit_shift.cpp
     src/games/zeus/zeus.cpp
     src/games/zeus/debug_log.cpp
@@ -613,14 +614,18 @@ macro(game_add_tests)
     # core/hook/relocate and games/zeus/relocation: moving the limit tables, on a made-up image and (--exe) on a copy
     # of your own Zeus.exe's image (no game, no DLL).
     add_executable(test_relocation src/games/zeus/test_relocation.cpp src/games/zeus/test_larger_tables.cpp
+        src/games/zeus/test_save_svx.cpp
         src/games/zeus/test_limit_shift.cpp src/games/zeus/limit_shift.cpp
         src/games/zeus/relocation.cpp src/games/zeus/larger_tables.cpp src/games/zeus/people_room.cpp
+        src/games/zeus/save_svx.cpp src/core/save/svx.cpp src/core/save/replace.cpp src/core/options/save_files.cpp
+        src/core/save/autosave.cpp src/core/settings/settings.cpp src/core/settings/ini_text.cpp src/core/config.cpp
+        src/core/ui/hotkey.cpp src/core/platform/files.cpp
         src/core/ui/notice_text.cpp
         src/core/hook/relocate.cpp src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/platform/exe_identity.cpp
         src/core/log.cpp src/core/game.cpp)
     target_include_directories(test_relocation PRIVATE src)
     target_link_options(test_relocation PRIVATE -static)
-    target_link_libraries(test_relocation PRIVATE minhook)
+    target_link_libraries(test_relocation PRIVATE minhook julius_zip)
     # games/zeus/debug_log: reading the game's texts safely, the repeat limit (no game, no DLL).
     add_executable(test_debug_log src/games/zeus/test_debug_log.cpp src/games/zeus/debug_log.cpp)
     target_include_directories(test_debug_log PRIVATE src)
@@ -632,6 +637,7 @@ macro(game_add_tests)
     # games/zeus/save_preview: a save's preview read from the file (a save made with the same PKWARE DCL code; cut
     # short, wrong versions and lengths refused) (no game, no DLL). --dump writes real saves' previews as text.
     add_executable(test_save_preview src/games/zeus/test_save_preview.cpp src/games/zeus/save_preview.cpp
+        src/core/save/svx.cpp
         src/core/options/save_minimap.cpp src/core/options/save_minimap_sg3.cpp src/core/assets/sg3.cpp src/core/log.cpp)
     target_include_directories(test_save_preview PRIVATE src)
     target_link_libraries(test_save_preview PRIVATE julius_zip)
@@ -677,7 +683,8 @@ macro(game_add_tests)
         src/core/ui/info_window.cpp
         src/games/zeus/smoke.cpp src/games/zeus/notice.cpp src/core/ui/notice.cpp src/core/ui/notice_text.cpp
         src/games/zeus/message_list.cpp src/core/sim/message_list.cpp src/games/zeus/people_room.cpp
-        src/games/zeus/larger_tables.cpp src/games/zeus/limit_shift.cpp
+        src/games/zeus/larger_tables.cpp src/games/zeus/limit_shift.cpp src/games/zeus/save_svx.cpp
+        src/core/save/svx.cpp src/core/save/replace.cpp src/core/save/autosave.cpp
         src/games/zeus/preview_colors.cpp src/core/display/preview_colors.cpp
         src/games/zeus/scroll.cpp src/core/scroll/camera.cpp src/core/scroll/picture.cpp
         src/core/scroll/drag.cpp src/core/scroll/drag_system.cpp
@@ -696,5 +703,5 @@ macro(game_add_tests)
     target_include_directories(test_restore PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated)
     target_compile_options(test_restore PRIVATE -fno-exceptions)
     target_link_options(test_restore PRIVATE -static)
-    target_link_libraries(test_restore PRIVATE minhook augustus_core png_encode winmm)
+    target_link_libraries(test_restore PRIVATE minhook augustus_core png_encode julius_zip winmm)
 endmacro()

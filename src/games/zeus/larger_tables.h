@@ -7,12 +7,14 @@
 //   city's route data and before the first block is read; the entry is the city zoom's), and only when the whole file
 //   is read: with its second argument set the function reads the first 15 blocks only, while the city goes on.
 // - Saving a city (save_game_write 0x50e2c0, the only writer): the save file has room for the game's own counts. While
-//   a city has an extra record, or ever had one, nothing is written, the player is told and the function returns what it
-//   returns when it cannot open the file. The check that decides also covers a fault in the check itself. The file that
-//   was there stays: also the one the game reads back by its fixed name (a mission's parent city), which is then older.
-// - "Ever had one": building_create (0x493e70) and figure_create hand out the numbers, so a building made and removed
-//   between two looks at the records counts too. Forgotten when another city is loaded or a new one is started (the
-//   game clears its records for that at 0x5b0990, without loading anything).
+//   a city has an extra record, or ever had one, it is written as a larger city's save (games/zeus/save_svx), never in
+//   the game's own format (which would cut it short silently). When the check itself faults, nothing is written, the
+//   player is told and the function returns what it returns when it cannot open the file; the file that was there
+//   stays.
+// - "Ever had one": building_create (0x493e70), figure_create and figure_route_slot (0x4cc650) hand out the numbers,
+//   so a number handed out and given back between two looks at the records counts too; so does a city read from a
+//   larger city's save. Forgotten when a save of the game's own is loaded or a new city is started (the game clears its
+//   records for that at 0x5b0990, without loading anything).
 // - Two arrays on the stack have room for 4000 buildings of one kind and no check (0x4c59f9, 0x58aad0): what comes
 //   after the 4000th is left out, as if it were not there. Up to 4000 nothing changes.
 // - A building of many parts (a temple) needs as many free numbers in a row. building_create looks for them without
@@ -54,6 +56,15 @@ void ExtraFigureMade();
 
 // Whether the city must not be saved now: Count, or an extra building or figure ever made.
 bool TooLargeToSave();
+
+// How a save with this "with the parent city" argument is written: in the game's own format, in the larger cities'
+// format (games/zeus/save_svx: the city needs it now or did since it was loaded or started, or it is a colony whose
+// parent city's file is in that format), or not at all (the check itself failed).
+enum class Fit { Fits, Larger, Unknown };
+Fit Decide(int parent);
+
+// The city was read from a larger city's save (games/zeus/save_svx): it is written as one from now on.
+void MarkLarger();
 
 // After a recorded tick: whether an extra record is in use, and every hundred ticks whether every byte of the extra
 // records is 0. A comparison with the unmoved game means nothing once either is seen: logged at once, and the test
