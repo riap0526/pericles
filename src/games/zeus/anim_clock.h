@@ -31,4 +31,29 @@ struct Clock {
 // last[i] + i * 20, then last[i] = now), 0 for the others. Timer 0 fires every time, as in the game.
 void Advance(Clock &c, std::uint32_t stepMs, unsigned char due[kTimers]);
 
+// The gods' animations (figure kind 67, figure_god_action 0x4c5d40) move one step every tick instead, as in the other
+// games of the series: the god's every attack waits for its attack animation to finish, so the picture's own speed
+// made the gods fight several times slower than every other figure. The god's action calls anim_advance at two places
+// with the ratio `and ebx, 0x64` (bl ? 100 : 0); with 0 there the frame moves on at every call, the way the game
+// already takes for a few of the god's actions. The two immediates become 0.
+constexpr int kGodSiteBytes = 8;
+constexpr int kGodRatioAt = 2; // the immediate in the site's `83 e3 64`
+
+enum class GodSite {
+    Original, // the known bytes
+    PerTick,  // the known bytes with the immediate already 0 (an exe patched that way before)
+    Other,    // anything else
+};
+
+// What one site holds (found) against the known bytes (expect, after any moved table field).
+GodSite ClassifyGodSite(const unsigned char found[kGodSiteBytes], const unsigned char expect[kGodSiteBytes]);
+
+enum class GodPlan {
+    Write,          // both are the known bytes: write the two immediates
+    AlreadyPerTick, // both are already 0: nothing to write
+    Leave,          // anything else: write nothing, the gods keep the picture's speed
+};
+
+GodPlan PlanGodSites(GodSite first, GodSite second);
+
 } // namespace zeus::anim

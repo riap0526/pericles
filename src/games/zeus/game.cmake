@@ -584,14 +584,18 @@ macro(game_add_tests)
         VERBATIM)
     add_executable(offline_compare src/games/zeus/reimpl/offline_compare.cpp src/games/zeus/reimpl/offline_inputs.cpp
         src/games/zeus/reimpl/offline_query_inputs.cpp src/games/zeus/reimpl/offline_periodic_inputs.cpp
-        src/games/zeus/reimpl/offline_pointer_inputs.cpp
+        src/games/zeus/reimpl/offline_pointer_inputs.cpp src/games/zeus/reimpl/offline_heap_objects.cpp
         src/core/reimpl/offline/offline.cpp src/core/reimpl/offline/code_map.cpp ${IMPORT_ARGS}
         src/core/reimpl/offline/self_test.cpp src/core/reimpl/reimpl.cpp
         src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp
         src/core/log.cpp src/core/platform/affinity.cpp src/core/platform/exe_identity.cpp src/core/game.cpp
         src/core/ui/notice_text.cpp
         $<FILTER:$<TARGET_OBJECTS:ddraw>,INCLUDE,/src/games/zeus/reimpl/[a-z_]+\.cpp\.obj$>
-        ${ZEUS_MATCHED_OBJECTS})
+        ${ZEUS_MATCHED_OBJECTS}
+        # --larger: the move and the renumbering. After the DLL's objects: an inline function of core/hook/site.h they
+        # do not inline is then theirs (the linker keeps the first copy), as without these.
+        src/games/zeus/reimpl/offline_larger.cpp src/games/zeus/relocation.cpp src/games/zeus/larger_tables.cpp
+        src/games/zeus/people_room.cpp src/games/zeus/limit_shift.cpp src/core/hook/relocate.cpp)
     add_dependencies(offline_compare ddraw)
     if(ZEUS_HAVE_MATCHED)
         target_compile_definitions(offline_compare PRIVATE ZEUS_MATCHED)

@@ -76,6 +76,10 @@ const Site kAfterTick{"sim_after_tick", 0x5123d0, {0xa1, 0x2c, 0x5e, 0x66, 0x00,
 // 0x6668ec; mov esi, [frame_time]) and sim_tick_due reading the tick table (mov edx, [edx*4 + 0x63da1c]; add edx, 2).
 const Site kAnimDueUse{"anim_timers_update", 0x413339, {0xbf, 0xec, 0x68, 0x66, 0x00, 0x8b, 0x35, 0xf4}};
 const Site kTickTableUse{"sim_tick_due table", 0x516928, {0x8b, 0x14, 0x95, 0x1c, 0xda, 0x63, 0x00, 0x83}};
+// The ratios of figure_god_action's two anim_advance calls (0x4c8432, 0x4c8508): `and ebx, 0x64; push ebx; push eax;
+// mov eax, [0xef57ec]` and `and ebx, 0x64; push ebx; push ecx; lea eax, [edx*4 + ...]` (anim_clock.h).
+const Site kGodRatio1{"god_action anim ratio 1", 0x4c8413, {0x83, 0xe3, 0x64, 0x53, 0x50, 0xa1, 0xec, 0x57}};
+const Site kGodRatio2{"god_action anim ratio 2", 0x4c84fa, {0x83, 0xe3, 0x64, 0x53, 0x51, 0x8d, 0x04, 0x95}};
 
 constexpr DWORD kDueFromFrame = 0x5135a9;  // game_frame's return address from sim_tick_due
 constexpr DWORD kTickFromFrame = 0x5135c8; // ... and from sim_tick
@@ -501,6 +505,55 @@ int __cdecl SimDue_detour()
 // The animation flags of the game's time for each tick (anim_clock.h)
 
 core::diag::Feature g_animFeature{"figure animation timing (games/zeus/timing)"};
+core::diag::Feature g_godAnimFeature{"gods' animations one step per tick (games/zeus/timing)"};
+
+// What one of the two god sites holds now, against its known bytes (with any moved table field shifted in).
+zeus::anim::GodSite ReadGodSite(const Site &s)
+{
+    unsigned char expect[zeus::anim::kGodSiteBytes];
+    core::site::Expected(s.address, s.expect, expect, sizeof(expect));
+    unsigned char found[zeus::anim::kGodSiteBytes];
+    std::memcpy(found, reinterpret_cast<const void *>(s.address + zeus::g_imageShift), sizeof(found));
+    return zeus::anim::ClassifyGodSite(found, expect);
+}
+
+bool WriteGodRatio(const Site &s, BYTE value)
+{
+    return core::site::PatchCode(s.address + zeus::anim::kGodRatioAt + zeus::g_imageShift, &value, 1);
+}
+
+void AttachGodAnimBody(void *)
+{
+    const zeus::anim::GodPlan plan = zeus::anim::PlanGodSites(ReadGodSite(kGodRatio1), ReadGodSite(kGodRatio2));
+    if (plan == zeus::anim::GodPlan::AlreadyPerTick) {
+        core_log("zeus: gods' animations: the game already moves them one step per tick (both ratios are 0)");
+        return;
+    }
+    if (plan == zeus::anim::GodPlan::Leave) {
+        core_log("zeus: gods' animations: figure_god_action's ratios do not match: the gods keep the picture's speed");
+        core::diag::Disable(g_godAnimFeature, "figure_god_action's ratios do not match");
+        return;
+    }
+    if (!WriteGodRatio(kGodRatio1, 0)) {
+        core_log("zeus: gods' animations: the first ratio could not be changed: the gods keep the picture's speed");
+        core::diag::Disable(g_godAnimFeature, "the first ratio could not be changed");
+        return;
+    }
+    if (!WriteGodRatio(kGodRatio2, 0)) {
+        WriteGodRatio(kGodRatio1, 0x64); // both or neither
+        core_log("zeus: gods' animations: the second ratio could not be changed: the gods keep the picture's speed");
+        core::diag::Disable(g_godAnimFeature, "the second ratio could not be changed");
+        return;
+    }
+    core_log("zeus: gods' animations: one step per tick (figure_god_action's ratios 0x4c8415, 0x4c84fc set to 0)");
+}
+
+void AttachGodAnim()
+{
+    if (core::diag::Enabled(g_godAnimFeature)) {
+        core::diag::Guarded(g_godAnimFeature, &AttachGodAnimBody, nullptr);
+    }
+}
 zeus::anim::Clock g_animClock;
 DWORD g_lastTickWall = 0;
 
@@ -985,6 +1038,7 @@ void Attach()
 {
     const core_config *cfg = core_config_get();
     const bool threaded = cfg->backend == CORE_BACKEND_EMULATED && cfg->present != CORE_PRESENT_ORIGINAL;
+    AttachGodAnim(); // apart from the frame and timing hooks: it needs none of them
     const Site *sites[] = {&kGameFrame, &kScreenPresent, &kSimDue, &kSimTick};
     for (const Site *s : sites) {
         if (!Matches(*s)) {

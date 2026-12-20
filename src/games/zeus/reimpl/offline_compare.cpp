@@ -4,7 +4,10 @@
 #include "core/diag/autorun.h"
 #include "core/reimpl/offline/offline.h"
 #include "games/zeus/reimpl/offline_inputs.h"
+#include "games/zeus/reimpl/offline_heap_objects.h"
+#include "games/zeus/reimpl/offline_larger.h"
 #include "games/zeus/reimpl/replaced_list.h"
+#include "games/zeus/save_svx.h"
 
 // The parts of the DLL core/reimpl links to that this program does not use.
 namespace core::output { // core/platform/exe_identity
@@ -12,7 +15,40 @@ void SetNoticeFromFirstFrame(const char *, unsigned) {}
 } // namespace core::output
 namespace core::diag::autorun { // the script's side of the parameter scan
 void SetScanHooks(const ScanHooks &) {}
+// (The larger tables' game-side hooks, linked for --larger and never attached here.)
+bool Requested()
+{
+    return false;
+}
 } // namespace core::diag::autorun
+namespace zeus::save_svx { // the larger saves (games/zeus/save_svx): the larger tables' save hooks, never attached here
+bool SitesMatch()
+{
+    return false;
+}
+bool Attach()
+{
+    return false;
+}
+void AttachGuard() {}
+bool ParentIsOurs()
+{
+    return false;
+}
+bool TakesParent(int)
+{
+    return false;
+}
+int Write(const char *, int, DWORD, SaveWrite_fn)
+{
+    return 0;
+}
+void BeforeGameSave(const char *) {}
+void AfterGameSave(const char *, DWORD, int) {}
+} // namespace zeus::save_svx
+namespace core::ui::notice { // the notice box (the larger tables' save hook, never attached here)
+void Post(const char *, bool) {}
+} // namespace core::ui::notice
 extern "C" const wchar_t *core_files_folder(void) // core/platform/files (only the real Attach uses it)
 {
     return L".\\";
@@ -44,6 +80,11 @@ int main()
         zeus::reimpl::offline::kPairedArgCount,
         zeus::reimpl::offline::kArgEntries,
         zeus::reimpl::offline::kArgEntryCount,
+        &zeus::reimpl::offline::kLarger,
+        zeus::reimpl::offline::kHeapObjects,
+        zeus::reimpl::offline::kHeapObjectCount,
+        zeus::reimpl::offline::kHeapUses,
+        zeus::reimpl::offline::kHeapUseCount,
     };
     return core::reimpl::offline::Main(game);
 }

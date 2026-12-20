@@ -17,6 +17,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 
 ### Fixed
 
+- Gods attacked several times slower than other figures in battle. Their animations now move one step every game tick, as with the community animation fix.
 - A bug in the original game: over time, fewer people could be out in your city at once. Loading a city now brings the lost room back.
 
 ### Upgrade notes

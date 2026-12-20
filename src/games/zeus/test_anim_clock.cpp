@@ -68,6 +68,42 @@ int main()
         zeus::anim::Advance(c, 22, due); // now = 6 after the wrap: 22 ms since every timer fired
         Check(due[1] == 1 && due[2] == 0, "across the wrap-around: 22 ms after firing, timer 1 fires, timer 2 not");
     }
+    // The gods' two ratio sites: what each holds, and what is done with the two.
+    {
+        using zeus::anim::GodPlan;
+        using zeus::anim::GodSite;
+        const unsigned char known[8] = {0x83, 0xe3, 0x64, 0x53, 0x50, 0xa1, 0xec, 0x57};
+        const unsigned char zero[8] = {0x83, 0xe3, 0x00, 0x53, 0x50, 0xa1, 0xec, 0x57};
+        const unsigned char moved[8] = {0x83, 0xe3, 0x64, 0x53, 0x50, 0xa1, 0x00, 0x10}; // a table field moved
+        const unsigned char movedZero[8] = {0x83, 0xe3, 0x00, 0x53, 0x50, 0xa1, 0x00, 0x10};
+        const unsigned char other[8] = {0x83, 0xe3, 0x32, 0x53, 0x50, 0xa1, 0xec, 0x57};
+        const unsigned char hooked[8] = {0xe9, 0x10, 0x20, 0x30, 0x40, 0xa1, 0xec, 0x57};
+        const unsigned char zeroElsewhere[8] = {0x83, 0xe3, 0x00, 0x53, 0x50, 0xa1, 0xec, 0x00};
+        Check(zeus::anim::ClassifyGodSite(known, known) == GodSite::Original, "god site: the known bytes");
+        Check(zeus::anim::ClassifyGodSite(zero, known) == GodSite::PerTick, "god site: the immediate already 0");
+        Check(zeus::anim::ClassifyGodSite(moved, moved) == GodSite::Original,
+              "god site: the known bytes with a moved table field (against the shifted expectation)");
+        Check(zeus::anim::ClassifyGodSite(movedZero, moved) == GodSite::PerTick,
+              "god site: already 0 with a moved table field");
+        Check(zeus::anim::ClassifyGodSite(moved, known) == GodSite::Other,
+              "god site: a moved field against the unshifted expectation is not recognized");
+        Check(zeus::anim::ClassifyGodSite(other, known) == GodSite::Other, "god site: another immediate");
+        Check(zeus::anim::ClassifyGodSite(hooked, known) == GodSite::Other, "god site: other code (a jump)");
+        Check(zeus::anim::ClassifyGodSite(zeroElsewhere, known) == GodSite::Other,
+              "god site: the immediate 0 but another byte changed");
+        Check(zeus::anim::PlanGodSites(GodSite::Original, GodSite::Original) == GodPlan::Write,
+              "god plan: both known: write");
+        Check(zeus::anim::PlanGodSites(GodSite::PerTick, GodSite::PerTick) == GodPlan::AlreadyPerTick,
+              "god plan: both already 0: nothing to write");
+        Check(zeus::anim::PlanGodSites(GodSite::Original, GodSite::PerTick) == GodPlan::Leave &&
+                  zeus::anim::PlanGodSites(GodSite::PerTick, GodSite::Original) == GodPlan::Leave,
+              "god plan: one known, one already 0: leave both");
+        Check(zeus::anim::PlanGodSites(GodSite::Original, GodSite::Other) == GodPlan::Leave &&
+                  zeus::anim::PlanGodSites(GodSite::Other, GodSite::Original) == GodPlan::Leave &&
+                  zeus::anim::PlanGodSites(GodSite::Other, GodSite::Other) == GodPlan::Leave &&
+                  zeus::anim::PlanGodSites(GodSite::PerTick, GodSite::Other) == GodPlan::Leave,
+              "god plan: anything else: leave both");
+    }
     std::printf("%s\n", g_failed ? "FAILED" : "all passed");
     return g_failed ? 1 : 0;
 }

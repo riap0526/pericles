@@ -18,4 +18,29 @@ void Advance(Clock &c, std::uint32_t stepMs, unsigned char due[kTimers])
     }
 }
 
+GodSite ClassifyGodSite(const unsigned char found[kGodSiteBytes], const unsigned char expect[kGodSiteBytes])
+{
+    bool original = true;
+    bool perTick = true;
+    for (int i = 0; i < kGodSiteBytes; ++i) {
+        original = original && found[i] == expect[i];
+        perTick = perTick && found[i] == (i == kGodRatioAt ? 0 : expect[i]);
+    }
+    if (original) {
+        return GodSite::Original;
+    }
+    return perTick ? GodSite::PerTick : GodSite::Other;
+}
+
+GodPlan PlanGodSites(GodSite first, GodSite second)
+{
+    if (first == GodSite::Original && second == GodSite::Original) {
+        return GodPlan::Write;
+    }
+    if (first == GodSite::PerTick && second == GodSite::PerTick) {
+        return GodPlan::AlreadyPerTick;
+    }
+    return GodPlan::Leave;
+}
+
 } // namespace zeus::anim
