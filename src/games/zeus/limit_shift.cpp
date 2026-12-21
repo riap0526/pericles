@@ -348,7 +348,8 @@ bool Read()
     }
     // "on" shifts the three kinds of numbers; "buildings", "figures" or "routes" only that one (the others by 0),
     // to tell which kind of number a difference comes from; "copy" none (the copy and the hooks only).
-    const Shift all;
+    const Shift all = Widest();
+    g_shift = all;
     if (std::wcscmp(v, L"copy") == 0) {
         g_shift = Shift{0, 0, 0};
     }
@@ -370,7 +371,9 @@ bool Read()
         }
         return false;
     }
-    if (kBuildingTable.Count() < 8000 || kFigureTable.Count() < static_cast<DWORD>(g_shift.figures) + kFigureTable.count ||
+    if (kBuildingTable.Count() < 2 * kBuildingTable.count ||
+        kBuildingTable.Count() < static_cast<DWORD>(g_shift.buildings) + kBuildingTable.count ||
+        kFigureTable.Count() < static_cast<DWORD>(g_shift.figures) + kFigureTable.count ||
         kRouteTable.Count() < static_cast<DWORD>(g_shift.routes) + kRouteTable.count ||
         kRouteOwnerTable.Count() != kRouteTable.Count()) {
         core_log("limit shift: asked for, but the tables do not have the larger counts: off");
@@ -393,6 +396,15 @@ bool Read()
 }
 
 } // namespace
+
+Shift Widest()
+{
+    const auto top = [](const core::site::LimitTable &t) {
+        const int room = static_cast<int>(t.Count()) - static_cast<int>(t.count);
+        return room < 0 ? 0 : room / 16 * 16;
+    };
+    return Shift{top(kBuildingTable), top(kFigureTable), top(kRouteTable)};
+}
 
 bool On()
 {

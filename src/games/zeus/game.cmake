@@ -69,6 +69,8 @@ set(GAME_SOURCES
     src/games/zeus/world_map.cpp
     src/games/zeus/intro.cpp
     src/games/zeus/sound.cpp
+    src/games/zeus/god_attack_rule.cpp
+    src/games/zeus/god_attack_sound.cpp
     src/games/zeus/smoke.cpp
     src/games/zeus/notice.cpp
     src/games/zeus/scroll.cpp
@@ -638,6 +640,10 @@ macro(game_add_tests)
     add_executable(test_anim_clock src/games/zeus/test_anim_clock.cpp src/games/zeus/anim_clock.cpp)
     target_include_directories(test_anim_clock PRIVATE src)
     target_link_options(test_anim_clock PRIVATE -static)
+    # games/zeus/god_attack_rule: when a god's missile gets its attack sound (no game, no DLL).
+    add_executable(test_god_attack_rule src/games/zeus/test_god_attack_rule.cpp src/games/zeus/god_attack_rule.cpp)
+    target_include_directories(test_god_attack_rule PRIVATE src)
+    target_link_options(test_god_attack_rule PRIVATE -static)
     # games/zeus/save_preview: a save's preview read from the file (a save made with the same PKWARE DCL code; cut
     # short, wrong versions and lengths refused) (no game, no DLL). --dump writes real saves' previews as text.
     add_executable(test_save_preview src/games/zeus/test_save_preview.cpp src/games/zeus/save_preview.cpp

@@ -970,15 +970,22 @@ void TakeCopyStats(long long *bytes, DWORD *buildings)
 }
 
 // The one buffer the regions are copied into (AttachDrawnState; the offline test calls it without the site checks).
+DWORD DrawnSize(DWORD buildings)
+{
+    DWORD size = 0;
+    for (const Region &r : kDrawnState) {
+        size += (r.address == kBuildings ? buildings * kBuildingSize : r.size) * r.Count();
+    }
+    return size;
+}
+
 bool AllocateDrawnCopy()
 {
-    g_drawnSize = 0;
-    for (const Region &r : kDrawnState) {
-        g_drawnSize += (r.address == kBuildings ? kBuildingTable.Count() * kBuildingSize : r.size) * r.Count();
-    }
-    // With the larger tables and in the run they are compared with: the same size in both.
-    constexpr DWORD kLarger = 4u << 20;
-    const DWORD size = core::site::g_largerMemory && g_drawnSize < kLarger ? kLarger : g_drawnSize;
+    g_drawnSize = DrawnSize(kBuildingTable.Count());
+    // With the larger tables and in the run they are compared with: the same size in both (the larger layout's
+    // count), or the game's own allocations after it would lie elsewhere in one of the two.
+    const DWORD larger = DrawnSize(kBuildingTable.LargerCount());
+    const DWORD size = larger > g_drawnSize ? larger : g_drawnSize;
     g_drawnCopy = static_cast<unsigned char *>(VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
     return g_drawnCopy != nullptr;
 }

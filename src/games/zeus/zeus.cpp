@@ -25,6 +25,7 @@
 #include "games/zeus/options_original.h"
 #include "games/zeus/preview_colors.h"
 #include "games/zeus/sound.h"
+#include "games/zeus/god_attack_sound.h"
 #include "games/zeus/notice.h"
 #include "games/zeus/resolution.h"
 #include "games/zeus/scroll.h"
@@ -190,6 +191,8 @@ extern "C" void zeus_attach(void)
     // The game's 3D sounds off (their provider stopped the city ~220 ms); the core's sound (master
     // volume, paused while switched away, ambient sounds per second, pan limit, quiet under our windows).
     zeus::sound::Attach();
+    // The gods' attack sound with each missile (their animations move one step per tick: timing, above).
+    zeus::god_attack_sound::Attach();
     // The allies' flags at the original's pace; the map drawn with the game's own height (without it the map
     // reads past its picture on a screen higher than 768, so the logical resolution needs it).
     const bool mapHeight = zeus::world_map::Attach();

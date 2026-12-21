@@ -1,12 +1,15 @@
 // Zeus's objects outside the image for the offline comparison (offline_heap_objects.h). The game allocates them while
 // it runs, so neither the exe's own data nor a snapshot holds them; the tool makes them here, with contents of its own
-// (made up, the same for a seed), and points the image's pointers at them. Zeus.exe 2.1.4.0, SHA-256
+// (made up, the same for a seed), and points the image's pointers at them. The rows (where the pointers and
+// counts are) are heap_rows.h's, which the trace also keeps with every snapshot. Zeus.exe 2.1.4.0, SHA-256
 // 382bcd286192a06eb8fdc45f5c37390a19999f5db9c940c3ce2dfcd775e90a57.
 //
 // Every field a function reads gets values that differ from one element to the next and from the neighbouring field,
 // with 0, 1, -1 and large values among them: a reader that takes the wrong offset or the wrong stride then reads
 // another value, and the comparison shows it.
 #include "games/zeus/reimpl/offline_heap_objects.h"
+
+#include "games/zeus/heap_rows.h"
 
 #include <cstdint>
 #include <cstring>
@@ -17,15 +20,7 @@ namespace {
 
 using core::reimpl::offline::HeapObjects;
 using core::reimpl::offline::HeapUse;
-
-// The loaded image packs: one slot of 0xcc44 bytes per pack (an sg3 file) from 0x12afbe8; +0 points to the items
-// (0x48 bytes each), +4 to the groups (8 bytes each: +4 the group's first image, as an index into the pack's items);
-// +0xcc34 the item count, +0xcc38 the group count (the loader 0x5ac7c0 fills them). An image id is the pack's slot
-// shifted left by 14 and the item's index, so a pack has at most 0x4000 items; a group id is the slot shifted left by
-// 9 and the group's number from 1, so at most 0x1ff groups.
-constexpr DWORD kPacks = 0x12afbe8, kPackStride = 0xcc44;
-constexpr int kPackSlots = 67; // up to the end of the image's data
-constexpr DWORD kPackItems = 0xcc34, kPackGroups = 0xcc38;
+using namespace zeus::heap;
 
 // The slots loaded in every city looked at and in some of them, and the counts of those that are the same in every
 // one (the rest are made up, inside the limits).
@@ -134,10 +129,7 @@ void PackGroupsFill(std::mt19937 &rng, int slot, unsigned char *at, DWORD count,
     }
 }
 
-// The objects on the map's tiles: a pointer per tile of the 228 x 228 grid at 0x666930, 0 on most; each object 0x1c
-// bytes (operator new in 0x417570), the byte at +0x18 the one the readers take.
-constexpr DWORD kTileObjects = 0x666930;
-constexpr int kTiles = 228 * 228;
+// Tile objects (heap_rows.h): about one tile in 8 has one.
 DWORD TileLayout(std::mt19937 &rng, int)
 {
     return rng() % 8 == 0 ? 1 : 0;
@@ -148,10 +140,7 @@ void TileFill(std::mt19937 &rng, int tile, unsigned char *at, DWORD, DWORD each)
     at[0x18] = static_cast<unsigned char>(rng() % 4 == 0 ? Varied(rng) : static_cast<std::uint32_t>(tile) * 7u + rng() % 5);
 }
 
-// The monuments' layouts (0x53e2e0 reads them from the Model files): a pointer per building type at 0xfe5100 + 0x270,
-// the count of parts at 0xfe5100 + 0x958, each part 0x48 bytes (+8 its model). The types 0x54 .. 0x75 have one.
-constexpr DWORD kLayouts = 0xfe5100 + 0x270, kLayoutCounts = 0xfe5100 + 0x958;
-constexpr int kLayoutTypes = 0x80;
+// Monument layouts (heap_rows.h).
 DWORD LayoutLayout(std::mt19937 &rng, int type)
 {
     return type >= 0x54 && type <= 0x75 && type != 0x63 && type != 0x73 && type != 0x74 ? 9 + rng() % 189 : 0;
@@ -165,9 +154,7 @@ void LayoutFill(std::mt19937 &rng, int, unsigned char *at, DWORD count, DWORD ea
     }
 }
 
-// The sound manager's channels (the manager at 0xf9bea0): +0xe0 points to 12-byte entries (+0 a sound's id, +4 its
-// sample, 0 when free), +0x3c their count.
-constexpr DWORD kChannels = 0xf9bea0 + 0xe0, kChannelCount = 0xf9bea0 + 0x3c;
+// Sound channels (heap_rows.h).
 DWORD ChannelLayout(std::mt19937 &, int)
 {
     return 16;
@@ -182,18 +169,20 @@ void ChannelFill(std::mt19937 &rng, int, unsigned char *at, DWORD count, DWORD e
     }
 }
 
+// The rows of heap_rows.h (the same the trace keeps with every snapshot), each with its layout and fill.
+constexpr HeapObjects Row(int i, core::reimpl::offline::HeapLayout layout, core::reimpl::offline::HeapFill fill)
+{
+    const core::diag::trace::HeapRow &r = kRows[i];
+    return {r.kind, r.cell, r.cellStride, static_cast<int>(r.cells), r.countAt, r.countStride, r.each, r.maxCount,
+            i == 2, layout, fill};
+}
+
 } // namespace
 
-// (The items before the groups: a group's fill reads its pack's item count.)
+static_assert(kRowCount == 5, "a layout and a fill for every row");
 const HeapObjects kHeapObjects[] = {
-    {"image_packs", kPacks, kPackStride, kPackSlots, kPacks + kPackItems, kPackStride, 0x48, 0x4000, false,
-     &PackItemsLayout, &PackItemsFill},
-    {"image_packs", kPacks + 4, kPackStride, kPackSlots, kPacks + kPackGroups, kPackStride, 8, 0x1ff, false,
-     &PackGroupsLayout, &PackGroupsFill},
-    {"tile_objects", kTileObjects, 4, kTiles, 0, 0, 0x1c, 1, true, &TileLayout, &TileFill},
-    {"monument_layouts", kLayouts, 4, kLayoutTypes, kLayoutCounts, 4, 0x48, 0x400, false, &LayoutLayout,
-     &LayoutFill},
-    {"sound_channels", kChannels, 0, 1, kChannelCount, 0, 12, 0x100, false, &ChannelLayout, &ChannelFill},
+    Row(0, &PackItemsLayout, &PackItemsFill), Row(1, &PackGroupsLayout, &PackGroupsFill),
+    Row(2, &TileLayout, &TileFill), Row(3, &LayoutLayout, &LayoutFill), Row(4, &ChannelLayout, &ChannelFill),
 };
 const int kHeapObjectCount = static_cast<int>(sizeof kHeapObjects / sizeof kHeapObjects[0]);
 // No registration is given heap objects yet.

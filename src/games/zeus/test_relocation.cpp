@@ -335,6 +335,9 @@ void Larger()
             Check(!moved && !cs::g_largerLayout && cs::g_largerMemory && cs::g_movedCount == 0 &&
                       std::memcmp(before.data(), g_image, kSize) == 0,
                   "larger: enlarged_reserved: nothing moved");
+            const cs::LimitTable t{kA, 4, 32};
+            Check(t.Count() == 32 && t.LargerCount() == 64,
+                  "larger: enlarged_reserved: the game's count kept, the larger layout's count known (memory by it)");
             rl::ResetForTest();
             continue;
         }
@@ -380,6 +383,8 @@ void Larger()
         rl::ResetForTest();
     }
     Check(!cs::g_largerLayout && !cs::g_largerMemory && cs::g_enlargedCount == 0 && cs::Map(kA) == kA, "larger: forgotten after the test");
+    Check(cs::g_largerCounts == nullptr && cs::g_largerCountsCount == 0 && cs::LimitTable{kA, 4, 32}.LargerCount() == 32,
+          "larger: the larger layout's counts forgotten after the test");
 }
 
 // --- LimitTable: code that computes addresses from a record number
@@ -654,25 +659,25 @@ void RealExeLarger(const char *path, rl::Mode mode)
     const auto start = [&](int table) { return cs::Map(p.tables[table].from); };
     const DWORD b = start(kBuildingRecords), matrixOne = start(kMatrixOne), matrixTwo = start(kMatrixTwo);
     const DWORD candidatesTwo = start(kCandidatesTwo), candidatesThree = start(kCandidatesThree);
-    Check(b == start(kList) + 16000 + (0x92e658 - 0x9214f8) && start(kCountsOne) == b + 8000 * 280 &&
-              matrixOne == start(kCountsOne) + 108 && matrixTwo == matrixOne + 27 * 32000 &&
-              start(kCountsTwo) == matrixTwo + 27 * 32000 && start(kCandidatesOne) == start(kCountsTwo) + 112 &&
-              candidatesTwo == start(kCandidatesOne) + 32000 && candidatesThree == candidatesTwo + 32000 &&
+    Check(b == start(kList) + 32000 + (0x92e658 - 0x9214f8) && start(kCountsOne) == b + 16000 * 280 &&
+              matrixOne == start(kCountsOne) + 108 && matrixTwo == matrixOne + 27 * 64000 &&
+              start(kCountsTwo) == matrixTwo + 27 * 64000 && start(kCandidatesOne) == start(kCountsTwo) + 112 &&
+              candidatesTwo == start(kCandidatesOne) + 64000 && candidatesThree == candidatesTwo + 64000 &&
               start(kFreeNumbers) == start(kArmies) + 15600 + (0xdbb84c - 0xdbb830) &&
               start(kFigureRecords) == start(kFreeNumbers) + 7996 &&
-              start(kRoutes) == start(kFigureRecords) + 6000 * 388 && start(kOwners) == start(kRoutes) + 3000 * 500,
+              start(kRoutes) == start(kFigureRecords) + 8000 * 388 && start(kOwners) == start(kRoutes) + 4000 * 500,
           "larger, the exe: every table right after the one before it, with the old gaps");
 
     struct ByHand {
         DWORD field, value;
     } hand[] = {
-        {0x542480, b + (counts ? 7999 : 3999) * 280 + 0x10}, // the last building's kind
+        {0x542480, b + (counts ? 15999 : 3999) * 280 + 0x10}, // the last building's kind
         {0x40e8ce, matrixTwo - 4}, // the first matrix's last element, as "the second minus one"
         {0x40efa3, matrixOne - 4},
-        {0x40f21a, matrixTwo + 19 * 32000},
-        {0x40f237, matrixOne + 19 * 32000 - 4},
-        {0x40f320, matrixTwo + 15 * 32000},
-        {0x40f33d, matrixOne + 15 * 32000 - 4},
+        {0x40f21a, matrixTwo + 19 * 64000},
+        {0x40f237, matrixOne + 19 * 64000 - 4},
+        {0x40f320, matrixTwo + 15 * 64000},
+        {0x40f33d, matrixOne + 15 * 64000 - 4},
         {0x40f3ed, matrixTwo - 4},
         {0x489058, candidatesThree - 4},
         {0x48919e, candidatesTwo - 4},

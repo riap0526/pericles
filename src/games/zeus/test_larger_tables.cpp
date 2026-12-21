@@ -144,7 +144,7 @@ void __cdecl Rebuild() // 0x4d9f40, its own records
 // building_create: here only the number asked for (0x493e70 with a number), or 0.
 int __cdecl BuildingCreate(int kind, int, int, int, int number)
 {
-    if (number >= 8000) {
+    if (number >= static_cast<int>(kBuildingTable.Count())) {
         return 0;
     }
     Building(number)[0] = 3;
@@ -362,7 +362,8 @@ int __cdecl NotReserved(int)
 
 void RowsOfNumbers()
 {
-    const std::vector<unsigned char> buildings(Building(0), Building(8000));
+    const int B = static_cast<int>(kBuildingTable.Count()); // the larger count
+    const std::vector<unsigned char> buildings(Building(0), Building(B));
     const auto real = [](DWORD field) { // a 4-byte address in the code: the game's, made this program's
         DWORD v, old = 0;
         void *at = reinterpret_cast<void *>(field + g_imageShift);
@@ -383,8 +384,8 @@ void RowsOfNumbers()
         return reinterpret_cast<int(__cdecl *)(int, int, int, int, int)>(0x493e70 + g_imageShift)(0x64, 10, 20, inARow, 0);
     };
     // Every number in use but those of the holes [from, to].
-    const auto holes = [](std::initializer_list<std::pair<int, int>> free) {
-        for (int n = 0; n < 8000; ++n) {
+    const auto holes = [B](std::initializer_list<std::pair<int, int>> free) {
+        for (int n = 0; n < B; ++n) {
             Building(n)[0] = 1;
         }
         for (const auto &f : free) {
@@ -398,7 +399,7 @@ void RowsOfNumbers()
     std::memset(At<unsigned char>(0xa3fdc4), 0, 16000);
 
     // The game's own search first: it takes a row that ends behind the table.
-    holes({{7991, 7999}});
+    holes({{B - 9, B - 1}});
     const int without = search(10);
 
     BYTE jump[6] = {0xe9, 0, 0, 0, 0, 0x90};
@@ -412,22 +413,22 @@ void RowsOfNumbers()
     FlushInstructionCache(GetCurrentProcess(), at, 6);
     larger_tables::SetRowForTest(reinterpret_cast<void *>(&RowNext), reinterpret_cast<void *>(0x493fbf + g_imageShift));
 
-    g_check(without == 7991 && search(10) == 0, "a row of numbers: one too few at the end: refused (the game alone takes 7,991 .. 8,000)");
-    bool ok = search(9) == 7991; // just enough
-    holes({{7990, 7999}});
-    ok = ok && search(10) == 7990 && search(11) == 0 && search(2) == 7990;
-    holes({{7999, 7999}});
+    g_check(without == B - 9 && search(10) == 0, "a row of numbers: one too few at the end: refused (the game alone takes the last nine and the end of the table)");
+    bool ok = search(9) == B - 9; // just enough
+    holes({{B - 10, B - 1}});
+    ok = ok && search(10) == B - 10 && search(11) == 0 && search(2) == B - 10;
+    holes({{B - 1, B - 1}});
     ok = ok && search(2) == 0;
     g_check(ok, "a row of numbers: just enough at the end is taken, to the very last number");
-    holes({{100, 109}, {7995, 7999}});
+    holes({{100, 109}, {B - 5, B - 1}});
     ok = search(10) == 100 && search(5) == 100 && search(11) == 0;
-    holes({{50, 53}, {200, 209}, {3995, 4004}, {7999, 7999}}); // too short, then long enough, also across 4,000
+    holes({{50, 53}, {200, 209}, {3995, 4004}, {B - 1, B - 1}}); // too short, then long enough, also across 4,000
     ok = ok && search(10) == 200 && search(4) == 50;
-    holes({{50, 53}, {3995, 4004}, {7995, 7999}});
+    holes({{50, 53}, {3995, 4004}, {B - 5, B - 1}});
     ok = ok && search(10) == 3995;
     g_check(ok, "a row of numbers: an earlier row that is long enough is found, whatever the end has");
-    holes({{7999, 7999}});
-    ok = search(0) == 7999 && search(1) == 7999;
+    holes({{B - 1, B - 1}});
+    ok = search(0) == B - 1 && search(1) == B - 1;
     holes({});
     g_check(ok && search(0) == 0 && search(1) == 0 && search(10) == 0,
             "a row of numbers: one part only: the very last number is used; a full table has none");
@@ -464,20 +465,22 @@ void LoadAndSave()
     Figure(1999)[0xe] = 1;
     Owner(999) = 5;
     g_check(saves(), "saving: a city with every one of the original's records in use is saved");
+    const int B = static_cast<int>(kBuildingTable.Count()), F = static_cast<int>(kFigureTable.Count()),
+              P = static_cast<int>(kRouteTable.Count()); // the larger counts
     bool ok = true;
-    for (const int i : {4000, 7999}) {
+    for (const int i : {4000, B - 1}) {
         Building(i)[0] = 3;
         ok = ok && refuses();
         fresh();
         ok = ok && saves();
     }
-    for (const int i : {2000, 5999}) {
+    for (const int i : {2000, F - 1}) {
         Figure(i)[0xe] = 2;
         ok = ok && refuses();
         fresh();
         ok = ok && saves();
     }
-    for (const int i : {1000, 2999}) {
+    for (const int i : {1000, P - 1}) {
         Owner(i) = 0x100; // only the high byte
         ok = ok && refuses();
         fresh();
@@ -490,7 +493,7 @@ void LoadAndSave()
     // A building past the original's made and gone again before the game looked at its highest number.
     const auto create = DetourOf<int(__cdecl *)(int, int, int, int, int)>(list, n, 0x493e70);
     Place(0x493e70, reinterpret_cast<void *>(&BuildingCreate));
-    ok = ok && create(2, 0, 0, 0, 3999) == 3999 && saves() && create(2, 0, 0, 0, 8000) == 0 && saves();
+    ok = ok && create(2, 0, 0, 0, 3999) == 3999 && saves() && create(2, 0, 0, 0, B) == 0 && saves();
     ok = ok && create(2, 0, 0, 0, 4000) == 4000;
     std::memset(Building(4000), 0, kBuildingTable.size);
     ok = ok && larger_tables::Count().buildings == 0 && refuses();
@@ -510,14 +513,14 @@ void LoadAndSave()
     g_check(ok && saves(), "saving: any extra building, figure or route, now or before: written as .svx, never in the game's own format");
 
     // Loading: the whole file clears the extra records, the first blocks only leave the running city alone.
-    Building(4000)[7] = Building(7999)[279] = 9;
-    Figure(2000)[3] = Figure(5999)[387] = 9;
-    At<unsigned char>(kRouteTable)[1000 * 500] = At<unsigned char>(kRouteTable)[3000 * 500 - 1] = 9;
-    Owner(1000) = Owner(2999) = 9;
-    At<unsigned short>(kBuildingListTable)[4000] = At<unsigned short>(kBuildingListTable)[7999] = 9;
+    Building(4000)[7] = Building(B - 1)[279] = 9;
+    Figure(2000)[3] = Figure(F - 1)[387] = 9;
+    At<unsigned char>(kRouteTable)[1000 * 500] = At<unsigned char>(kRouteTable)[P * 500 - 1] = 9;
+    Owner(1000) = Owner(P - 1) = 9;
+    At<unsigned short>(kBuildingListTable)[4000] = At<unsigned short>(kBuildingListTable)[B - 1] = 9;
     At<unsigned short>(kBuildingListTable)[3999] = 77;
     zeus_load_blocks(1);
-    ok = Building(7999)[279] == 9 && Owner(2999) == 9;
+    ok = Building(B - 1)[279] == 9 && Owner(P - 1) == 9;
     zeus_load_blocks(0);
     const auto zero = [](const core::site::LimitTable &t) {
         const unsigned char *p = At<unsigned char>(t);
@@ -587,11 +590,12 @@ void Numbers()
         ok = ok && make() == i;
     }
     ok = ok && *kFree == 0 && people_room::ExtraNumbers() == 0;
-    for (int i = 2000; i < 6000; ++i) {
+    const int F = static_cast<int>(kFigureTable.Count()); // the larger count
+    for (int i = 2000; i < F; ++i) {
         ok = ok && make() == i && *kFree == 0 && *kHead == *kTail;
     }
-    g_check(ok && make() == 0 && people_room::ExtraNumbers() == 4000,
-            "numbers: 1 .. 1,999 from the ring, then 2,000 .. 5,999, then none");
+    g_check(ok && make() == 0 && people_room::ExtraNumbers() == F - 2000,
+            "numbers: 1 .. 1,999 from the ring, then 2,000 to the last of the larger table, then none");
 
     // Given back: an extra number never stays in the ring, the lowest free one is next.
     remove(2500);
@@ -622,7 +626,7 @@ void Numbers()
     ok = *kFree == 2 && make() == 5 && make() == 4500 && make() == 0;
     g_check(ok, "numbers: two deleted in one: both come back, neither twice");
 
-    // After loading: the records decide. 2,000 in use (kind 6), 2,001 free, 2,002 to be removed, 5,999 in use.
+    // After loading: the records decide. 2,000 in use (kind 6), 2,001 free, 2,002 to be removed, the last in use.
     zeus_load_blocks(0);
     std::memset(Figure(0), 0, 2000 * kFigureTable.size);
     for (int i = 1; i < 2000; ++i) {
@@ -632,11 +636,11 @@ void Numbers()
     Figure(2000)[0xa] = 6;
     Figure(2002)[0xe] = 2;
     Figure(2002)[0xa] = 1;
-    Figure(5999)[0xe] = 1;
+    Figure(F - 1)[0xe] = 1;
     g_counted.clear();
     g_kind6 = 0;
     rebuild();
-    ok = g_counted == std::vector<int>{5999, 2000} && g_kind6 == 1 && *kFree == 0 && larger_tables::TooLargeToSave();
+    ok = g_counted == std::vector<int>{F - 1, 2000} && g_kind6 == 1 && *kFree == 0 && larger_tables::TooLargeToSave();
     g_check(ok && make() == 2001 && make() == 2003, "numbers: after loading: the free ones by the records, the ones in use counted");
     zeus_load_blocks(0);
     Figure(1234)[0xe] = 0;

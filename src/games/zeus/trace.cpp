@@ -5,6 +5,7 @@
 #include "core/game.h"
 #include "core/log.h"
 #include "core/platform/files.h"
+#include "games/zeus/heap_rows.h"
 #include "games/zeus/limit_shift.h"
 #include "games/zeus/site.h"
 
@@ -103,6 +104,7 @@ bool Attach(bool drawnOk, long (*ticks)(), int (*screen)(), unsigned (*frame)(),
     tr::Game g{"zeus", kOptions, &Blocks, low, size, ticks, screen, frame, speed, settings,
                std::vector<tr::Mask>(std::begin(kMasks), std::end(kMasks))};
     g.view = zeus::limit_shift::View(); // the shift test: the city renumbered back (nullptr otherwise)
+    g.heap.assign(std::begin(zeus::heap::kRows), std::end(zeus::heap::kRows)); // kept with every snapshot
     return tr::Attach(g);
 }
 

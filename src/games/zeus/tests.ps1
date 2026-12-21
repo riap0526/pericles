@@ -4,6 +4,8 @@
 #               characters, a text crossing into a page that cannot be read), the repeat limit (no DLL)
 #   test_anim_clock games/zeus/anim_clock: the game's animation timer rule on the game-time clock (which timers
 #               fire at 90%, 100% capped and 50%, the clock's wrap-around)
+#   test_god_attack_rule games/zeus/god_attack_rule: when a god's missile gets its attack sound (each attack and
+#               round, the game's own frame 0, no missile in the round, other figures) (no DLL)
 #   test_save_preview games/zeus/save_preview: a save's preview read from the file alone (a save made with the same
 #               PKWARE DCL code read back; cut short, other versions, sizes and lengths refused) (no DLL)
 #   test_restore the failure fallbacks of the game layer: real detours on a copy of the game's address range with
@@ -140,6 +142,7 @@
 #               SHA-256 checked); needs -GamePath, else listed as not run
 Run 'test_debug_log' 'emulated' @()
 Run 'test_anim_clock' 'emulated' @()
+Run 'test_god_attack_rule' 'emulated' @()
 Run 'test_save_preview' 'emulated' @()
 # Its sidebar_stone scenario reads the player's own Zeus_Interface pack (run_tests.ps1 -GamePath).
 $stonePack = if ($GamePath) { Join-Path $GamePath 'DATA\Zeus_Interface.sg3' } else { '' }

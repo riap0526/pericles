@@ -1,12 +1,13 @@
 // A test of the larger tables with numbers past the original's: the shift test. Only in a traced run with the larger
 // counts, and only when the run asks (IMPRESSIONS_LIMIT_SHIFT=on; "off" or anything else: nothing, as without it).
 //
-// Before the first recorded tick the loaded city is renumbered: every building and every figure gets its number plus
-// 4,000, every route its number plus 2,000, and every field that holds such a number is changed with it. The order of the
-// records stays the same and the low numbers are left empty, so the game, walking its tables from the low numbers up and
-// skipping empty records, does the same things in the same order, only with larger numbers. New numbers are handed out
-// from the shifted start (buildings from 4,001, routes from 2,001: two hooks); figures get theirs from the game's own
-// ring of free numbers, which is renumbered with the rest, and the numbers past 1,999 the larger tables hand out
+// Before the first recorded tick the loaded city is renumbered: every building, figure and route gets its number plus
+// its kind's shift (Widest(): as far up as the larger tables allow), and every field that holds such a number is
+// changed with it. The order of the records stays the same and the low numbers are left empty, so the game, walking its
+// tables from the low numbers up and skipping empty records, does the same things in the same order, only with larger
+// numbers. New numbers are handed out
+// from the shifted start (buildings and routes from the shift plus 1: two hooks); figures get theirs from the game's
+// own ring of free numbers, which is renumbered with the rest, and the numbers past 1,999 the larger tables hand out
 // (games/zeus/people_room) are not used.
 //
 // The renumbering is an involution: numbers 1 .. n-1 of a table and the same numbers plus the shift change places
@@ -32,11 +33,17 @@
 
 namespace zeus::limit_shift {
 
-// The shifts: buildings, figures, routes. Buildings must be 4,000 (1 .. 3,999 and 4,001 .. 7,999 within 8,000); figures
-// 1,999 .. 4,000, routes 999 .. 2,000.
+// The shifts: buildings, figures, routes. Each kind's shifted numbers must stay inside its larger table: with buildings
+// counted to 8,000 the buildings' shift is 4,000 (1 .. 3,999 and 4,001 .. 7,999), figures 1,999 .. 4,000, routes
+// 999 .. 2,000. The defaults are those (the offline tests use them); a run uses Widest().
 struct Shift {
     int buildings = 4000, figures = 4000, routes = 2000;
 };
+
+// The widest shifts the larger tables allow: each kind's numbers 1 .. n-1 moved up to the top of its table, the shift
+// a multiple of 16 (so code that takes a number modulo a power of two up to 16 sees the same remainder). With the counts
+// 8,000, 6,000 and 3,000 these are the defaults; with 16,000, 8,000 and 4,000 they are 12,000, 6,000 and 2,992.
+Shift Widest();
 
 // The run asked for the shift and the tables have the larger counts (read once, at the first call; logged).
 bool On();

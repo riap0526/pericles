@@ -318,9 +318,15 @@ void TheCopy()
     }
     g_check(!v->prepare(), "shift: no copy before the city is renumbered (the trace stops)");
     ls::SetInstallForTest([] { return true; });
-    const bool shifted = ls::BeforeEntry() && Rec(kBuildingTable, 4005)[0] == 1 && Rec(kBuildingTable, 5)[0] == 0;
-    g_check(shifted, "shift: before the first tick: the city renumbered (building 5 is 4,005)");
-    g_check(ls::BeforeEntry() && Rec(kBuildingTable, 4005)[0] == 1, "  and only once");
+    // A run shifts each kind as far up as its larger table allows, by a multiple of 16.
+    const ls::Shift w = ls::Widest();
+    g_check(w.buildings == 12000 && w.figures == 6000 && w.routes == 2992 && kBuildingTable.Count() == 16000 &&
+                kFigureTable.Count() == 8000 && kRouteTable.Count() == 4000,
+            "shift: the widest shifts with 16,000, 8,000 and 4,000 records: 12,000, 6,000 and 2,992");
+    const int moved = 5 + w.buildings;
+    const bool shifted = ls::BeforeEntry() && Rec(kBuildingTable, moved)[0] == 1 && Rec(kBuildingTable, 5)[0] == 0;
+    g_check(shifted, "shift: before the first tick: the city renumbered (building 5 is 12,005)");
+    g_check(ls::BeforeEntry() && Rec(kBuildingTable, moved)[0] == 1, "  and only once");
     g_check(v->prepare(), "shift: the copy made");
     std::vector<unsigned char> data(kDataSize);
     v->copyData(data.data());
@@ -336,8 +342,8 @@ void TheCopy()
                 std::memcmp(army, before.data() + (0xdb7b40 - kDataLow), 0x9c * 100) == 0;
     g_check(same, "shift: the copy is the city as it was: .data, a larger table, a block of .data, a moved table");
     g_check(ls::Records(kBuildingTable)[5 * kBuildingTable.size] == 1 &&
-                ls::Records(kBuildingTable)[4005 * kBuildingTable.size] == 0,
-            "shift: the check after a tick reads the copy (building 5 in use, 4,005 not)");
+                ls::Records(kBuildingTable)[static_cast<DWORD>(moved) * kBuildingTable.size] == 0,
+            "shift: the check after a tick reads the copy (building 5 in use, 12,005 not)");
     unsigned char dummy[8];
     g_check(v->locate(reinterpret_cast<unsigned long>(dummy), 8) == nullptr, "shift: memory of neither: not in the copy");
 
