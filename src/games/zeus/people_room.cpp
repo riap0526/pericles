@@ -2,11 +2,11 @@
 #include "games/zeus/people_room.h"
 
 #include <cstring>
-#include <cwchar>
 
 #include "core/diag/autorun.h"
 #include "core/diag/guard.h"
 #include "core/log.h"
+#include "core/sim/people_room.h"
 #include "games/zeus/larger_tables.h"
 #include "games/zeus/limit_shift.h"
 #include "games/zeus/limit_tables.h"
@@ -22,8 +22,6 @@ constexpr int kKind = 0xa;      // byte
 constexpr int kState = 0xe;     // byte: 0 free, 1 in use, 2 to be removed
 constexpr int kTarget = 0x82;   // short: another figure's number (cleared by figure_delete through 0x4e32c0)
 constexpr int kMaxCount = 8192; // the most records FreeHeld takes
-
-constexpr const wchar_t *kRunVariable = L"IMPRESSIONS_PEOPLE_ROOM";
 
 core::diag::Feature g_feature{"room for people (games/zeus/people_room)"};
 
@@ -196,42 +194,12 @@ void __cdecl Rebuild_detour()
     }
 }
 
-// The variable as a test runner gives it: "reclaim", "original" or "" (not set or other). A traced run pads every
-// variable with spaces to one length (several hundred characters), so the buffer is large.
-const wchar_t *RunAsks()
-{
-    constexpr DWORD kChars = 1024;
-    static wchar_t v[kChars];
-    const DWORD n = GetEnvironmentVariableW(kRunVariable, v, kChars);
-    if (n == 0 || n >= kChars) {
-        return L"";
-    }
-    std::size_t len = std::wcslen(v);
-    while (len > 0 && v[len - 1] == L' ') {
-        v[--len] = 0;
-    }
-    if (std::wcscmp(v, L"reclaim") == 0) {
-        return L"reclaim";
-    }
-    return std::wcscmp(v, L"original") == 0 ? L"original" : L"";
-}
-
+// When it is on: core/sim/people_room.h (the same for both games).
 void Choose(bool automatic)
 {
-    const wchar_t *asked = RunAsks();
-    if (automatic) {
-        g_reclaim = std::wcscmp(asked, L"reclaim") == 0;
-        g_why = g_reclaim ? "an automatic run that asks for it" : "an automatic run: always original unless the run asks";
-    }
-    else if (std::wcscmp(asked, L"original") == 0) {
-        // A game started by a script whose whole run is compared with another (both must be the original game).
-        g_reclaim = false;
-        g_why = "a game started by hand that asks for the original";
-    }
-    else {
-        g_reclaim = true;
-        g_why = "a game started by hand";
-    }
+    const core::sim::people_room::Choice c = core::sim::people_room::Choose(automatic);
+    g_reclaim = c.reclaim;
+    g_why = c.why;
 }
 
 } // namespace

@@ -18,7 +18,7 @@
 // touched. The save's format does not change; a game saved after the fix has the records empty, and the original game
 // reads it as before.
 //
-// When it is on: in a game started by hand, unless IMPRESSIONS_PEOPLE_ROOM=original (a play script whose whole run is
+// When it is on (core/sim/people_room.h, the same for Yongle): in a game started by hand, unless IMPRESSIONS_PEOPLE_ROOM=original (a play script whose whole run is
 // compared with another run sets it, so both are the original game). Automatic runs (core/diag/autorun Requested():
 // smoke tests, traces, comparisons) run as the original game, because their evidence is compared with the original's tick by tick, unless
 // the run asks with IMPRESSIONS_PEOPLE_ROOM=reclaim (trailing spaces allowed: a test runner pads its variables). The

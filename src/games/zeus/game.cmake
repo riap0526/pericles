@@ -651,7 +651,8 @@ macro(game_add_tests)
         # --larger: the move and the renumbering. After the DLL's objects: an inline function of core/hook/site.h they
         # do not inline is then theirs (the linker keeps the first copy), as without these.
         src/games/zeus/reimpl/offline_larger.cpp src/games/zeus/relocation.cpp src/games/zeus/larger_tables.cpp
-        src/games/zeus/people_room.cpp src/games/zeus/limit_shift.cpp src/core/hook/relocate.cpp)
+        src/games/zeus/people_room.cpp src/core/sim/people_room.cpp src/games/zeus/limit_shift.cpp
+        src/core/hook/relocate.cpp)
     add_dependencies(offline_compare ddraw)
     if(ZEUS_HAVE_MATCHED)
         target_compile_definitions(offline_compare PRIVATE ZEUS_MATCHED)
@@ -678,6 +679,7 @@ macro(game_add_tests)
         src/games/zeus/test_save_svx.cpp
         src/games/zeus/test_limit_shift.cpp src/games/zeus/limit_shift.cpp
         src/games/zeus/relocation.cpp src/games/zeus/larger_tables.cpp src/games/zeus/people_room.cpp
+        src/core/sim/people_room.cpp
         src/games/zeus/save_svx.cpp src/core/save/svx.cpp src/core/save/replace.cpp src/core/options/save_files.cpp
         src/core/save/autosave.cpp src/core/settings/settings.cpp src/core/settings/ini_text.cpp src/core/config.cpp
         src/core/ui/hotkey.cpp src/core/platform/files.cpp
@@ -749,6 +751,7 @@ macro(game_add_tests)
         src/core/ui/info_window.cpp
         src/games/zeus/smoke.cpp src/games/zeus/notice.cpp src/core/ui/notice.cpp src/core/ui/notice_text.cpp
         src/games/zeus/message_list.cpp src/core/sim/message_list.cpp src/games/zeus/people_room.cpp
+        src/core/sim/people_room.cpp
         src/games/zeus/larger_tables.cpp src/games/zeus/limit_shift.cpp src/games/zeus/save_svx.cpp
         src/core/save/svx.cpp src/core/save/replace.cpp src/core/save/autosave.cpp
         src/games/zeus/preview_colors.cpp src/core/display/preview_colors.cpp

@@ -32,7 +32,7 @@ Back to the [README](../README.md).
 
 ### Is there a macOS or Linux version?
 
-Not for now. Pericles works inside the original Windows `Zeus.exe`, so it runs where that runs. Native macOS and Linux versions are a long-term goal, for after the reimplementation that no longer needs the original executable (subject to change: this is a goal, not a promise).
+Not for now. Pericles works inside the original Windows `Zeus.exe`, so it runs where that runs. Native macOS and Linux versions are a long-term goal, for after we have rewritten enough of the game that Pericles no longer needs the original `Zeus.exe`. This is a goal, not a promise.
 
 Tools that run Windows games on Linux or a Mac, such as **Proton** (Steam), **Wine** or **CrossOver**, may work, but nobody has reported on them yet. If you try one, please tell us how it went.
 
@@ -40,7 +40,7 @@ Tools that run Windows games on Linux or a Mac, such as **Proton** (Steam), **Wi
 
 Pericles is made and tested with the **English** *Zeus + Poseidon* as sold by **GOG** and **Steam**, `Zeus.exe` version 2.1.4.0 (both have the same `Zeus.exe`; its SHA256 is in the [README](../README.md#requirements)). They only sell the English edition. Other languages were only sold on the original retail CDs; those editions, and other releases, have not been tested: Pericles may work with them, but it may have problems, or some of its features may not work.
 
-With any `Zeus.exe` other than the tested one, Pericles shows "Untested Zeus.exe" at the top of the screen for 20 seconds at the start, and the log says which exe it is. Before changing the game, Pericles also checks that the parts of `Zeus.exe` it changes are the ones it knows; if they are not, none of its game changes are made, and the game runs as the original at its own 1024×768, only shown in Pericles's window (the log says so at the start). If you have another version, please tell us how it went, with the log.
+With any `Zeus.exe` other than the tested one, Pericles shows "Untested Zeus.exe" at the top of the screen for 20 seconds at the start, and the log says which exe it is. Before changing the game, Pericles also checks that it knows the parts of `Zeus.exe` it is about to change. If it doesn't, it makes none of its game changes: you get the original game at its own 1024×768, shown in Pericles's window, and the log says so at the start. If you have another version, please tell us how it went, with the log.
 
 **Use an unmodified `Zeus.exe`.** An exe changed by another tool, such as a widescreen patch, may stop Pericles from working, or cause problems: Pericles only checks the parts it changes itself, not everything such a tool may have changed. If you have used one, restore the original exe (for example by reinstalling, or by verifying the game files in GOG Galaxy or Steam) before installing Pericles.
 
@@ -62,7 +62,7 @@ You are welcome to try. We may not be able to help if Pericles does not start on
 
 Yes. Pericles does not change the game's files or its formats: saved games and adventures (including custom ones) are the original game's, saves made with Pericles open in the game without it, and the other way round. To go back, delete `ddraw.dll`.
 
-This may change in the future: options that change the game's rules or limits may need a save format of Pericles's own, as in Augustus. They would be optional, and the original saves and adventures would still load.
+This may change in the future: options that change the game's rules or limits may need a save format of Pericles's own, as in Augustus, a similar project for *Caesar III*. They would be optional, and the original saves and adventures would still load.
 
 ### Does Pericles change how the game plays?
 
@@ -74,7 +74,7 @@ Yes. The editor is part of `Zeus.exe`, and Pericles works there too: its world m
 
 ### Can I use Pericles together with cnc-ddraw, dgVoodoo or another `ddraw.dll`?
 
-No: they are all a `ddraw.dll` in the game folder, and only one can be used. Pericles already does what they are usually used for with this game (a borderless full screen or a window at any resolution, with sharp scaling). Keep a backup of the other `ddraw.dll` if you want to switch back.
+No. Each of them is a file called `ddraw.dll` in the game folder, and there can only be one. Pericles already does what they are usually used for with this game (a borderless full screen or a window at any resolution, with sharp scaling). Keep a backup of the other `ddraw.dll` if you want to switch back.
 
 ### Is there a version for the other Impressions city builders?
 
@@ -87,7 +87,7 @@ Yes, for *Emperor: Rise of the Middle Kingdom*: [Yongle](https://github.com/riap
 
 ### The text is too small on my screen. Can it be larger?
 
-Yes: raise the **Display scale** (Options > Video), or choose *Auto* (1080 pixels high on taller screens). The whole game is drawn larger, text included, and every screen follows it. Sharper, scalable fonts may be looked at later, together with localization.
+Yes: raise the **Display scale** (Options > Video), or choose *Auto*. On a screen more than 1080 pixels high, *Auto* enlarges the game as if the screen were 1080 pixels high. The whole game is drawn larger, text included, and every screen follows it. Sharper, scalable fonts may be looked at later, together with localization.
 
 ### The screen looks wrong after I changed a setting. How do I undo it?
 
@@ -125,16 +125,16 @@ It depends on whether Windows lets a standard user (not an administrator) write 
 - **Yes** (most installs outside Program Files, e.g. `D:\Games\Zeus`): in the **game folder**, next to `ddraw.dll`. This includes games installed by GOG Galaxy in its default folder, `C:\Program Files (x86)\GOG Galaxy\Games` or `C:\Program Files\GOG Galaxy\Games`: GOG Galaxy lets standard users write there, even though it is under Program Files. The same goes for Steam's default library, `C:\Program Files (x86)\Steam\steamapps\common`.
 - **No** (e.g. a game copied or installed elsewhere under `C:\Program Files (x86)`): in **`Documents\My Games\Pericles`** (your Documents folder, wherever Windows keeps it). If Pericles cannot write there either, for example because Windows Security's *Controlled folder access* blocks `Zeus.exe`, they are in `%LOCALAPPDATA%\Pericles` instead.
 
-The answer is the same whether or not the game runs as administrator, so there is always one set of files. The debug panel (Insert) shows the folder at the bottom, with an **Open folder** button; the log's `files:` lines say why it was chosen. The game's own saved games stay where the game keeps them.
+Running the game as administrator doesn't change which folder is used, so there is always one set of files. The debug panel (Insert) shows the folder at the bottom, with an **Open folder** button; the log's `files:` lines say why it was chosen. The game's own saved games stay where the game keeps them.
 
 The files:
 
-- `ddraw_proxy.log`: the log. Over 4 MB it is renamed to `ddraw_proxy.old.log` at the next start; it can be deleted at any time.
-- `zeus_engine.ini`: the settings. When a new version of Pericles first starts, it brings the file's descriptions up to date (your values are kept) and keeps the file as it was in `zeus_engine.ini.bak`; the same backup is written when old settings are cleaned up. If the file is missing, it is made again, with the values of `zeus_engine.ini.bak` when there is one, otherwise at the defaults.
+- `ddraw_proxy.log`: the log. If it is over 4 MB, it is renamed to `ddraw_proxy.old.log` at the next start. You can delete it at any time.
+- `zeus_engine.ini`: the settings. When a new version of Pericles first starts, it brings the file's descriptions up to date (your values are kept) and keeps the file as it was in `zeus_engine.ini.bak`; the same backup is written when old settings are cleaned up. If the file is missing, Pericles makes a new one. It takes your values from `zeus_engine.ini.bak` if that file exists, and otherwise uses the defaults.
 - `menu_background_auto.png`: the last city you played, for the menu backdrop.
 - `shots\`: screenshots (F11), full city and minimap screenshots (F10, Shift+F10) and problem reports (F12).
 
-To uninstall, delete `ddraw.dll`, and if you like `ddraw.syms` and these files (or the whole `Documents\My Games\Pericles` folder) too. Nothing else was changed.
+To uninstall, delete `ddraw.dll`. You can also delete `ddraw.syms` and the files above, or the whole `Documents\My Games\Pericles` folder. Nothing else was changed.
 
 ### What is the log for, and what is in it?
 
@@ -143,5 +143,5 @@ To uninstall, delete `ddraw.dll`, and if you like `ddraw.syms` and these files (
 - **Nothing is sent anywhere.** Pericles has no network code. The log stays on your computer, and only you decide whether to share it.
 - **What it contains:** Pericles's settings, your screen resolution and refresh rate, the number of processors, the renderer and display driver, programs that load into the game (for example the Steam overlay), timings, and error details.
 - **What it does not contain:** your name, email, accounts, computer name, IP address or saved games.
-- **File paths:** the log shows where the game and Pericles's files are, for example `Documents\My Games\Pericles` inside your Windows user folder, whose name is usually your Windows user name, so the log can include it. If you'd rather not share it, replace it with something else before posting the log publicly; that does not affect what we can learn from it.
+- **File paths:** the log shows where the game and Pericles's files are, for example `Documents\My Games\Pericles` inside your Windows user folder. That folder usually has your Windows user name, so the name can appear in the log. If you'd rather not share your user name, replace it with something else before posting the log publicly; the log is just as useful to us.
 - You can delete the log at any time; Pericles starts a new one at the next start.
