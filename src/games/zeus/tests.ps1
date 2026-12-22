@@ -112,6 +112,19 @@
 #               methods, the legions and figures, the terrain chooser (and the matched year block, neighbour flags and
 #               message delays), on a copy of the game's address range: hand-written cases, random states against a
 #               second model (eax, memory), only the declared bytes written, every branch mark reached (no DLL)
+#   test_buffer_jobs games/zeus/reimpl/record_inits, bounded_writes: a queued record's and an event's initializers
+#               (records their callers hand in), a foreign city's relation, the node pools' allocation, a text made
+#               upper case (and the matched trail decay), on a copy of the game's address range: hand-written cases,
+#               random states against a second model (eax, memory), only the declared bytes or the caller's record
+#               written, every branch mark reached (no DLL)
+#   test_table_lookups games/zeus/reimpl/table_lookups, record_inits: a trade's three flags, a slot record copied,
+#               a building slot's tile, a target object's base (writers of their callers' variables only), on a
+#               copy of the game's address range: hand-written cases, random states against a second model, only
+#               the caller's variables written, every branch mark reached (no DLL)
+#   test_army_counts games/zeus/reimpl/figure_army_counts: a figure chain's leader, three counts of figures by
+#               kind, the companies' strength totals, the first target around a figure (writers of their callers'
+#               variables only), on a copy of the game's address range: hand-written cases, random states against
+#               a second model, only the caller's variables written, every branch mark reached (no DLL)
 #   test_event_loop_helpers games/zeus/reimpl/event_loop_helpers: the helpers the event loop reaches (the flags of
 #               the tiles around the current tile, a point in the map, a tile's desirability class, a storage
 #               building's pool, figures' fields, the monthly finance and ratings, small tests) on a copy of the game's
@@ -172,6 +185,9 @@ Run 'test_tile_search' 'emulated' @()
 Run 'test_population_houses' 'emulated' @()
 Run 'test_goods_checks' 'emulated' @()
 Run 'test_pointer_jobs' 'emulated' @()
+Run 'test_buffer_jobs' 'emulated' @()
+Run 'test_table_lookups' 'emulated' @()
+Run 'test_army_counts' 'emulated' @()
 Run 'test_event_loop_helpers' 'emulated' @()
 Run 'test_event_shared_helpers' 'emulated' @()
 Run 'test_event_queries' 'emulated' @()

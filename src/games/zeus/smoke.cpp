@@ -288,6 +288,93 @@ void DialogOffset(int *x, int *y)
     *y = *kDialogY;
 }
 
+namespace {
+// The message window (screen 0x05). Its input 0x4f4cf0: a right click closes it (help_close 0x4f51e0) only when the
+// word 0xef8cba, the message's choice buttons, is 0. Otherwise the buttons are one of three tables chosen by its low
+// byte (& 7: 0x63b228, else & 0x38: 0x63b280, else 0x63b2d8), each 3 records of 28 bytes whose four shorts at +0 are
+// x1, y1, x2, y2 relative to (0xef8c94, 0xef8c80), hit-tested all three (0x4321e0) whether drawn or not; the drawing
+// 0x4f28c0 shows record 0, 1, 2 of each table for the flags 4/2/1, 0x10/8/0x20, 0x40/0x80/0x100. 0x4f2790 lays the
+// three out again from left to right across the window's width on every layout, so the rightmost button is the
+// highest record whose flag is set, read now. Without choices the close button, an image button of the table
+// 0x5ef820 (40-byte records: x, y, width, height at +0, 0x4319c0), is at (0xef8c88 - 0x26 + 0xef8c94,
+// 0xef8c84 - 0x24 + 0xef8c90), or (0xef8c94 + 0x1b4, 0xef8c90 + 0x19a) when 0xef8cb4 is set; the choice buttons are
+// taken only when the message template's +0 (0xf13cb0 + 0x50 * 0xef8c4c) is 2, or 0xef8cb4 is set. Zeus.exe
+// 2.1.4.0, SHA256 382bcd28...0a57.
+const Var<unsigned short> kMessageChoices{0xef8cba};
+const Var<int> kMessageX{0xef8c94}, kMessageY{0xef8c90}, kMessageWidth{0xef8c88}, kMessageHeight{0xef8c84};
+const Var<int> kMessageRowY{0xef8c80}, kMessageMovie{0xef8cb4}, kMessageTemplate{0xef8c4c};
+constexpr std::uintptr_t kMessageTemplates = 0xf13cb0; // 0x50 bytes each, the type a short at +0
+constexpr std::uintptr_t kCloseButton = 0x5ef820;
+struct ChoiceTable {
+    std::uintptr_t address;
+    unsigned short flags[3]; // record 0, 1, 2
+};
+constexpr ChoiceTable kChoiceTables[3] = {
+    {0x63b228, {4, 2, 1}}, {0x63b280, {0x10, 8, 0x20}}, {0x63b2d8, {0x40, 0x80, 0x100}}};
+bool g_noButtonLogged = false;
+int g_buttonLogged = 0;
+} // namespace
+
+bool MessageClick(long *x, long *y)
+{
+    if (*kGameScreen != 0x05) {
+        return false;
+    }
+    const unsigned choices = *kMessageChoices;
+    const int index = *kMessageTemplate;
+    const short type = index >= 0 && index < 1000
+                           ? *At<short>(kMessageTemplates + static_cast<std::uintptr_t>(index) * 0x50)
+                           : -1;
+    const char *what = nullptr;
+    if (choices == 0) {
+        const short *b = At<short>(kCloseButton); // x, y, width, height
+        long bx = 0, by = 0;
+        if (*kMessageMovie != 0) {
+            bx = *kMessageX + 0x1b4;
+            by = *kMessageY + 0x19a;
+        }
+        else {
+            bx = *kMessageWidth - 0x26 + *kMessageX;
+            by = *kMessageHeight - 0x24 + *kMessageY;
+        }
+        *x = bx + b[0] + b[2] / 2;
+        *y = by + b[1] + b[3] / 2;
+        what = "close button";
+    }
+    else if ((type == 2 || *kMessageMovie != 0) && (choices & 0x1ff) != 0) {
+        const ChoiceTable &t = (choices & 7) != 0 ? kChoiceTables[0]
+                               : (choices & 0x38) != 0 ? kChoiceTables[1]
+                                                       : kChoiceTables[2];
+        int pick = -1;
+        for (int i = 0; i < 3; ++i) {
+            if ((choices & t.flags[i]) != 0) {
+                pick = i;
+            }
+        }
+        if (pick >= 0) {
+            const short *r = At<short>(t.address + static_cast<std::uintptr_t>(pick) * 28); // x1, y1, x2, y2
+            *x = *kMessageX + (r[0] + r[2]) / 2;
+            *y = *kMessageRowY + (r[1] + r[3]) / 2;
+            what = "choice";
+        }
+    }
+    if (!what) {
+        if (!g_noButtonLogged) {
+            g_noButtonLogged = true;
+            core_log("zeus: smoke: a message with no button to click (choices 0x%x, template %d, type %d, movie %d)",
+                     choices, index, type, *kMessageMovie);
+        }
+        return false;
+    }
+    if (g_buttonLogged < 5) {
+        ++g_buttonLogged;
+        core_log("zeus: smoke: the message's rightmost button (%s) at (%ld, %ld) (choices 0x%x, template %d, type %d, "
+                 "movie %d, window at (%d, %d), row at y %d)",
+                 what, *x, *y, choices, index, type, *kMessageMovie, *kMessageX, *kMessageY, *kMessageRowY);
+    }
+    return true;
+}
+
 void Describe(char *out, int size)
 {
     std::snprintf(out, size, "screen 0x%02x, game mouse (%d,%d) buttons %d released L%d R%d, edge scrolling %d, dialog "

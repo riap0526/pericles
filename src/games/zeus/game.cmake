@@ -60,6 +60,10 @@ set(GAME_SOURCES
     src/games/zeus/reimpl/city_event_methods.cpp
     src/games/zeus/reimpl/legion_figure_jobs.cpp
     src/games/zeus/reimpl/terrain_context.cpp
+    src/games/zeus/reimpl/record_inits.cpp
+    src/games/zeus/reimpl/bounded_writes.cpp
+    src/games/zeus/reimpl/figure_army_counts.cpp
+    src/games/zeus/reimpl/table_lookups.cpp
     src/games/zeus/anim_clock.cpp
     src/games/zeus/diag.cpp
     src/games/zeus/state_check.cpp
@@ -77,6 +81,7 @@ set(GAME_SOURCES
     src/games/zeus/zoom.cpp
     src/games/zeus/city_picture.cpp
     src/games/zeus/keys.cpp
+    src/games/zeus/language.cpp
     src/games/zeus/scroll_arrows.cpp
     src/games/zeus/painter.cpp
     src/games/zeus/game_menu.cpp
@@ -424,6 +429,53 @@ macro(game_add_tests)
     target_include_directories(test_pointer_jobs PRIVATE src)
     target_link_options(test_pointer_jobs PRIVATE -static)
     target_link_libraries(test_pointer_jobs PRIVATE minhook)
+    # games/zeus/reimpl/record_inits, bounded_writes: the initializers of records their callers hand in and three
+    # writers bounded to fixed memory (and the matched trail decay), on a copy of the game's address range, against the
+    # results the disassembly gives and a second model; only the declared bytes or the caller's record change; every
+    # branch mark reached (no game, no DLL).
+    add_executable(test_buffer_jobs src/games/zeus/reimpl/test_buffer_jobs.cpp
+        src/games/zeus/reimpl/record_inits.cpp src/games/zeus/reimpl/bounded_writes.cpp
+        src/games/zeus/reimpl/calc_direction.cpp src/games/zeus/reimpl/building_day.cpp
+        src/games/zeus/reimpl/building_queries.cpp src/games/zeus/reimpl/desirability_rect.cpp
+        src/games/zeus/reimpl/routing_path.cpp src/games/zeus/reimpl/storage_goods.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/day_slot_helpers.cpp
+        src/games/zeus/reimpl/warning_checks.cpp src/games/zeus/reimpl/agora_vendor.cpp
+        src/games/zeus/reimpl/trade_helpers.cpp src/games/zeus/reimpl/figure_errands.cpp
+        src/games/zeus/reimpl/figure_carriers.cpp src/games/zeus/reimpl/figure_moves.cpp
+        src/games/zeus/reimpl/figure_targets.cpp src/games/zeus/reimpl/figure_goods.cpp
+        src/games/zeus/reimpl/route_reach.cpp src/games/zeus/reimpl/event_loop_helpers.cpp
+        src/games/zeus/reimpl/event_shared_helpers.cpp src/games/zeus/reimpl/event_queries.cpp
+        src/games/zeus/reimpl/adventure_queries.cpp src/games/zeus/reimpl/year_month_counters.cpp
+        src/games/zeus/reimpl/season_and_city.cpp src/games/zeus/reimpl/event_god_queries.cpp
+        src/games/zeus/reimpl/war_and_moves.cpp src/games/zeus/reimpl/undo_countdown.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_buffer_jobs PRIVATE src)
+    target_link_options(test_buffer_jobs PRIVATE -static)
+    target_link_libraries(test_buffer_jobs PRIVATE minhook)
+    # games/zeus/reimpl/table_lookups and the target object's initializer (record_inits): writers of their callers'
+    # variables only, on a copy of the game's address range, against the results the disassembly gives and a second
+    # model; only the caller's variables change; every branch mark reached (no game, no DLL).
+    add_executable(test_table_lookups src/games/zeus/reimpl/test_table_lookups.cpp
+        src/games/zeus/reimpl/table_lookups.cpp src/games/zeus/reimpl/record_inits.cpp
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_table_lookups PRIVATE src)
+    target_link_options(test_table_lookups PRIVATE -static)
+    target_link_libraries(test_table_lookups PRIVATE minhook)
+    # games/zeus/reimpl/figure_army_counts: counts over the figures and the companies into their callers' variables,
+    # on a copy of the game's address range, against the results the disassembly gives and a second model; only the
+    # caller's variables change; every branch mark reached (no game, no DLL).
+    add_executable(test_army_counts src/games/zeus/reimpl/test_army_counts.cpp
+        src/games/zeus/reimpl/figure_army_counts.cpp
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_army_counts PRIVATE src)
+    target_link_options(test_army_counts PRIVATE -static)
+    target_link_libraries(test_army_counts PRIVATE minhook)
     # games/zeus/reimpl/event_loop_helpers: the helpers the event loop reaches on a copy of the game's address range
     # with fake callees, against the results the disassembly gives and a second model: the callees' calls, arguments
     # and order; only the declared bytes change; every branch mark reached (no game, no DLL).
@@ -586,13 +638,15 @@ macro(game_add_tests)
         VERBATIM)
     add_executable(offline_compare src/games/zeus/reimpl/offline_compare.cpp src/games/zeus/reimpl/offline_inputs.cpp
         src/games/zeus/reimpl/offline_query_inputs.cpp src/games/zeus/reimpl/offline_periodic_inputs.cpp
-        src/games/zeus/reimpl/offline_pointer_inputs.cpp src/games/zeus/reimpl/offline_heap_objects.cpp
+        src/games/zeus/reimpl/offline_pointer_inputs.cpp src/games/zeus/reimpl/offline_buffer_inputs.cpp
+        src/games/zeus/reimpl/offline_lookup_inputs.cpp src/games/zeus/reimpl/offline_army_inputs.cpp
+        src/games/zeus/reimpl/offline_heap_objects.cpp
         src/core/reimpl/offline/offline.cpp src/core/reimpl/offline/code_map.cpp ${IMPORT_ARGS}
         src/core/reimpl/offline/self_test.cpp src/core/reimpl/reimpl.cpp
         src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp
         src/core/log.cpp src/core/platform/affinity.cpp src/core/platform/exe_identity.cpp src/core/game.cpp
         src/core/ui/notice_text.cpp
-        $<FILTER:$<TARGET_OBJECTS:ddraw>,INCLUDE,/src/games/zeus/reimpl/[a-z_]+\.cpp\.obj$>
+        $<FILTER:$<TARGET_OBJECTS:ddraw>,INCLUDE,/ddraw\.dir/src/games/zeus/reimpl/.+\.cpp\.obj$>
         ${ZEUS_MATCHED_OBJECTS}
         # --larger: the move and the renumbering. After the DLL's objects: an inline function of core/hook/site.h they
         # do not inline is then theirs (the linker keeps the first copy), as without these.
@@ -612,6 +666,7 @@ macro(game_add_tests)
         target_compile_definitions(test_tile_search PRIVATE ZEUS_MATCHED_TESTS)
         target_compile_definitions(test_goods_checks PRIVATE ZEUS_MATCHED_TESTS)
         target_compile_definitions(test_pointer_jobs PRIVATE ZEUS_MATCHED_TESTS)
+        target_compile_definitions(test_buffer_jobs PRIVATE ZEUS_MATCHED_TESTS)
     endif()
     target_include_directories(offline_compare PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated/offline
         third_party/minhook/src/hde)
@@ -676,6 +731,7 @@ macro(game_add_tests)
         src/games/zeus/world_map.cpp
         src/games/zeus/intro.cpp
         src/games/zeus/keys.cpp src/core/input/keys.cpp
+        src/games/zeus/language.cpp src/core/lang/hooks.cpp src/core/lang/pack.cpp src/core/lang/eng_check.cpp src/core/lang/glyphs.cpp
         src/games/zeus/game_menu.cpp src/games/zeus/save_window.cpp src/games/zeus/painter.cpp src/core/options/pause_menu.cpp
         src/core/options/menu.cpp src/core/options/menu_text.cpp src/core/options/option_text.cpp
         src/core/options/game_options.cpp src/core/options/display_dialog.cpp

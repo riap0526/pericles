@@ -18,6 +18,7 @@
 #include "games/zeus/fullscreen.h"
 #include "games/zeus/intro.h"
 #include "games/zeus/keys.h"
+#include "games/zeus/language.h"
 #include "games/zeus/autosave.h"
 #include "games/zeus/message_list.h"
 #include "games/zeus/people_room.h"
@@ -172,6 +173,8 @@ extern "C" void zeus_attach(void)
         }
     }
     core_log("zeus: Zeus.exe 2.1.4.0 recognized");
+    // Before the C runtime's start, which loads the event messages.
+    zeus::language::Attach(); // languages\<code>\: the game's texts in another language
     if (core_hook_install(kDebugLog.name, reinterpret_cast<void *>(kDebugLog.address),
                           reinterpret_cast<void *>(&DebugLog_detour), reinterpret_cast<void **>(&o_DebugLog))) {
         core_log("zeus: the game's own log messages go to this log (\"zeus: game: ...\"; each text at most %d times)",
@@ -264,6 +267,8 @@ extern "C" void zeus_attach(void)
     zeus::people_room::Attach();   // the held figure records freed when a city is loaded
     zeus::people_room::AttachExtra(); // with the larger tables: the figure numbers past the original's
     zeus::preview_colors::Attach(); // [video] colorblind_mode (after every module that checks image_draw's first bytes)
+    // After every module that checks the first bytes of text_get_width or text_char_width (notice, side_panel).
+    zeus::language::AttachGlyphs(); // each font's own images for the accented letters
     // Screenshot file names and the present mode log's lines carry game_screen 0xf2a6dd (one byte, reads only).
     core::capture::SetTagProvider([](char *out, size_t size) {
         std::snprintf(out, size, "screen_0x%02x", *reinterpret_cast<volatile unsigned char *>(0xf2a6dd));

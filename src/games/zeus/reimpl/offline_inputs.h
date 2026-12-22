@@ -37,5 +37,9 @@ extern const int kPairedArgCount;
 // and 0 while there are none.
 extern const core::reimpl::offline::ArgEntries *const kArgEntries;
 extern const int kArgEntryCount;
+// Arguments the game only ever gives as a value from lo to hi, with each call site and how it was read
+// (core/reimpl/offline, ArgRange). Null and 0 while there are none.
+extern const core::reimpl::offline::ArgRange *const kArgRanges;
+extern const int kArgRangeCount;
 
 } // namespace zeus::reimpl::offline

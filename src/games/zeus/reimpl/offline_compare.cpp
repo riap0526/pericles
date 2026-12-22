@@ -85,6 +85,8 @@ int main()
         zeus::reimpl::offline::kHeapObjectCount,
         zeus::reimpl::offline::kHeapUses,
         zeus::reimpl::offline::kHeapUseCount,
+        zeus::reimpl::offline::kArgRanges,
+        zeus::reimpl::offline::kArgRangeCount,
     };
     return core::reimpl::offline::Main(game);
 }

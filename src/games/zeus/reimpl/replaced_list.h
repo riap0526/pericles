@@ -40,6 +40,10 @@
 #include "games/zeus/reimpl/city_event_methods.h"
 #include "games/zeus/reimpl/legion_figure_jobs.h"
 #include "games/zeus/reimpl/terrain_context.h"
+#include "games/zeus/reimpl/record_inits.h"
+#include "games/zeus/reimpl/bounded_writes.h"
+#include "games/zeus/reimpl/figure_army_counts.h"
+#include "games/zeus/reimpl/table_lookups.h"
 #if defined(ZEUS_MATCHED)
 #include "games/zeus/reimpl/matched/matched.h"
 #endif
@@ -191,7 +195,12 @@
         &::zeus::reimpl::kFormationLegionTotals, &::zeus::reimpl::kLegionDamageDecrease, \
         &::zeus::reimpl::kLegionMaxFiguresSet, &::zeus::reimpl::kFormationUpdateDirections, \
         &::zeus::reimpl::kFigureUnlinkTarget, &::zeus::reimpl::kFigureScratchClear, \
-        &::zeus::reimpl::kTerrainImageContextGet
+        &::zeus::reimpl::kTerrainImageContextGet, &::zeus::reimpl::kQueuedRecordInit, \
+        &::zeus::reimpl::kEventClearFields, &::zeus::reimpl::kCityRelation, &::zeus::reimpl::kNodePoolAlloc, \
+        &::zeus::reimpl::kTextUpper, &::zeus::reimpl::kGotoTargetCtor, &::zeus::reimpl::kFigureChainLeader, \
+        &::zeus::reimpl::kFigureCountType, &::zeus::reimpl::kFigureCountThree, &::zeus::reimpl::kMilitaryTotals, \
+        &::zeus::reimpl::kFigureRingTarget, &::zeus::reimpl::kTradeFlagsPct, &::zeus::reimpl::kSlotRecordCopy, \
+        &::zeus::reimpl::kBldSlotTile
 
 // The matched functions (matched/) are in this build only with ZEUS_MATCHED: ddraw.dll when the build option is on,
 // the offline comparison always.

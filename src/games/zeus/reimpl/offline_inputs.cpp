@@ -68,6 +68,9 @@
 #include "games/zeus/reimpl/population_houses.h"
 #include "games/zeus/reimpl/route_reach.h"
 #include "games/zeus/reimpl/offline_periodic_inputs.h"
+#include "games/zeus/reimpl/offline_buffer_inputs.h"
+#include "games/zeus/reimpl/offline_lookup_inputs.h"
+#include "games/zeus/reimpl/offline_army_inputs.h"
 #include "games/zeus/reimpl/offline_pointer_inputs.h"
 #include "games/zeus/reimpl/offline_query_inputs.h"
 #include "games/zeus/reimpl/routing_path.h"
@@ -7222,6 +7225,25 @@ const core::reimpl::offline::Inputs kInputs[] = {
     {"tile_nb_invert", PointerSyntheticOf<kPointerNeighbours>, PointerRealOf<kPointerNeighbours>},
     {"tile_nb_normalize", PointerSyntheticOf<kPointerNeighbours>, PointerRealOf<kPointerNeighbours>},
     {"msg_delays_dec", PointerSyntheticOf<kPointerMessages>, PointerRealOf<kPointerMessages>},
+    // The functions that write into records or variables their callers hand in, and the bounded writers compared with
+    // them (offline_buffer_inputs.cpp).
+    {"queued_rec_init", BufferSyntheticOf<kBufferQueuedRecord>, BufferRealOf<kBufferQueuedRecord>},
+    {"fig_trail_decay", BufferSyntheticOf<kBufferTrailDecay>, BufferRealOf<kBufferTrailDecay>},
+    {"event_clear_fields", BufferSyntheticOf<kBufferEventClear>, BufferRealOf<kBufferEventClear>},
+    {"city_relation", BufferSyntheticOf<kBufferCityRelation>, BufferRealOf<kBufferCityRelation>},
+    {"node_pool_alloc", BufferSyntheticOf<kBufferNodePool>, BufferRealOf<kBufferNodePool>},
+    {"text_upper", BufferSyntheticOf<kBufferTextUpper>, BufferRealOf<kBufferTextUpper>},
+    // Lookups and an initializer that write only into their callers' variables (offline_lookup_inputs.cpp).
+    {"trade_flags_pct", LookupSyntheticOf<kLookupTradeFlags>, LookupRealOf<kLookupTradeFlags>},
+    {"slot_record_copy", LookupSyntheticOf<kLookupSlotCopy>, LookupRealOf<kLookupSlotCopy>},
+    {"bld_slot_tile", LookupSyntheticOf<kLookupSlotTile>, LookupRealOf<kLookupSlotTile>},
+    {"goto_target_ctor", LookupSyntheticOf<kLookupGotoTarget>, LookupRealOf<kLookupGotoTarget>},
+    // Counts over the figures and the companies into their callers' variables (offline_army_inputs.cpp).
+    {"fig_chain_leader", ArmySyntheticOf<kArmyChainLeader>, ArmyRealOf<kArmyChainLeader>},
+    {"fig_count_type", ArmySyntheticOf<kArmyCountType>, ArmyRealOf<kArmyCountType>},
+    {"fig_count_three", ArmySyntheticOf<kArmyCountThree>, ArmyRealOf<kArmyCountThree>},
+    {"military_totals", ArmySyntheticOf<kArmyMilitaryTotals>, ArmyRealOf<kArmyMilitaryTotals>},
+    {"fig_ring_target", ArmySyntheticOf<kArmyRingTarget>, ArmyRealOf<kArmyRingTarget>},
 };
 const int kInputCount = static_cast<int>(sizeof kInputs / sizeof kInputs[0]);
 
@@ -7324,6 +7346,8 @@ const core::reimpl::offline::ThisObjects kObjectRows[] = {
     {"adv_hero_slot", 0xffa450, 0, 1},
     {"adv_mon_friendly", 0xffa450, 0, 1},
     {"hero_hall", 0xf0e4e8, 28, 8},
+    // slot_record_copy (0x4faa40): this is a hero, 0xf0e4e8 + 28 * n (its callers set ecx so).
+    {"slot_record_copy", 0xf0e4e8, 28, 8},
     {"hero_can_build", 0xf0e4e8, 28, 8},
     {"monster_on_land", 0xfe43f0, 32, 18},
     {"god_can_build", 0xef5dd8, 52, 14},
@@ -7355,6 +7379,11 @@ const core::reimpl::offline::ThisObjects kObjectRows[] = {
     {"route_find", 0x9034f8, 0, 1},
     {"event_next_kind4", 0x9173f0, 0, 1},
     {"invasion_next", 0x9173f0, 0, 1},
+    // city_relation (0x42cf10): its 37 call sites set ecx to one of the 22 foreign cities.
+    {"city_relation", 0x8fbac0, 0x23c, 22},
+    // node_pool_alloc (0x4ab9a0): its 10 call sites set ecx to one of the two pools.
+    {"node_pool_alloc", 0xda2ff8, 0, 1},
+    {"node_pool_alloc", 0xdacc50, 0, 1},
 };
 // A message, 60 bytes: 0x47581c and nine more give a record of the messages' list, 0x5219d2 may give one of its
 // caller's. Of the message only the word at +0x28 is read.
@@ -7373,6 +7402,43 @@ const core::reimpl::offline::BufferArg kBufferRows[] = {
     {"list5_has", 2, 20, List5Fill},
     // queued_add (0x42eec0): the record to add, 16 bytes its callers build on their own stack.
     {"queued_add", 0, 16, QueueRecordFill},
+    // queued_rec_init (0x42ee10): this is the record to set, 16 bytes; 19 of its 22 call sites hand in one on their
+    // own stack, 2 an entry of an array on their stack, 1 an entry of the queued records (0x7796d4, declared).
+    {"queued_rec_init", -1, 16, BufferBytesFill},
+    // event_clear_fields (0x467630): this is an event, 0x7c bytes: one of the events' table, an entry of the two
+    // arrays at 0x6aa750 (declared), or one in a container on its caller's stack (0x50c5c0).
+    {"event_clear_fields", -1, 0x7c, BufferBytesFill},
+    // trade_flags_pct (0x48ca00): two byte variables and a dword of its one caller's frame.
+    {"trade_flags_pct", 3, 1, BufferBytesFill},
+    {"trade_flags_pct", 4, 1, BufferBytesFill},
+    {"trade_flags_pct", 5, 4, BufferBytesFill},
+    // slot_record_copy (0x4faa40): the 24-byte local every caller hands in (six dwords copied).
+    {"slot_record_copy", 0, 24, BufferBytesFill},
+    // bld_slot_tile (0x56f940): x and y (two dwords), a dword and a byte of its callers' frames.
+    {"bld_slot_tile", 0, 8, BufferBytesFill},
+    {"bld_slot_tile", 3, 4, BufferBytesFill},
+    {"bld_slot_tile", 4, 1, BufferBytesFill},
+    // goto_target_ctor (0x40bc20): this is a 0x18-byte object on its caller's stack (written +0 .. +0x15).
+    {"goto_target_ctor", -1, 0x18, BufferBytesFill},
+    // fig_chain_leader (0x4c3600): the step counter, a dword of its callers' frames (0x4c366a, 0x4c3690).
+    {"fig_chain_leader", 1, 4, BufferBytesFill},
+    // fig_count_type (0x4f7b20): the two counts, dwords of each of its 7 callers' frames.
+    {"fig_count_type", 2, 4, BufferBytesFill},
+    {"fig_count_type", 3, 4, BufferBytesFill},
+    // fig_count_three (0x4f7ba0): three counts and three last numbers, six dwords of its one caller's frame.
+    {"fig_count_three", 0, 4, BufferBytesFill},
+    {"fig_count_three", 1, 4, BufferBytesFill},
+    {"fig_count_three", 2, 4, BufferBytesFill},
+    {"fig_count_three", 3, 4, BufferBytesFill},
+    {"fig_count_three", 4, 4, BufferBytesFill},
+    {"fig_count_three", 5, 4, BufferBytesFill},
+    // military_totals (0x568540): three dwords of each of its 4 callers' frames.
+    {"military_totals", 0, 4, BufferBytesFill},
+    {"military_totals", 1, 4, BufferBytesFill},
+    {"military_totals", 2, 4, BufferBytesFill},
+    // fig_ring_target (0x56a9f0): the target and the first other figure, dwords of its 3 callers' frames.
+    {"fig_ring_target", 1, 4, BufferBytesFill},
+    {"fig_ring_target", 2, 4, BufferBytesFill},
 };
 
 } // namespace
@@ -7522,11 +7588,26 @@ const core::reimpl::offline::ArgEntries kArgEntryRows[] = {
     {"invasion_next", 0, 0x9173f4, 0x7c, 150, true},
 };
 
+// bld_slot_tile (0x56f940): the index (argument 6) reads the function's own 36-byte copy unchecked; outside 0 .. 3 it
+// reads the original's stack (its return address, or below its frame), which ours cannot read the same. The two call
+// sites give only 0 .. 3.
+const core::reimpl::offline::CallSite kSlotTileIndexSites[] = {
+    {0x44e150, "the first push (0x44e138) is edi, cleared at 0x44e10c and unchanged until the call: 0"},
+    {0x56f72b, "0x56f702 .. 0x56f715 push ebp mod 4 (signed); ebp is written only by xor ebp, ebp (0x56f46d) and "
+               "inc ebp (0x56f8be, while below the count, 0x56f8bf .. 0x56f8c1): never negative, so 0 .. 3"},
+};
+const core::reimpl::offline::ArgRange kArgRangeRows[] = {
+    {"bld_slot_tile", 6, 0, 3, kSlotTileIndexSites,
+     static_cast<int>(sizeof kSlotTileIndexSites / sizeof kSlotTileIndexSites[0])},
+};
+
 } // namespace
 
 const core::reimpl::offline::PairedArgs *const kPairedArgs = kPairedArgRows;
 const int kPairedArgCount = static_cast<int>(sizeof kPairedArgRows / sizeof kPairedArgRows[0]);
 const core::reimpl::offline::ArgEntries *const kArgEntries = kArgEntryRows;
 const int kArgEntryCount = static_cast<int>(sizeof kArgEntryRows / sizeof kArgEntryRows[0]);
+const core::reimpl::offline::ArgRange *const kArgRanges = kArgRangeRows;
+const int kArgRangeCount = static_cast<int>(sizeof kArgRangeRows / sizeof kArgRangeRows[0]);
 
 } // namespace zeus::reimpl::offline

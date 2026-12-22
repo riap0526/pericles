@@ -238,6 +238,8 @@
 #include "core/assets/sg3.h"
 #include "games/zeus/side_panel.h"
 #include "games/zeus/site.h"
+#include "games/zeus/language.h"
+#include "core/lang/pack.h"
 #include "games/zeus/smoke.h"
 #include "games/zeus/state_check.h"
 #include "games/zeus/timing.h"
@@ -258,6 +260,7 @@
 #include <climits>
 #include <cstring>
 #include <string>
+#include <utility>
 
 // ---------------------------------------------------------------------------------------------
 // Stubs for the parts of the DLL these files call that are not under test
@@ -2604,6 +2607,250 @@ void KeyBindings()
     Check(std::strcmp(lang(21, 7), "the game's text") == 0, "keys: other texts: the game's");
 }
 
+// --- The language folder (games/zeus/language, core/lang/hooks). The fakes take what the game's functions take
+// (checked by disassembly): lang_load __cdecl(text, messages); keyed_text_load __thiscall(this, file, names), ret 8
+// (a __fastcall with edx unused pops the same 8 bytes), returning this.
+const char *g_langText = nullptr, *g_langMessages = nullptr, *g_keyedFile = nullptr;
+void *g_keyedSelf = nullptr;
+const void *g_keyedNames = nullptr;
+
+int __cdecl FakeLangLoad(const char *text, const char *messages)
+{
+    g_langText = text;
+    g_langMessages = messages;
+    return 1;
+}
+
+void *__fastcall FakeKeyedLoad(void *self, void *, const char *file, const void *names)
+{
+    g_keyedSelf = self;
+    g_keyedFile = file;
+    g_keyedNames = names;
+    return self;
+}
+
+void PutFile(const std::string &path, const std::string &data)
+{
+    if (std::FILE *f = std::fopen(path.c_str(), "wb")) {
+        std::fwrite(data.data(), 1, data.size(), f);
+        std::fclose(f);
+    }
+}
+
+// The games' text layout with one group of the given strings (the English file and the language's differ only in
+// the strings).
+std::string LangTextFile(const char *a, const char *b)
+{
+    std::string s(0x1f5c, '\0');
+    std::memcpy(&s[0], "Zeus textfile.", 14);
+    const DWORD groups = 1, strings = 2, offset = 0, count = 2;
+    std::memcpy(&s[16], &groups, 4);
+    std::memcpy(&s[20], &strings, 4);
+    std::memcpy(&s[0x1c], &offset, 4);
+    std::memcpy(&s[0x20], &count, 4);
+    return s + a + '\0' + b + '\0';
+}
+
+void LanguageFolder()
+{
+    Thunk(0x50ada0, reinterpret_cast<const void *>(&FakeLangLoad));
+    Thunk(0x505770, reinterpret_cast<const void *>(&FakeKeyedLoad));
+    const std::string base = "test_restore_lang_tmp\\", nl = base + "languages\\nl\\";
+    for (const std::string &d : {base, base + "Model", base + "languages", nl, nl + "Model"}) {
+        CreateDirectoryA(d.c_str(), nullptr);
+    }
+    PutFile(base + "Zeus_Text.eng", LangTextFile("Pause", "Game paused"));
+    PutFile(base + "Model\\Zeus eventmsg.txt", "PHRASE_fire \"A fire!\"\r\n");
+    PutFile(nl + "pack.ini", "[pack]\nformat = 1\nname = Nederlands\ngame = zeus\n");
+    PutFile(nl + "Zeus_Text.eng", LangTextFile("Pauze", "Spel gepauzeerd \xe0 \xe8"));
+    PutFile(nl + "Model\\Zeus eventmsg.txt", "PHRASE_fire \"Brand!\"\r\n");
+    core::lang::Setup(zeus::language::Files(), base, "nl-NL");
+    Check(core::lang::Current() == "nl", "language: the test folder chosen");
+
+    int n = 0;
+    const zeus::Detour *d = zeus::language::Detours(&n);
+    auto langLoad = reinterpret_cast<int(__cdecl *)(const char *, const char *)>(d[0].detour);
+    auto keyedLoad = reinterpret_cast<void *(__fastcall *)(void *, void *, const char *, const void *)>(d[1].detour);
+    Check(n == 2 && d[0].site->address == 0x50ada0 && d[1].site->address == 0x505770, "language: the two sites");
+    const char kEmpty[] = "";
+    Check(langLoad("Zeus_Text.eng", "Zeus_MM.eng") == 1 && g_langText &&
+              std::string(g_langText) == nl + "Zeus_Text.eng" && std::strcmp(g_langMessages, "Zeus_MM.eng") == 0,
+          "language: lang_load: the language's text file; messages not in the folder: the game's");
+    Check(langLoad("Zeus_Editor_Text.eng", kEmpty) == 1 && std::strcmp(g_langText, "Zeus_Editor_Text.eng") == 0 &&
+              g_langMessages == kEmpty,
+          "language: entering the editor: its own file and the empty name as they are");
+    int object = 0;
+    const int names = 0;
+    Check(keyedLoad(&object, nullptr, "Model\\Zeus eventmsg.txt", &names) == &object && g_keyedSelf == &object &&
+              g_keyedNames == &names && std::string(g_keyedFile) == nl + "Model\\Zeus eventmsg.txt",
+          "language: keyed_text_load: the language's event messages, this and the names as they are");
+    Check(LogContains("language: Zeus_Text.eng from languages\\nl") &&
+              LogContains("language: Zeus_MM.eng: the English file (languages\\nl\\Zeus_MM.eng: not in the language "
+                          "folder)"),
+          "language: ... logged");
+
+    // A fault in our part (an unreadable name): the feature off, the game's names from then on.
+    const char *bad = reinterpret_cast<const char *>(16);
+    langLoad(bad, "Zeus_MM.eng");
+    Check(g_langText == bad && std::strcmp(g_langMessages, "Zeus_MM.eng") == 0,
+          "language: a fault: the game gets its own names");
+    Check(LogContains("feature \"language folder (core/lang)\" switched off"), "language: ... the feature off");
+    langLoad("Zeus_Text.eng", "Zeus_MM.eng");
+    Check(std::strcmp(g_langText, "Zeus_Text.eng") == 0, "language: ... and the game's files from then on");
+
+    for (const std::string &f : {nl + "pack.ini", nl + "Zeus_Text.eng", nl + "Model\\Zeus eventmsg.txt",
+                                 base + "Zeus_Text.eng", base + "Model\\Zeus eventmsg.txt"}) {
+        DeleteFileA(f.c_str());
+    }
+    for (const std::string &dir : {nl + "Model", nl, base + "languages", base + "Model", base}) {
+        RemoveDirectoryA(dir.c_str());
+    }
+}
+
+// --- The edition check of the accented letters (core/lang/glyphs CheckEdition with this game's English edition): the
+// letters are only made for the English table and fonts. Another table (as the French edition's, its lower case
+// pairs exchanged) or other font files (as the Polish edition's, or a file that cannot be read): nothing installed.
+void LettersEdition()
+{
+    using core::lang::glyphs::CheckEdition;
+    using core::lang::glyphs::Edition;
+    const core::lang::glyphs::English &e = zeus::language::GlyphEnglish();
+    Check(e.fileCount == 2 && e.table != nullptr, "letters edition: two font files and the table");
+    unsigned char table[224];
+    std::memcpy(table, e.table, sizeof(table));
+    const char *right[2] = {e.files[0].sha256, e.files[1].sha256};
+    Check(CheckEdition(e, table, right) == Edition::English, "letters edition: the English table and fonts");
+    // Another table: the lower case a/a pair exchanged (as the French edition does for five pairs).
+    std::swap(table[0xe0 - 0x20], table[0xe2 - 0x20]);
+    Check(table[0xe0 - 0x20] != table[0xe2 - 0x20], "letters edition: the a pair has two images");
+    Check(CheckEdition(e, table, right) == Edition::OtherTable, "letters edition: another table");
+    std::memcpy(table, e.table, sizeof(table));
+    table[223] = static_cast<unsigned char>(table[223] + 1);
+    Check(CheckEdition(e, table, right) == Edition::OtherTable, "letters edition: the last entry differs");
+    std::memcpy(table, e.table, sizeof(table));
+    // Other fonts: the second file's SHA-256 differs; the first cannot be read; the table is checked first.
+    const char other[] = "0000000000000000000000000000000000000000000000000000000000000000";
+    const char *otherFonts[2] = {e.files[0].sha256, other};
+    Check(CheckEdition(e, table, otherFonts) == Edition::OtherFonts, "letters edition: other font files");
+    // The English exe (its own table, which the Polish fonts were made for) with another edition's fonts copied in:
+    // the exe is the known one, only the fonts tell; nothing installed.
+    const char *copiedFonts[2] = {other, other};
+    Check(CheckEdition(e, e.table, copiedFonts) == Edition::OtherFonts,
+          "letters edition: the English table with another edition's fonts copied in");
+    const char *missing[2] = {nullptr, e.files[1].sha256};
+    Check(CheckEdition(e, table, missing) == Edition::OtherFonts, "letters edition: a font file not read");
+    table[0] = 1;
+    Check(CheckEdition(e, table, otherFonts) == Edition::OtherTable, "letters edition: the table before the fonts");
+}
+
+// --- The accented letters (games/zeus/language AttachGlyphs, core/lang/glyphs). The fakes are __cdecl as the game's
+// four functions (checked by disassembly) and report the table's value for their character at the time of the call.
+constexpr DWORD aGlyphMap = 0x63be2c, aGlyphFontGroups = 0x12afbec, aGlyphFontCount = 0x12bc820;
+int g_glyphSeen = -1, g_glyphY = -1;
+
+int __cdecl FakeGlyphDraw(int, int c, int, int y)
+{
+    g_glyphSeen = At<unsigned char>(aGlyphMap + static_cast<DWORD>(c & 0xff));
+    g_glyphY = y;
+    return 9;
+}
+
+int __cdecl FakeGlyphRichDraw(int, int c, int, int y, int)
+{
+    g_glyphSeen = At<unsigned char>(aGlyphMap + static_cast<DWORD>(c & 0xff));
+    g_glyphY = y;
+    return 8;
+}
+
+int __cdecl FakeGlyphTextWidth(const char *t, int)
+{
+    g_glyphSeen = At<unsigned char>(aGlyphMap - 0x20 + static_cast<unsigned char>(t[0]));
+    return 7;
+}
+
+int __cdecl FakeGlyphCharWidth(int c, int)
+{
+    g_glyphSeen = At<unsigned char>(aGlyphMap - 0x20 + static_cast<DWORD>(c & 0xff));
+    return 6;
+}
+
+void AccentedLetters()
+{
+    Thunk(0x508b50, reinterpret_cast<const void *>(&FakeGlyphDraw));
+    Thunk(0x4f59b0, reinterpret_cast<const void *>(&FakeGlyphRichDraw));
+    Thunk(0x507da0, reinterpret_cast<const void *>(&FakeGlyphTextWidth));
+    Thunk(0x507f20, reinterpret_cast<const void *>(&FakeGlyphCharWidth));
+    // The game's values for the letters concerned (font_glyph_map, Zeus.exe).
+    const struct {
+        unsigned char c, v;
+    } kTable[] = {{0xe0, 120}, {0xe2, 84}, {0xe8, 87}, {0xea, 88}, {0xc8, 116}, {0xca, 115}, {0xd2, 122},
+                  {0xd4, 121}, {0xe4, 102}, {0xbf, 93},  {0x85, 83},  {'a', 1}};
+    for (const auto &e : kTable) {
+        At<unsigned char>(aGlyphMap + e.c - 0x20) = e.v;
+    }
+    // The font pack's 17 groups: font n's first image is 1000 + 10 n.
+    static int groups[17 * 2];
+    for (int n = 0; n < 17; ++n) {
+        groups[2 * n + 1] = 1000 + 10 * n;
+    }
+    At<DWORD>(aGlyphFontGroups) = reinterpret_cast<DWORD>(groups);
+    At<int>(aGlyphFontCount) = 17;
+    int n = 0;
+    const zeus::Detour *d = zeus::language::GlyphDetours(&n);
+    auto draw = reinterpret_cast<int(__cdecl *)(int, int, int, int)>(d[0].detour);
+    auto rich = reinterpret_cast<int(__cdecl *)(int, int, int, int, int)>(d[1].detour);
+    auto width = reinterpret_cast<int(__cdecl *)(const char *, int)>(d[2].detour);
+    auto charWidth = reinterpret_cast<int(__cdecl *)(int, int)>(d[3].detour);
+    Check(n == 4 && d[0].site->address == 0x508b50 && d[1].site->address == 0x4f59b0 &&
+              d[2].site->address == 0x507da0 && d[3].site->address == 0x507f20,
+          "letters: the four sites");
+    Check(draw(1010, 0xe0 - 0x20, 0, 0) == 9 && g_glyphSeen == 83, "letters: font 1: à fixed (83, not Ó)");
+    Check(At<unsigned char>(aGlyphMap + 0xe0 - 0x20) == 120, "letters: ... the game's table back after the call");
+    Check(draw(1060, 0xe0 - 0x20, 0, 0) == 9 && g_glyphSeen == 84, "letters: font 6 (lower case the other way): à 84");
+    Check(rich(1060, 0xea - 0x20, 0, 0, 0) == 8 && g_glyphSeen == 87, "letters: rich text, font 6: ê 87");
+    Check(width("\xca", 1060) == 7 && g_glyphSeen == 116, "letters: width, font 6 (capital E too): Ê 116");
+    Check(width("\xca", 1040) == 7 && g_glyphSeen == 115, "letters: width, font 4 (lower case only): Ê 115");
+    Check(charWidth(0xd4, 1120) == 6 && g_glyphSeen == 122, "letters: char width, font 12 (capital O too): Ô 122");
+    Check(width("\xca", 1110) == 7 && g_glyphSeen == 116 && charWidth(0xe2, 1160) == 6 && g_glyphSeen == 83,
+          "letters: font 11 (read pixel by pixel): Ê 116; font 16 (lower case the other way): â 83");
+    Check(charWidth(0xe4, 1150) == 6 && g_glyphSeen == 81 && charWidth(0xbf, 1150) == 6 && g_glyphSeen == 128,
+          "letters: font 15: ä and ¿ fixed");
+    Check(charWidth(0x85, 1060) == 6 && g_glyphSeen == 83, "letters: punctuation (…) as the game has it");
+    Check(draw(77, 0xe2 - 0x20, 0, 0) == 9 && g_glyphSeen == 84, "letters: a font that is not one of the 17: the fixes only");
+    Check(At<unsigned char>(aGlyphMap + 0xe2 - 0x20) == 84 && At<unsigned char>(aGlyphMap + 0xca - 0x20) == 115,
+          "letters: the table as the game has it between calls");
+    // The heights: pack 0's image entries (72 bytes each, the height at +0x16), every image 12 high and the two
+    // accented ones taller; text_line_height 11; e's image 5.
+    static unsigned char entries[1300 * 72];
+    const auto height = [](int image, short h) { *reinterpret_cast<short *>(entries + 72 * image + 0x16) = h; };
+    for (int i = 0; i < 1300; ++i) {
+        height(i, 12);
+    }
+    height(1060 + 84 - 1, 15); // font 6's à (84 after its switch): 3 above the plain a
+    height(1060 + 87 - 1, 16); // font 6's ê (87): 4 above; ê is one of the 18 the game always moves up 2
+    At<DWORD>(0x12afbe8) = reinterpret_cast<DWORD>(entries);
+    At<int>(0x12afbe8 + 0xcc34) = 1299;
+    At<int>(0xf13960) = 11;
+    At<unsigned char>(aGlyphMap + 'e' - 0x20) = 5;
+    Check(draw(1060, 0xe0 - 0x20, 0, 50) == 9 && g_glyphY == 51,
+          "letters: height: à moved up 3 (its accent), not 4 (15 - line 11): y 50 given as 51");
+    Check(rich(1060, 0xea - 0x20, 0, 50, 0) == 8 && g_glyphY == 48,
+          "letters: height, rich text: ê moved up 4, not the game's fixed 2: y 50 given as 48");
+    Check(rich(1060, 0xea - 0x20, 0, 50, 1) == 8 && g_glyphY == 50, "letters: height: measuring only: y as it is");
+    Check(draw(1060, 'a' - 0x20, 0, 50) == 9 && g_glyphY == 50, "letters: height: a plain letter as the game has it");
+    Check(draw(1060, 0x85 - 0x20, 0, 50) == 9 && g_glyphY == 51 && rich(1060, 0xbf - 0x20, 0, 50, 0) == 8 && g_glyphY == 52,
+          "letters: height: … and ¿ not lifted (the game: 12 - line 11 = 1; ¿ its fixed 2): y 50 given as 51, 52");
+    At<DWORD>(0x12afbe8) = 0;
+    Check(draw(1060, 0xe0 - 0x20, 0, 50) == 9 && g_glyphY == 50, "letters: height: no image entries: as the game");
+    // A fault in our part (the font pack's pointer unreadable): the game's own table, the feature off.
+    At<DWORD>(aGlyphFontGroups) = 16;
+    Check(draw(1234, 0xe0 - 0x20, 0, 0) == 9 && g_glyphSeen == 120, "letters: a fault: the game's own table");
+    Check(LogContains("feature \"accented letters (core/lang/glyphs)\" switched off"), "letters: ... the feature off");
+    At<DWORD>(aGlyphFontGroups) = reinterpret_cast<DWORD>(groups);
+    Check(draw(1060, 0xe0 - 0x20, 0, 0) == 9 && g_glyphSeen == 120 && At<unsigned char>(aGlyphMap + 0xe0 - 0x20) == 120,
+          "letters: ... and from then on");
+}
+
 // A fault while translating (game_screen unreadable): the bindings off, the keys the game's own from then on.
 void KeyBindingsFault()
 {
@@ -3822,6 +4069,68 @@ void SmokeActions()
     int x = 0, y = 0;
     zeus::smoke::DialogOffset(&x, &y);
     Check(x == 192 && y == 144, "the dialog offset (dialog_offset_x / _y)");
+
+    // The message window's rightmost button (smoke::MessageClick): three tables of three 28-byte records (x1, y1, x2,
+    // y2 relative to the window's x 0xef8c94 and its button row's y 0xef8c80), laid out from left to right as
+    // 0x4f2790 does; the close button, a 40-byte image button record (x, y, width, height) at 0x5ef820.
+    const DWORD tables[3] = {0x63b228, 0x63b280, 0x63b2d8};
+    for (DWORD t : tables) {
+        for (int i = 0; i < 3; ++i) {
+            At<short>(t + 28 * i) = static_cast<short>(10 + 300 * i);     // x1
+            At<short>(t + 28 * i + 2) = 4;                                // y1
+            At<short>(t + 28 * i + 4) = static_cast<short>(10 + 300 * i + 200); // x2
+            At<short>(t + 28 * i + 6) = 24;                               // y2
+        }
+    }
+    At<short>(0x5ef820) = 2;
+    At<short>(0x5ef822) = 3;
+    At<short>(0x5ef824) = 24;
+    At<short>(0x5ef826) = 20;
+    At<int>(0xef8c94) = 1000;
+    At<int>(0xef8c90) = 600;
+    At<int>(0xef8c88) = 800;
+    At<int>(0xef8c84) = 400;
+    At<int>(0xef8c80) = 1300;
+    At<int>(0xef8cb4) = 0;
+    At<int>(0xef8c4c) = 7;
+    At<short>(0xf13cb0 + 7 * 0x50) = 2; // the template's type: one with choice buttons
+    long mx = 0, my = 0;
+    At<unsigned char>(0xf2a6dd) = 0x01;
+    At<unsigned short>(0xef8cba) = 0x41;
+    Check(!zeus::smoke::MessageClick(&mx, &my), "message click off the message window: none");
+    At<unsigned char>(0xf2a6dd) = 0x05;
+    At<unsigned short>(0xef8cba) = 0x140; // Accept and the third choice, table 0x63b2d8 (Accept / Decline)
+    Check(zeus::smoke::MessageClick(&mx, &my) && mx == 1000 + 610 + 100 && my == 1300 + 14,
+          "two choices of 0x63b2d8 (0x40, 0x100): the middle of record 2, the rightmost");
+    At<unsigned short>(0xef8cba) = 0x40;
+    Check(zeus::smoke::MessageClick(&mx, &my) && mx == 1000 + 110 && my == 1314,
+          "one choice (0x40): record 0, the only one drawn");
+    At<unsigned short>(0xef8cba) = 0x7; // three choices of 0x63b228: record 0 is 4, 1 is 2, 2 is 1
+    At<short>(0x63b228 + 28 * 2) = 620; // the game moved record 2: read now
+    At<short>(0x63b228 + 28 * 2 + 4) = 820;
+    Check(zeus::smoke::MessageClick(&mx, &my) && mx == 1000 + 720 && my == 1314,
+          "three choices of 0x63b228: record 2 where the table has it now");
+    At<unsigned short>(0xef8cba) = 0x6; // flags 4 and 2: records 0 and 1
+    Check(zeus::smoke::MessageClick(&mx, &my) && mx == 1000 + 410, "choices 4 and 2 of 0x63b228: record 1");
+    At<unsigned short>(0xef8cba) = 0x7 | 0x10; // & 7 decides the table as the game's input does
+    Check(zeus::smoke::MessageClick(&mx, &my) && mx == 1000 + 720, "& 7 first: 0x63b228 even with 0x10 set");
+    At<unsigned short>(0xef8cba) = 0x18; // 0x63b280: record 0 is 0x10, 1 is 8, 2 is 0x20
+    Check(zeus::smoke::MessageClick(&mx, &my) && mx == 1000 + 410, "choices 0x10 and 8 of 0x63b280: record 1");
+    At<unsigned short>(0xef8cba) = 0x200;
+    Check(!zeus::smoke::MessageClick(&mx, &my), "a choice flag above 0x100 only: no button");
+    At<unsigned short>(0xef8cba) = 0x140;
+    At<short>(0xf13cb0 + 7 * 0x50) = 0;
+    Check(!zeus::smoke::MessageClick(&mx, &my), "choices on a template the game takes none of (type not 2): no button");
+    At<int>(0xef8cb4) = 1;
+    Check(zeus::smoke::MessageClick(&mx, &my) && mx == 1000 + 610 + 100,
+          "the same with 0xef8cb4 set: the choices are taken whatever the type");
+    At<unsigned short>(0xef8cba) = 0;
+    Check(zeus::smoke::MessageClick(&mx, &my) && mx == 1000 + 0x1b4 + 2 + 12 && my == 600 + 0x19a + 3 + 10,
+          "no choices, 0xef8cb4 set: the close button at (x + 0x1b4, y + 0x19a)");
+    At<int>(0xef8cb4) = 0;
+    Check(zeus::smoke::MessageClick(&mx, &my) && mx == 800 - 0x26 + 1000 + 2 + 12 && my == 400 - 0x24 + 600 + 3 + 10,
+          "no choices: the close button at the window's bottom right");
+    At<unsigned char>(0xf2a6dd) = 0x01;
 }
 
 // --- The notice boxes (games/zeus/notice). city_warning_show(id, arg, 0) is __cdecl (3 arguments, ret, the caller
@@ -7681,6 +7990,9 @@ const Scenario kScenarios[] = {
     {"key_notes", &KeyNotes},
     {"debug_panel_list", &DebugPanelList},
     {"key_bindings_fault", &KeyBindingsFault},
+    {"language_folder", &LanguageFolder},
+    {"accented_letters", &AccentedLetters},
+    {"letters_edition", &LettersEdition},
     {"overlay_keys", &OverlayKeys},
     {"esc_and_pause", &EscAndPause},
     {"esc_editor", &EscEditor},

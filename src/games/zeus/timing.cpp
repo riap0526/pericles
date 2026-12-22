@@ -1084,7 +1084,8 @@ void Attach()
     // The smoke test's steps run in game_frame's detour: only with it (main menu 0x00, city 0x01).
     if (ok) {
         core::diag::autorun::Start({&AutorunScreen, 0x00, 0x01, &AutorunTicks, &AutorunQuit, &smoke::Describe,
-                                    smoke::kActions, &smoke::Action, &smoke::DialogOffset});
+                                    smoke::kActions, &smoke::Action, &smoke::DialogOffset, nullptr, nullptr,
+                                    &smoke::MessageClick});
     }
     if (tr::Requested()) { // the smoke test's script asks for a tick trace
         if (!ok) {

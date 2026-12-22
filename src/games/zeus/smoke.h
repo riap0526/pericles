@@ -35,6 +35,13 @@ bool Action(const char *name, char *why, int size);
 // dialog_offset_x / _y: where the game's 640 x 480 dialog area starts on the display mode.
 void DialogOffset(int *x, int *y);
 
+// Game thread, after the game's frame (core/diag/autorun.h Game::messageClick, the script's "trace click game"): on
+// the message window (screen 0x05), the middle of its rightmost button on the display mode, read from the game's
+// memory now (the game lays its buttons out again while it runs): of a message with choices (tribute, invasion) the
+// rightmost choice drawn; of one without, its close button. false when the screen is another or the message has no
+// button the game would take (logged once). Reads only.
+bool MessageClick(long *x, long *y);
+
 // The screen, the game's mouse (coordinates, buttons, released flags) and its edge scrolling, for the log.
 void Describe(char *out, int size);
 
