@@ -25,6 +25,7 @@ set(GAME_SOURCES
     src/games/zeus/zeus.cpp
     src/games/zeus/debug_log.cpp
     src/games/zeus/timing.cpp
+    src/games/zeus/uptime.cpp
     src/games/zeus/replaced.cpp
     src/games/zeus/reimpl/calc_direction.cpp
     src/games/zeus/reimpl/building_day.cpp
@@ -744,7 +745,7 @@ macro(game_add_tests)
     # with fake game functions (each feature that changes the game's state adds a scenario). The
     # parts of the DLL they call that are not under test (output, panel, games/zeus/diag) are stubbed in the test.
     add_executable(test_restore src/games/zeus/test_restore.cpp
-        src/games/zeus/timing.cpp src/games/zeus/anim_clock.cpp src/games/zeus/state_check.cpp
+        src/games/zeus/timing.cpp src/games/zeus/uptime.cpp src/games/zeus/anim_clock.cpp src/games/zeus/state_check.cpp
         src/games/zeus/trace.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/platform/exe_identity.cpp
         src/games/zeus/resolution.cpp src/games/zeus/side_panel_layout.cpp src/core/ui/message_rows.cpp
         src/games/zeus/side_extras.cpp src/games/zeus/sidebar_space.cpp src/games/zeus/side_info.cpp src/core/ui/side_extras.cpp src/core/ui/side_rows.cpp

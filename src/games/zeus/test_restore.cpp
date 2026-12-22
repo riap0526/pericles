@@ -243,6 +243,7 @@
 #include "games/zeus/smoke.h"
 #include "games/zeus/state_check.h"
 #include "games/zeus/timing.h"
+#include "games/zeus/uptime.h"
 #include "games/zeus/save_window.h"
 #include "games/zeus/trace.h"
 #include "core/diag/trace.h"
@@ -4003,6 +4004,68 @@ void SetupCheats()
     At<DWORD>(0x5d8734) = 0x42c560;
     At<int>(0xfeb160) = -1;
     At<short>(0xfeb058) = 0x1234; // next to the two words lose writes
+}
+
+// --- A computer on for more than 24.8 days (games/zeus/uptime): the real detour over the game's rule (signed).
+int g_uptimeCalls = 0;
+void FakeSignedTimers()
+{
+    ++g_uptimeCalls;
+    for (int i = 0; i < 51; ++i) {
+        At<BYTE>(0x6668ec + i) = 0;
+        if (static_cast<int>(At<DWORD>(0xf9c0f4)) >= static_cast<int>(At<DWORD>(0x666820 + 4 * i) + 20u * i)) {
+            At<BYTE>(0x6668ec + i) = 1;
+            At<DWORD>(0x666820 + 4 * i) = At<DWORD>(0xf9c0f4);
+        }
+    }
+}
+
+int UptimeFrame(DWORD now) // how many timers fire
+{
+    At<DWORD>(0xf9c0f4) = now;
+    zeus::uptime::TimersDetour();
+    int n = 0;
+    for (int i = 0; i < 51; ++i) {
+        n += At<BYTE>(0x6668ec + i);
+    }
+    return n;
+}
+
+void LongUptime()
+{
+    Thunk(0x413330, reinterpret_cast<void *>(&FakeSignedTimers));
+    At<DWORD>(0x10dffc8) = 0;
+    At<DWORD>(0xf9f99c) = 0;
+    At<BYTE>(0x6668ec + 51) = 0x77;
+    Check(UptimeFrame(5000) == 51 && UptimeFrame(5010) == 1 && UptimeFrame(5020) == 2 && g_uptimeCalls == 4 - 1,
+          "a usual start: the game's own timers");
+    Check(At<DWORD>(0x10dffc8) == 0 && At<DWORD>(0xf9f99c) == 0, "... and the cursor's and arrows' last times not written");
+    for (int i = 0; i < 51; ++i) {
+        At<DWORD>(0x666820 + 4 * i) = 0; // the game started again
+    }
+    const DWORD now = 0x80000001u;
+    Check(UptimeFrame(now) == 51, "started after 2^31 ms: every timer fires");
+    Check(UptimeFrame(now + 10) == 1 && UptimeFrame(now + 20) == 2, "... and then by its own interval");
+    Check(At<BYTE>(0x6668ec + 51) == 0x77 && At<DWORD>(0xf9c0f4) == now + 20, "nothing after the flags, nor frame_time, written");
+    Check(At<DWORD>(0x10dffc8) == now - 1000 && At<DWORD>(0xf9f99c) == now - 1000,
+          "the cursor's and arrows' last times one second in the past");
+    At<DWORD>(0x10dffc8) = now + 15;
+    UptimeFrame(now + 30);
+    Check(At<DWORD>(0x10dffc8) == now + 15, "a last time the game wrote is kept");
+    // A fault in our part: the game's own function has run and goes on running; our part is off.
+    for (int i = 0; i < 51; ++i) {
+        At<DWORD>(0x666820 + 4 * i) = 0;
+    }
+    DWORD was = 0;
+    void *page = reinterpret_cast<void *>((0x10dffc8 + g_imageShift) & ~0xfffu);
+    VirtualProtect(page, 0x1000, PAGE_NOACCESS, &was);
+    UptimeFrame(now + 40);
+    VirtualProtect(page, 0x1000, was, &was);
+    for (int i = 0; i < 51; ++i) {
+        At<DWORD>(0x666820 + 4 * i) = 0;
+    }
+    const int calls = g_uptimeCalls;
+    Check(UptimeFrame(now + 50) == 0 && g_uptimeCalls == calls + 1, "after a fault: off, the game's own way");
 }
 
 void SmokeActions()
@@ -8093,6 +8156,7 @@ const Scenario kScenarios[] = {
     {"city_picture_fault", &CityPictureFault},
     {"city_picture_drawn_off", &CityPictureDrawnOff},
     {"city_picture_check", &CityPictureCheck},
+    {"long_uptime", &LongUptime},
 };
 
 } // namespace

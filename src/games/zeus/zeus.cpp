@@ -43,6 +43,7 @@
 #include "games/zeus/site.h"
 #include "games/zeus/state_check.h"
 #include "games/zeus/timing.h"
+#include "games/zeus/uptime.h"
 #include "games/zeus/world_map.h"
 #include "games/zeus/zoom.h"
 #include "ini_template.h" // generated from src/games/zeus/zeus_engine.ini (CMakeLists.txt)
@@ -187,6 +188,7 @@ extern "C" void zeus_attach(void)
     core::display::SetKeyFilter(&KeyFilter);
     core_log("zeus: F5 and Alt+Enter switch between full screen and a window (the game's own F5 is not used)");
     zeus::timing::Attach(); // frames follow the display, the simulation pace, figure animations
+    zeus::uptime::Attach(); // the game's animation timers when Windows has been on for more than 24 days
     // After timing, which checks sim_after_tick's first bytes (our hook changes them).
     zeus::autosave::Attach(); // [gameplay] autosave_interval, autosave_count; the autosave's faster compression
     zeus::diag::Attach();   // state line, panel sections, game end, layout logs

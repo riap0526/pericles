@@ -26,6 +26,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - A bug in the original game: accented letters and signs such as ß stood higher or lower than the letters around them. They now line up.
 - A bug in the original game: custom adventures with different folder and .pak file names could be missing from the list, open as an empty black map or crash.
 - A bug in the original game: when about 40 or more custom adventures were installed, some were missing from the list. Up to 1,000 are now listed.
+- A bug in the original game: some animations could freeze if you started the game after Windows had run for about 25 days without a restart. They now play normally.
 
 ### Upgrade notes
 

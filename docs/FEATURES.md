@@ -95,6 +95,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 - **The city keeps running while you scroll** (the original pauses it; you can switch this back).
 - **Old messages are deleted automatically when the message list is full.** The game keeps at most 1,000 messages. Once the list is full, the original drops every new message, so requests, tributes and other news never appear. Pericles removes the oldest message instead, so the list always has the newest 1,000. A message whose window has not opened yet, and the one you have open, are never removed. Nothing is shown when this happens. Saved games keep the same format and still load without Pericles. You can switch back to the original in Options > General > Messages (*Full message list*).
 - **Loading a city brings back lost room for people and animals.** The game has room for 1,999 people and animals out in a city at a time. In the original, part of that room can be lost for good while you play; in seven large saved games we checked, between 5 % and 47 % of it was gone. Pericles brings it back every time a city is loaded. Saved games keep the same format and still load without Pericles. This fix is always on.
+- **Animations keep playing after Windows has run for about 25 days.** In the original, many animations stand still if you start the game after Windows has run that long without a restart. The blinking cursor in text boxes doesn't show either, and holding down an arrow button next to a number counts only one step. With Pericles, these all work normally. This fix is always on.
 
 ## Sound
 
