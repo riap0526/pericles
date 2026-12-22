@@ -2,6 +2,7 @@
 
 #include "core/diag/guard.h"
 #include "core/log.h"
+#include "games/zeus/god_appear_sound.h"
 #include "games/zeus/god_attack_rule.h"
 #include "games/zeus/limit_tables.h"
 #include "games/zeus/site.h"
@@ -145,7 +146,9 @@ int __cdecl GodAction_detour()
     if (core::diag::Enabled(g_feature)) {
         core::diag::Guarded(g_feature, &Before, &c);
     }
+    zeus::god_appear_sound::BeforeTurn(); // whose sound of appearing the game plays in this call
     const int result = Original(o_GodAction, kGodAction)();
+    zeus::god_appear_sound::AfterTurn();
     if (c.read && core::diag::Enabled(g_feature)) {
         core::diag::Guarded(g_feature, &After, &c, &c.undo);
     }
@@ -170,6 +173,7 @@ void Attach()
         return;
     }
     core_log("zeus: gods' attack sound: one with each missile of actions 0x52 and 0x11 (figure_god_action hooked)");
+    zeus::god_appear_sound::Attach();
 }
 
 } // namespace zeus::god_attack_sound

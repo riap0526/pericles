@@ -10,8 +10,8 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - **The load and save window shows the selected game's map, date, population and funds.** The map is drawn as the side panel's small map draws it, next to the city's name and the adventure. The file is read in the background, and the saved games are unchanged.
 - **Copy and paste text in the load and save window's name and filter boxes.** Ctrl+A selects everything; Ctrl+C, Ctrl+X and Ctrl+V (or Ctrl+Insert, Shift+Delete and Shift+Insert) use the Windows clipboard.
 - **Autosave settings: how often and how many.** Options > General has two new autosave settings: save the city every 1, 2, 3, 6 or 12 months, and keep 2 to 10 autosaves. They are numbered, and _1 is always the newest. The save at the start of a mission keeps older copies too, as -old1 and -old2.
-
 - **A language folder for the game's own texts.** Put the game's text files for another language in `languages\<code>\` next to the game, with a small `pack.ini`, and the game shows them instead of the English ones. A file that doesn't match your game's English file stays English.
+
 ### Changed
 
 - **Autosave speed.** An autosave takes about 0.02 seconds instead of a third to half a second, so the game no longer stops for a moment. The original game reads it.
@@ -20,10 +20,11 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 
 - Gods attacked several times slower than other figures in battle. Their animations now move one step every game tick, as with the community animation fix.
 - Gods often threw missiles without their attack sound: the original game plays it on one animation frame that gods at full speed skip. It now plays with each throw.
+- A bug in the original game: with several gods in your city, a god that appeared often played another god's sound, or no sound. Each god now plays its own.
 - A bug in the original game: over time, fewer people could be out in your city at once. Loading a city now brings the lost room back.
-
 - A bug in the original game: accented letters such as à, ä, è and ê showed as other letters. Fonts without a capital È or Ò show É or Ó.
 - A bug in the original game: accented letters and signs such as ß stood higher or lower than the letters around them. They now line up.
+
 ### Upgrade notes
 
 - New setting: `save_window_sort` in `[ui]`. It takes its default when it is missing; no setting was renamed.

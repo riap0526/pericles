@@ -73,6 +73,8 @@ set(GAME_SOURCES
     src/games/zeus/world_map.cpp
     src/games/zeus/intro.cpp
     src/games/zeus/sound.cpp
+    src/games/zeus/god_appear_rule.cpp
+    src/games/zeus/god_appear_sound.cpp
     src/games/zeus/god_attack_rule.cpp
     src/games/zeus/god_attack_sound.cpp
     src/games/zeus/smoke.cpp
@@ -697,6 +699,10 @@ macro(game_add_tests)
     add_executable(test_anim_clock src/games/zeus/test_anim_clock.cpp src/games/zeus/anim_clock.cpp)
     target_include_directories(test_anim_clock PRIVATE src)
     target_link_options(test_anim_clock PRIVATE -static)
+    # games/zeus/god_appear_rule: which god plays the sound of appearing (no game, no DLL).
+    add_executable(test_god_appear_rule src/games/zeus/test_god_appear_rule.cpp src/games/zeus/god_appear_rule.cpp)
+    target_include_directories(test_god_appear_rule PRIVATE src)
+    target_link_options(test_god_appear_rule PRIVATE -static)
     # games/zeus/god_attack_rule: when a god's missile gets its attack sound (no game, no DLL).
     add_executable(test_god_attack_rule src/games/zeus/test_god_attack_rule.cpp src/games/zeus/god_attack_rule.cpp)
     target_include_directories(test_god_attack_rule PRIVATE src)
