@@ -27,6 +27,11 @@ void ViewLimits(int *left, int *right, int *top, int *bottom, int *mapRows);
 // games/zeus/resolution: lays the city's view out again (the viewport hooks' work, for the last viewport kind).
 void SetRelayout(void (*fn)());
 
+// view_clamp's view_y (in half rows) when the map is less high than the view: the original takes the map's end less
+// the view, a negative number, and keeps only its low 16 bits (65,000 and more, outside every map). Then the map's
+// top, or as near to it as the view fits into the game's 457 half rows; any other value stays.
+int FixedViewY(int viewY, int mapRowMin, int mapRowMax, int viewRows);
+
 // For the offline tests (src/games/zeus/test_restore.cpp): the core's zoom given Zeus's view without the hook, and
 // the detour by site.
 void InstallForTest();

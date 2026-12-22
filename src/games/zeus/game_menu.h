@@ -42,6 +42,10 @@ void __cdecl MenuReplay();
 void __cdecl MenuMainMenu();
 void __cdecl MenuExit();
 
+// The game's own message box with one OK button, its texts in the middle; returns when it is closed. False: not shown
+// (not attached). From the game's input pass, as the game opens its own.
+bool ShowMessage(const char *title, const char *text);
+
 // Offline tests only (src/games/zeus/test_restore.cpp): Attach without the byte checks and the hook (the fakes are
 // thunks at the game's addresses), and input_update_mouse's detour.
 void AttachForTest();

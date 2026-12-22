@@ -10,6 +10,9 @@ void Register();
 
 extern const char *const kOptionsTitle;
 
+// The message box when a custom adventure cannot be started: its title and the two texts (%s: the adventure's name).
+extern const char *const kAdventureCantStart, *const kAdventureMissing, *const kAdventureDamaged;
+
 // The debug panel's note for a key Zeus itself uses, chosen for one of our key settings (core::ui::SetGameKeyNote;
 // registered by games/zeus/keys); nullptr when the game does not use it.
 const char *GameKeyNote(unsigned vk, unsigned mods);

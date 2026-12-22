@@ -12,6 +12,8 @@
 #include "games/zeus/scroll.h"
 #include "games/zeus/site.h"
 
+#include <algorithm>
+
 namespace zeus::zoom {
 namespace {
 
@@ -41,6 +43,8 @@ const Var<int> kViewDrawnX{0x7d3bd0};
 const Var<int> kViewDrawnY{0x7d3bcc};
 const Var<int> kSidebarX{0x10dff34};
 const Var<int> kEditorMode{0x665e2c}; // editor_mode: 1 in the editors
+const Var<int> kViewY{0xda2f68};    // half rows, even
+const Var<int> kViewRows{0x7d3bb8}; // the view's half rows
 constexpr int kZoomCap = 150; // as Yongle (the speed at 150% was checked in testing, at 2560x1440)
 
 using Void_fn = void(__cdecl *)();
@@ -81,6 +85,16 @@ int ClampRows()
 void Clamp()
 {
     Original(o_ViewClamp, kViewClamp)();
+    const int y = *kViewY, fixed = FixedViewY(y, *kMapRowMin, *kMapRowMax, *kViewRows);
+    if (fixed != y) {
+        *kViewY = fixed;
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            core_log("zoom: the map (half rows %d to %d) is less high than the view (%d): the view at %d, not the "
+                     "game's %d", *kMapRowMin, *kMapRowMax, *kViewRows, fixed, y);
+        }
+    }
 }
 
 void MapNow(int *cols, int *rows, int *clampRows)
@@ -146,6 +160,16 @@ const czoom::ZoomGame &Game()
 }
 
 } // namespace
+
+int FixedViewY(int viewY, int mapRowMin, int mapRowMax, int viewRows)
+{
+    constexpr int kGridRows = 457; // the game's map grid, every map in its middle
+    const int highest = std::max(mapRowMax, kGridRows);
+    if (viewY >= 0 && viewY <= highest) {
+        return viewY;
+    }
+    return std::max(0, std::min(mapRowMin, kGridRows - viewRows)) & ~1;
+}
 
 void RegisterSettings()
 {

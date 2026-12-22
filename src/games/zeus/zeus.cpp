@@ -12,6 +12,7 @@
 #include "core/settings/settings.h"
 #include "core/ui/side_extras.h"
 #include "games/zeus/city_picture.h"
+#include "games/zeus/custom_adventures.h"
 #include "games/zeus/debug_log.h"
 #include "games/zeus/diag.h"
 #include "games/zeus/display_options.h"
@@ -242,6 +243,7 @@ extern "C" void zeus_attach(void)
     // Esc and the pause menu (drawn with the game's art in screen_present; before keys, whose Esc it is).
     const bool painter = zeus::painter::Attach();
     zeus::game_menu::Attach(painter, zeus::timing::PresentHooked());
+    zeus::custom_adventures::Attach(); // custom adventures' files, list and messages (the game menu's message box)
     zeus::save_window::Attach(); // our Load / Save / Delete window (the game menu's painter and input)
     zeus::save_preview_host::Attach(); // its preview of the selected save
     zeus::keys::Attach();

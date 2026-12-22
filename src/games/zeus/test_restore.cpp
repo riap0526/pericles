@@ -3037,9 +3037,12 @@ int g_modalAnswer = 7, g_modalCalls = 0, g_cancelCalls = 0, g_mapToCityCalls = 0
 std::string g_modalTitle, g_modalText;
 bool g_cancelFaults = false;
 
-int __cdecl FakeModal(const char *title, const char *text, int)
+int g_modalButtons = -1;
+
+int __cdecl FakeModal(const char *title, const char *text, int buttons)
 {
     ++g_modalCalls;
+    g_modalButtons = buttons;
     g_modalTitle = title;
     g_modalText = text;
     return g_modalAnswer;
@@ -3304,6 +3307,10 @@ void EscAndPause()
     EscM();
     ClickPauseItem(0, 8);
     Check(!pm::IsOpen() && !zeus::game_menu::OnLoop(), "pause menu: Continue: closed, nothing to run");
+    // The one-button message box, of the game's own.
+    Check(zeus::game_menu::ShowMessage("A title", "A text.") && Trimmed(g_modalTitle) == "A title" &&
+              Trimmed(g_modalText) == "A text." && g_modalButtons == 0,
+          "a message box: one button, both texts");
 }
 
 void EscEditor()
@@ -7390,6 +7397,41 @@ void ZoomRender()
 
 // A fault in smooth scrolling's drawing while zoomed: the zoom off and laid out at 100% before the game draws again
 // its own way (straight into the back buffer: a zoomed view there would overrun it).
+// As the game's view_clamp ends when the view does not fit: the map's end less the view, its low 16 bits, even.
+void __cdecl FakeViewClampCutOff()
+{
+    At<int>(aViewY) = (At<int>(aMapRowMax) - 4 - At<int>(aRowsZ)) & 0xfffe;
+}
+
+// A map less high than the view (or none at all, a city whose map could not be read): view_y inside the game's grid.
+void ZoomSmallMap()
+{
+    using zeus::zoom::FixedViewY;
+    Check(FixedViewY(0, 0, 400, 95) == 0 && FixedViewY(300, 116, 340, 95) == 300 && FixedViewY(456, 0, 456, 95) == 456,
+          "a view_y in the map stays");
+    Check(FixedViewY(65482, 456, 0, 95) == 362, "no map (456 to 0): the last place where the view fits into the grid");
+    Check(FixedViewY(65500, 116, 340, 287) == 116, "a map less high than the view: the map's top");
+    Check(FixedViewY(65500, 201, 257, 300) == 156, "... or as near to it as the view fits, even");
+    Check(FixedViewY(65500, 200, 256, 500) == 0 && FixedViewY(-2, 116, 340, 95) == 116, "a view larger than the grid: 0");
+    SetupZoom();
+    Thunk(fViewClamp, reinterpret_cast<void *>(&FakeViewClampCutOff));
+    int n = 0;
+    const zeus::Detour *d = zeus::zoom::Detours(&n);
+    void(__cdecl * clamp)() = nullptr;
+    for (int i = 0; i < n; ++i) {
+        if (std::strcmp(d[i].site->name, "view_clamp") == 0) {
+            clamp = reinterpret_cast<void(__cdecl *)()>(d[i].detour);
+        }
+    }
+    At<int>(aMapRowMin) = 456;
+    At<int>(aMapRowMax) = 0;
+    if (clamp) {
+        clamp();
+    }
+    const int rows = At<int>(aRowsZ), y = At<int>(aViewY);
+    Check(clamp && y >= 0 && y + rows <= 457 && LogContains("less high than the view"), "through view_clamp's hook, logged");
+}
+
 void ZoomFault()
 {
     SetupZoom();
@@ -8044,6 +8086,7 @@ const Scenario kScenarios[] = {
     {"zoom_render", &ZoomRender},
     {"zoom_east_edge", &ZoomEastEdge},
     {"zoom_corner", &ZoomCorner},
+    {"zoom_small_map", &ZoomSmallMap},
     {"zoom_fault", &ZoomFault},
     {"city_picture", &CityPicture},
     {"city_picture_wait", &CityPictureWait},

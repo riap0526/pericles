@@ -82,6 +82,8 @@ set(GAME_SOURCES
     src/games/zeus/scroll.cpp
     src/games/zeus/zoom.cpp
     src/games/zeus/city_picture.cpp
+    src/games/zeus/adventure_files.cpp
+    src/games/zeus/custom_adventures.cpp
     src/games/zeus/keys.cpp
     src/games/zeus/language.cpp
     src/games/zeus/scroll_arrows.cpp
@@ -707,6 +709,16 @@ macro(game_add_tests)
     add_executable(test_god_attack_rule src/games/zeus/test_god_attack_rule.cpp src/games/zeus/god_attack_rule.cpp)
     target_include_directories(test_god_attack_rule PRIVATE src)
     target_link_options(test_god_attack_rule PRIVATE -static)
+    # games/zeus/custom_adventures and adventure_files: custom adventures in folders of any name, the whole list,
+    # missing and damaged files; real folders and files, the real detours on a copy of the game's address range
+    # with fake game functions (no game, no DLL).
+    add_executable(test_custom_adventures src/games/zeus/test_custom_adventures.cpp
+        src/games/zeus/custom_adventures.cpp src/games/zeus/adventure_files.cpp src/core/diag/guard.cpp
+        src/core/log.cpp src/core/hook/hook.cpp)
+    target_include_directories(test_custom_adventures PRIVATE src)
+    target_compile_options(test_custom_adventures PRIVATE -fno-exceptions)
+    target_link_options(test_custom_adventures PRIVATE -static)
+    target_link_libraries(test_custom_adventures PRIVATE minhook)
     # games/zeus/save_preview: a save's preview read from the file (a save made with the same PKWARE DCL code; cut
     # short, wrong versions and lengths refused) (no game, no DLL). --dump writes real saves' previews as text.
     add_executable(test_save_preview src/games/zeus/test_save_preview.cpp src/games/zeus/save_preview.cpp

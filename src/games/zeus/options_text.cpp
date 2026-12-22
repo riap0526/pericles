@@ -70,6 +70,10 @@ const Text kTexts[] = {
 
 const char *const kOptionsTitle = "Pericles options";
 
+const char *const kAdventureCantStart = "Can't start this adventure";
+const char *const kAdventureMissing = "The file \"%s.pak\" is missing from the Adventures folder.";
+const char *const kAdventureDamaged = "The game can't read the file \"%s.pak\". It may be damaged.";
+
 void Register()
 {
     core::options::option_text::SetGameTexts(kTexts, static_cast<int>(sizeof(kTexts) / sizeof(kTexts[0])));
