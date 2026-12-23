@@ -189,7 +189,7 @@ bool Preview(const char *name)
 const char kActions[] =
     "win lose side_pause notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
     "message_kinds message_list display_options menu_logos "
-    "preview_small preview_large preview_none colorblind_on colorblind_off save_load save_save save_delete";
+    "preview_small preview_large preview_none colorblind_on colorblind_off save_load save_save save_delete box_ok box_yes_no";
 
 bool Action(const char *name, char *why, int size)
 {
@@ -246,6 +246,14 @@ bool Action(const char *name, char *why, int size)
     }
     if (std::strcmp(name, "message_list") == 0) {
         zeus::message_list::LogState(); // the list's counts, for a run that fills it (message_list_full)
+        return true;
+    }
+    // The game's message box as the game opens it, in its own loop (the script goes on when it is answered or left).
+    if (std::strcmp(name, "box_ok") == 0 || std::strcmp(name, "box_yes_no") == 0) {
+        const int buttons = std::strcmp(name, "box_ok") == 0 ? 0 : 4;
+        const int answer = reinterpret_cast<int(__cdecl *)(const char *, const char *, int)>(0x5a0980 + g_imageShift)(
+            "A message box", "Opened by the smoke test.", buttons);
+        core_log("zeus: smoke: %s: answer %d", name, answer);
         return true;
     }
     // The File menu's Load / Save / Delete, as the menu calls them: our save window (or the game's dialog).

@@ -26,6 +26,7 @@ set(GAME_SOURCES
     src/games/zeus/debug_log.cpp
     src/games/zeus/timing.cpp
     src/games/zeus/uptime.cpp
+    src/games/zeus/box_close.cpp
     src/games/zeus/replaced.cpp
     src/games/zeus/reimpl/calc_direction.cpp
     src/games/zeus/reimpl/building_day.cpp
