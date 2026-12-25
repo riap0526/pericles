@@ -950,6 +950,7 @@ macro(game_add_tests)
         src/games/zeus/relocation.cpp src/games/zeus/larger_tables.cpp src/games/zeus/people_room.cpp
         src/core/sim/people_room.cpp
         src/games/zeus/save_svx.cpp src/core/save/svx.cpp src/core/save/svx_files.cpp src/core/save/replace.cpp src/core/options/save_files.cpp
+        src/core/options/save_window.cpp src/core/options/window.cpp
         src/core/save/autosave.cpp src/core/settings/settings.cpp src/core/settings/ini_text.cpp src/core/config.cpp
         src/core/ui/hotkey.cpp src/core/platform/files.cpp
         src/core/ui/notice_text.cpp

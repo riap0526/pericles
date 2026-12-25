@@ -2,6 +2,7 @@
 #include "games/zeus/test_save_svx.h"
 
 #include "core/diag/guard.h"
+#include "core/options/save_window.h"
 #include "core/save/replace.h"
 #include "core/save/svx.h"
 #include "core/ui/notice.h"
@@ -209,6 +210,24 @@ int __cdecl RouteSlot(int, int *route)
 {
     *route = g_routeGiven;
     return 1;
+}
+
+// The Save window as the player has it, with this one file listed as the game layer lists it, and Enter pressed under the
+// file's name: the name it asks the game to save under ("" when the Save button does nothing).
+std::string SaveInWindow(const std::string &path, const std::string &name)
+{
+    core::options::save_files::Entry e;
+    e.name = name;
+    e.file = name + ".svx";
+    e.size = Get(path).size();
+    e.openable = true;
+    save_svx::Classify(path, &e);
+    core::options::SaveWindow w;
+    w.SetNameRules({}, 1252, 50);
+    w.Open(core::options::SaveMode::Save, {e}, core::options::save_files::Order::Newest, name);
+    w.Key(VK_RETURN, false);
+    const core::options::SaveRequest r = w.Take();
+    return r.kind == core::options::SaveRequest::Confirm && r.mode == core::options::SaveMode::Save ? r.name : "";
 }
 
 void Fresh()
@@ -970,7 +989,9 @@ void SvxFiles(void (*check)(bool ok, const char *what))
         rp::SetFailForTest(rp::Step::None);
         ok = r == 1 && Get(larger) == before && !rp::Exists(sav) && NoLeftovers("c");
         g_check(ok, "svx: a fault in our writer: that save is not written, the old file as it was");
-        r = save(sav.c_str(), 1);
+        const std::string asked = SaveInWindow(larger, "c");
+        g_check(asked == "c", "svx: after it, the Save window still saves under the name of a .svx");
+        r = save((dir + asked + ".sav").c_str(), 1);
         ok = r == 0 && g_saved == sav && g_savedParent == 1 && rp::Exists(sav) && Get(larger) == before;
         g_check(ok, "svx: after it, a city of the game's size is saved by the game as .sav; the .svx stays");
         DeleteFileA(sav.c_str());
