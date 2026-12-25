@@ -345,11 +345,17 @@ void QuitNow()
     *kRedraw = 1;
 }
 
+core::options::replay::ReplayGame::Check_fn g_replayCheck = nullptr;
+
 // Replay map / Exit to main menu ask first: our text (Zeus's texts have no "leave the
-// current game"), the button's name as the title; answered No from the pause menu, the pause menu again.
+// current game"), the button's name as the title; answered No from the pause menu, the pause menu again. Replay map
+// first looks whether the mission can be replayed, and says so when it cannot.
 void Replay(bool fromPause)
 {
-    pm::AfterConfirm(Confirm(mt::kMenuReplayMap, mt::kLeaveGame), fromPause, &ReplayNow, "game menu", "replay");
+    core::options::replay::Ask(
+        core::options::replay::ReplayGame("game menu", g_replayCheck, &OkBox,
+                                          [] { return Confirm(mt::kMenuReplayMap, mt::kLeaveGame); }, &ReplayNow),
+        fromPause);
 }
 
 void MainMenu(bool fromPause)
@@ -624,6 +630,11 @@ bool IsOpen()
 bool Available()
 {
     return g_attached && core::diag::Enabled(g_feature);
+}
+
+void SetReplayCheck(core::options::replay::ReplayGame::Check_fn check)
+{
+    g_replayCheck = check;
 }
 
 bool AskSaveOver()

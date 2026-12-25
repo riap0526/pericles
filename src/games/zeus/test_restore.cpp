@@ -3299,6 +3299,21 @@ void EscAndPause()
               Trimmed(g_modalTitle) == core::options::menu_text::kMenuReplayMap &&
               Trimmed(g_modalText) == core::options::menu_text::kLeaveGame,
           "pause menu: Replay map: asked (\"Replay map\", our text); No: the pause menu again");
+    // ... and when the mission cannot be replayed: one button, the reason; after it the pause menu again.
+    zeus::game_menu::SetReplayCheck([] { return core::options::replay::Answer::MissingCity(); });
+    ClickPauseItem(1, 8);
+    Check(zeus::game_menu::OnLoop() && zeus::game_menu::IsOpen() && g_replayCalls == 0 && g_modalButtons == 0 &&
+              Trimmed(g_modalTitle) == core::options::menu_text::kReplayCant &&
+              Trimmed(g_modalText) == core::options::menu_text::kReplayMissingCity,
+          "pause menu: Replay map of a mission that cannot be replayed: the reason, the pause menu again");
+    zeus::game_menu::MenuReplay();
+    Check(g_replayCalls == 0 && g_modalButtons == 0, "the File menu's Replay map: the same");
+    zeus::game_menu::SetReplayCheck([] { return core::options::replay::Answer::Yes(); });
+    g_modalAnswer = 6;
+    zeus::game_menu::MenuReplay();
+    Check(g_replayCalls == 1 && g_modalButtons == 4, "... one that can be: asked; Yes: the game's replay");
+    zeus::game_menu::SetReplayCheck(nullptr);
+    g_replayCalls = 0;
     // Options (5): the options window over the menu; not attached here (no painter), so the menu stays and nothing
     // runs at the next loop.
     ClickPauseItem(5, 8);

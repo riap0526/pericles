@@ -14,6 +14,7 @@
 #include "core/ui/side_extras.h"
 #include "games/zeus/city_picture.h"
 #include "games/zeus/custom_adventures.h"
+#include "games/zeus/replay.h"
 #include "games/zeus/debug_log.h"
 #include "games/zeus/diag.h"
 #include "games/zeus/display_options.h"
@@ -248,6 +249,7 @@ extern "C" void zeus_attach(void)
     zeus::game_menu::Attach(painter, zeus::timing::PresentHooked());
     zeus::box_close::Attach(); // the window closed while a message box is open (after game_menu checked the box)
     zeus::custom_adventures::Attach(); // custom adventures' files, list and messages (the game menu's message box)
+    zeus::replay::Attach();      // Replay map: the mission of the city in memory (the game menu's message box)
     zeus::save_window::Attach(); // our Load / Save / Delete window (the game menu's painter and input)
     zeus::save_preview_host::Attach(); // its preview of the selected save
     zeus::keys::Attach();

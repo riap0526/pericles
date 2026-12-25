@@ -10,6 +10,9 @@
 #   test_custom_adventures games/zeus/custom_adventures and adventure_files: custom adventures in folders of any
 #               name, names with dots, the same name twice, lists of 0 to 1,001, missing and damaged files, the
 #               editor and the names the game finds itself left alone, a fault: the game's own way (no DLL)
+#   test_replay games/zeus/replay and mission_start: Replay map in every kind of game, the start found in both save
+#               formats and among the older ones, a colony's home city, what is missing said, the start kept, faults
+#               (no DLL)
 #   test_save_preview games/zeus/save_preview: a save's preview read from the file alone (a save made with the same
 #               PKWARE DCL code read back; cut short, other versions, sizes and lengths refused) (no DLL)
 #   test_restore the failure fallbacks of the game layer: real detours on a copy of the game's address range with
@@ -188,6 +191,7 @@ Run 'test_anim_clock' 'emulated' @()
 Run 'test_god_appear_rule' 'emulated' @()
 Run 'test_god_attack_rule' 'emulated' @()
 Run 'test_custom_adventures' 'emulated' @()
+Run 'test_replay' 'emulated' @()
 Run 'test_save_preview' 'emulated' @()
 # Its sidebar_stone scenario reads the player's own Zeus_Interface pack (run_tests.ps1 -GamePath).
 $stonePack = if ($GamePath) { Join-Path $GamePath 'DATA\Zeus_Interface.sg3' } else { '' }

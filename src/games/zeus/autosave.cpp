@@ -75,9 +75,19 @@ void(__cdecl *o_AfterTick)() = nullptr;
 as::BlockOriginal o_BlockWrite = nullptr;
 as::TextSelectOriginal o_TextSelect = nullptr;
 
+MissionSaved_fn g_missionSaved = nullptr;
+
 void __cdecl AfterTick_detour()
 {
+    // The start of a mission of an adventure: the game writes autosave_replay and sets the request from 0 to 1 (not in
+    // the map editor, where the function does nothing).
+    const Var<int> request{kLayout.request};
+    const Var<unsigned char> kind{kLayout.kind};
+    const bool start = *request == 0 && *kind == kLayout.mainKind;
     as::AfterTick(kLayout, Original(o_AfterTick, kAfterTick));
+    if (start && *request == 1 && g_missionSaved) {
+        g_missionSaved();
+    }
 }
 
 const char *__cdecl TextSelect_detour(int group, int index)
@@ -96,6 +106,11 @@ int __cdecl BlockWrite_detour(int file, const void *data, int size)
 void RegisterSettings()
 {
     as::RegisterSettings();
+}
+
+void OnMissionSaved(MissionSaved_fn fn)
+{
+    g_missionSaved = fn;
 }
 
 void Attach()

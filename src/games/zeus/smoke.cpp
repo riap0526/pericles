@@ -7,6 +7,7 @@
 #include "core/settings/settings.h"
 #include "core/ui/notice.h"
 #include "games/zeus/display_options.h"
+#include "games/zeus/game_menu.h"
 #include "games/zeus/message_list.h"
 #include "games/zeus/options_original.h"
 #include "games/zeus/save_svx.h"
@@ -192,7 +193,7 @@ const char kActions[] =
     "win lose side_pause notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
     "message_kinds message_list display_options menu_logos "
     "preview_small preview_large preview_none colorblind_on colorblind_off save_load save_save save_delete box_ok box_yes_no "
-    "save_export_check";
+    "save_export_check replay replay_menu";
 
 bool Action(const char *name, char *why, int size)
 {
@@ -270,6 +271,16 @@ bool Action(const char *name, char *why, int size)
     }
     if (std::strcmp(name, "save_delete") == 0) {
         zeus::save_window::MenuDelete();
+        return true;
+    }
+    // Replay episode as the game's own code calls it (0x421730: no arguments, ret), without a question; replay_menu:
+    // the File menu's item, which looks first and then asks (a box that nobody closes: only to take its picture).
+    if (std::strcmp(name, "replay") == 0) {
+        reinterpret_cast<void(__cdecl *)()>(0x421730 + g_imageShift)();
+        return true;
+    }
+    if (std::strcmp(name, "replay_menu") == 0) {
+        zeus::game_menu::MenuReplay();
         return true;
     }
     // The city saved now as .svx, exported, and saved by the game's own writer: the two compared (the log says).

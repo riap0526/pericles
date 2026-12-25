@@ -40,6 +40,18 @@ enum class State {
 State Check(const std::string &base, const std::string &name);
 State CheckFile(const std::string &path);
 
+// One of the adventure's 14 missions as its .pak has it (index from 0; the colonies are 10 to 13), read from the file
+// alone. A mission with a map of its own is the first one or a colony.
+struct Episode {
+    State state = State::Missing; // of the file, as Check
+    int kind = 0;                 // the adventure's kind: 2 is a tutorial
+    int number = 0;               // the mission's number in its record: index + 1
+    int opening = 0;              // where its city comes from: 0 its own map, 1 a colony, 2 the city of an earlier one
+    bool map = false;             // its own map is in the file
+};
+constexpr int kTutorial = 2;
+Episode ReadEpisode(const std::string &base, const std::string &name, int index);
+
 // The names of the adventures in the folders of base, without ".pak", in the order the game sorts them, each once.
 // notes: one line for each name that is in several folders or that hides behind a file of the game.
 std::vector<std::string> List(const std::string &base, std::vector<std::string> *notes);

@@ -15,6 +15,8 @@ extern const char kActions[];
 //   lose  what objectives_check writes when the city has stayed in debt too long (lose_reason 0xb91 and the two
 //         words of its message; the defeat screen says the city could not be brought out of debt); mission_check takes it on its next two monthly checks. Writes the game's variables
 //         (there is no lose cheat). Only on the city screen, not governing on, not already lost.
+//   replay, replay_menu
+//         Replay episode (0x421730), or our Replay map with its check and its question or message.
 //   notice, notice_long, notice_bracket, notice_red
 //         a test text posted to our notice boxes (core/ui/notice): a short one, one about 310 pixels wide (the
 //         widest kept in the 400-pixel box), one with '[' (replaced before the game sees it) and a red one (Zeus has

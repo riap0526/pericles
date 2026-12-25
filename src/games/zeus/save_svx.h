@@ -128,6 +128,20 @@ bool ExportBytes(const std::string &path, std::vector<unsigned char> *out, std::
 using ExportFile_fn = bool (*)(const std::string &path, const std::string &target, std::string *why);
 bool ExportCheckRun(ExportFile_fn exportFile, char *why, int size);
 
+// A save read from the file alone, checked to its end as a load would check it (nothing of the game's is touched).
+struct Blocks {
+    std::vector<unsigned char> bytes;    // the whole file
+    std::vector<unsigned char> scenario; // 0x902928, 2032 bytes; empty when it cannot be read that far
+    int year = 0, money = 0;             // of the city in it (0x91ec04, 0xfe6a64)
+    bool ours = false;                   // our format
+    const char *refusal = nullptr;       // why a load would not take it (core/ui/notice_text); nullptr: it would
+};
+// False: there is no such file.
+bool ReadSave(const std::string &path, Blocks *out);
+// The parent city's file, whichever of the two counts. False: there is none, or it is known not to be of the
+// adventure in memory.
+bool ReadParent(Blocks *out);
+
 // For the offline tests.
 const Detour *Detours(int *count);
 void SetAfterBlocksForTest(void *next);

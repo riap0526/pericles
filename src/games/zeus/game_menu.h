@@ -10,6 +10,7 @@
 #include <windows.h>
 
 #include "core/options/pause_menu.h"
+#include "core/options/replay.h"
 
 namespace zeus::game_menu {
 
@@ -47,6 +48,9 @@ void OkBox(const char *title, const char *text);
 void __cdecl MenuReplay();
 void __cdecl MenuMainMenu();
 void __cdecl MenuExit();
+
+// What Replay map asks before its question (games/zeus/replay): whether the mission can be replayed.
+void SetReplayCheck(core::options::replay::ReplayGame::Check_fn check);
 
 // The game's own message box with one OK button, its texts in the middle; returns when it is closed. False: not shown
 // (not attached). From the game's input pass, as the game opens its own.

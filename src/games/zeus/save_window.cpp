@@ -8,6 +8,7 @@
 #include "core/log.h"
 #include "core/options/save_host.h"
 #include "core/ui/notice.h"
+#include "games/zeus/before_read.h"
 #include "games/zeus/game_menu.h"
 #include "games/zeus/keys.h"
 #include "games/zeus/notice.h"
@@ -59,12 +60,8 @@ constexpr DWORD kLastName = 0xf2a324; // current_save_name (68 bytes, up to file
 const Var<char> kMode{0xf13620};      // file_dialog_mode: 0 save, 1 load, 2 delete
 const Var<int> kButton{0xf135f8};     // button_param
 const Var<int> kBuildTool{0x665dcc};  // the building tool (0: none): file_menu_load lets it go before its dialog
-// What the game's code sets after a read without looking at whether it read anything (0x4019bb..0x401afa,
-// 0x4fe0eb..0x4fe12b): the screen, the sidebar's open dialog, the tutorial's group, number and kind.
 const Var<unsigned char> kScreen{0xf2a6dd};
-const Var<char> kSidebarDialog{0xfa0428};
 const Var<char> kRedraw{0xf2a6ce};
-const Var<int> kTutorialGroup{0x65e68c}, kTutorialNumber{0x1609e2c}, kAdventureKind{0x6aa4cc};
 const Var<int> kFrames{0xf2aac0}; // frame_count: one more at the start of every game_frame
 constexpr unsigned char kMainMenu = 0x00;
 constexpr DWORD kCities = 0x8fbac0;
@@ -118,23 +115,6 @@ void Texts(co::SaveTexts *t)
     t->missing = text(2);
 }
 
-// The game before a read, put back when our reader refused the file: the game goes on to the city as if it had read it.
-struct Before {
-    unsigned char screen = *kScreen;
-    char sidebarDialog = *kSidebarDialog;
-    int group = *kTutorialGroup, number = *kTutorialNumber, kind = *kAdventureKind;
-
-    void PutBack() const
-    {
-        *kScreen = screen;
-        *kSidebarDialog = sidebarDialog;
-        *kTutorialGroup = group;
-        *kTutorialNumber = number;
-        *kAdventureKind = kind;
-        *kRedraw = 1;
-    }
-};
-
 std::string g_why; // the reason of a load refused at a menu, for the window opened again ("": none)
 
 // The name to the game's dialog code, as its OK would (see kConfirm). current_save_name, emptied first, says whether
@@ -143,14 +123,13 @@ std::string g_why; // the reason of a load refused at a menu, for the window ope
 // adventure's screen: no notices there) the window opens again with it.
 bool Confirm(co::SaveMode mode, const char *name)
 {
-    const Before before;
+    const BeforeRead before;
     const bool load = mode == co::SaveMode::Load;
     g_why.clear();
     if (load) {
         *kBuildTool = 0; // as file_menu_load before its dialog (the confirm function stops the sounds itself)
         zeus::save_svx::HoldRefusal();
     }
-    const std::string last = LastName();
     std::memset(At<char>(kFileName), 0, kNameBuffer);
     std::strncpy(At<char>(kFileName), name, kNameBuffer - 1);
     *kMode = static_cast<char>(mode);
@@ -168,9 +147,12 @@ bool Confirm(co::SaveMode mode, const char *name)
             g_why = r.text;
         }
     }
-    const bool done = !refused && At<char>(kLastName)[0] != '\0';
+    if (refused) {
+        return false;
+    }
+    const bool done = At<char>(kLastName)[0] != '\0';
     if (!done) {
-        std::strncpy(At<char>(kLastName), last.c_str(), kNameBuffer - 1);
+        std::memcpy(At<char>(kLastName), before.lastName, sizeof(before.lastName));
     }
     return done;
 }
@@ -218,7 +200,7 @@ void __cdecl Resume_detour()
         Original(o_Resume, kResume)();
         return;
     }
-    const Before before;
+    const BeforeRead before;
     zeus::save_svx::HoldRefusal();
     Original(o_Resume, kResume)();
     zeus::save_svx::RefusedSave r;

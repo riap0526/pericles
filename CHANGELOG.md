@@ -12,6 +12,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - **The load and save window shows the selected game's map, date, population and funds.** The map is drawn as the side panel's small map draws it, next to the city's name and the adventure. The file is read in the background, and this doesn't change it.
 - **Copy and paste text in the load and save window's name and filter boxes.** Ctrl+A selects everything; Ctrl+C, Ctrl+X and Ctrl+V (or Ctrl+Insert, Shift+Delete and Shift+Insert) use the Windows clipboard.
 - **Autosave settings: how often and how many.** Options > General has two new autosave settings: save the city every 1, 2, 3, 6 or 12 months, and keep 2 to 10 autosaves. They are numbered, and _1 is always the newest. The save at the start of a mission keeps older copies too, as -old1 and -old2.
+- **Replay map tells you when a mission can't be replayed.** Saved games from other players often need an adventure you don't have. The game now says what is missing and leaves your city open, instead of starting an empty city or another mission.
 - **A language folder for the game's own texts.** Put the game's text files for another language in `languages\<code>\` next to the game, with a small `pack.ini`, and the game shows them instead of the English ones. A file that doesn't match your game's English file stays English.
 
 ### Changed
@@ -30,6 +31,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - A bug in the original game: accented letters and signs such as ß stood higher or lower than the letters around them. They now line up.
 - A bug in the original game: custom adventures with different folder and .pak file names could be missing from the list, open as an empty black map or crash.
 - A bug in the original game: when about 40 or more custom adventures were installed, some were missing from the list. Up to 1,000 are now listed.
+- A bug in the original game: Replay map and Replay episode went back to the mission you had started most recently, even after you loaded a game from another mission.
 - A bug in the original game: some animations could freeze if you started the game after Windows had run for about 25 days without a restart. They now play normally.
 - A bug in the original game: closing the window while a message box was open left the game running in the background. The game now closes the box and exits.
 

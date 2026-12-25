@@ -274,17 +274,27 @@ bool BlocksEnd(const unsigned char *data, size_t size, size_t *end, std::string 
     return WalkBlocks(data, size, end, why, 0, nullptr);
 }
 
-// Whether the city of these blocks (they check out) is a colony: its mission number, in the scenario's block
-// (0x902928, 2032 bytes; kMission is its +0x650), as Colony() asks of the city in memory.
-bool ColonyBlocks(const unsigned char *data, size_t size)
+// One block of these (they check out), of this length; false when it is not that.
+bool OneBlock(const unsigned char *data, size_t size, uint32_t block, uint32_t length, std::vector<unsigned char> *out)
 {
-    constexpr uint32_t kScenarioBlock = 9, kScenarioSize = 2032, kMissionAt = 0x650;
     svx::SectionView s;
     size_t end = 0;
     std::string why;
+    return WalkBlocks(data, size, &end, &why, block, &s) && s.unpacked == length && svx::Unpack(s, out, &why) &&
+           out->size() == length;
+}
+
+constexpr uint32_t kScenarioBlock = 9, kScenarioSize = 2032; // 0x902928
+constexpr uint32_t kFinanceBlock = 4, kFinanceSize = 19184, kMoneyAt = 0xc; // 0xfe6a58; city_money 0xfe6a64
+constexpr uint32_t kYearBlock = 5;                                         // 0x91ec04, 4 bytes
+
+// Whether the city of these blocks (they check out) is a colony: its mission number, in the scenario's block
+// (kMission is its +0x650), as Colony() asks of the city in memory.
+bool ColonyBlocks(const unsigned char *data, size_t size)
+{
+    constexpr uint32_t kMissionAt = 0x650;
     std::vector<unsigned char> scenario;
-    if (!WalkBlocks(data, size, &end, &why, kScenarioBlock, &s) || s.unpacked != kScenarioSize ||
-        !svx::Unpack(s, &scenario, &why)) {
+    if (!OneBlock(data, size, kScenarioBlock, kScenarioSize, &scenario)) {
         return false;
     }
     int32_t mission = 0;
@@ -658,6 +668,25 @@ void PrepareBody(void *p)
     }
 }
 
+// What ReadSave gives out of the game's blocks (left out where a block is not as the game writes it).
+void TakeBlocks(const unsigned char *data, size_t size, Blocks *out)
+{
+    std::vector<unsigned char> block;
+    OneBlock(data, size, kScenarioBlock, kScenarioSize, &out->scenario);
+    if (OneBlock(data, size, kFinanceBlock, kFinanceSize, &block)) {
+        std::memcpy(&out->money, block.data() + kMoneyAt, sizeof(out->money));
+    }
+    if (OneBlock(data, size, kYearBlock, sizeof(out->year), &block)) {
+        std::memcpy(&out->year, block.data(), sizeof(out->year));
+    }
+    if (out->scenario.size() != kScenarioSize) {
+        out->scenario.clear();
+        if (!out->refusal) {
+            out->refusal = notice::kSaveDamaged;
+        }
+    }
+}
+
 void AfterBlocksBody(void *)
 {
     for (size_t i = 0; i < g_pending.records.size(); ++i) {
@@ -944,7 +973,7 @@ void __cdecl AdventureFinal_detour()
 void RemoveOursBody(void *p)
 {
     const std::string folder = std::string(static_cast<const char *>(p)) + "\\";
-    const files::Removed r = files::RemoveOurs(folder, {".svx", ".svx.tmp", ".svx.part"});
+    const files::Removed r = files::RemoveOurs(folder, {".svx", ".svx.tmp", ".svx.part", ".svc", ".svc.tmp"});
     if (!r.deleted && !r.kept) {
         return;
     }
@@ -1269,6 +1298,57 @@ bool TakeStartRefusal(RefusedSave *out)
 void ChooseFile(const std::string &path)
 {
     g_chosen = path;
+}
+
+bool ReadSave(const std::string &path, Blocks *out)
+{
+    if (!rp::Exists(path)) {
+        return false;
+    }
+    LoadArgs a;
+    a.path = path;
+    std::string why;
+    size_t end = 0;
+    if (MayBeOurs(path)) {
+        out->ours = true;
+        Refusal r = Prepare(&a);
+        g_pending = Pending{}; // Prepare is also a load's first step: nothing of this may reach the next load
+        if (r == Refusal::None && (!g_reads || !core::diag::Enabled(g_feature))) {
+            r = Refuse(&a, Refusal::Restart, "reading .svx files is off in this run");
+        }
+        if (r != Refusal::None) {
+            out->refusal = RefusalText(r);
+        }
+        for (const svx::SectionView &s : a.file.sections) {
+            if (s.kind == svx::Kind::Blocks && s.packing == svx::Packing::Raw) {
+                TakeBlocks(s.data, s.size, out);
+                break;
+            }
+        }
+        if (out->scenario.empty() && !out->refusal) {
+            out->refusal = notice::kSaveDamaged;
+        }
+    }
+    else if (!rp::ReadAll(path, kMostFile, &a.data, &why)) {
+        out->refusal = notice::kSaveInUse;
+        a.why = why;
+    }
+    else if (!BlocksEnd(a.data.data(), a.data.size(), &end, &a.why)) {
+        out->refusal = notice::kSaveDamaged;
+    }
+    else {
+        TakeBlocks(a.data.data(), a.data.size(), out);
+    }
+    if (out->refusal) {
+        core_log("larger saves: \"%s\" is not readable (only looked at): %s", path.c_str(), a.why.c_str());
+    }
+    out->bytes = std::move(a.data);
+    return true;
+}
+
+bool ReadParent(Blocks *out)
+{
+    return !g_parentStale && ReadSave(ParentFile(), out);
 }
 
 void Classify(const std::string &path, core::options::save_files::Entry *e)

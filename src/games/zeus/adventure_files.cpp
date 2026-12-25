@@ -1,7 +1,8 @@
 // See adventure_files.h. The file's layout (Zeus.exe 2.1.4.0: adventure_read 0x425d00, the quick read of the kind
 // 0x426340, the start of an adventure 0x42b230): 0x22a7, the version (4 bytes each), then blocks of fixed sizes; the
 // kind at 0x49530 (0x428 less before version 0x17), 4 bytes, then five offsets of the maps in the same file, the first
-// one the parent city's.
+// one the parent city's, the others the colonies'. Each mission's scenario is at 0x1be4 + index * 0x7f0, laid out as
+// the block at 0x902928 in memory: the mission's record at +0x644.
 #include "games/zeus/adventure_files.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -17,6 +18,8 @@ namespace {
 constexpr DWORD kMagic = 0x22a7;
 constexpr DWORD kFirstVersion = 2, kLastVersion = 0x1a; // adventure_read reads nothing below 2; 0x1a is what it writes
 constexpr DWORD kKindAt = 0x49530, kOldShift = 0x428, kNewLayout = 0x17;
+constexpr DWORD kEpisodesAt = 0x1be4, kEpisodeSize = 0x7f0, kNumberAt = 0x650, kOpeningAt = 0x69c;
+constexpr int kEpisodes = 14, kFirstColony = 10;
 
 // Folders found before, by base + name in lower case: the list's many names are looked up one by one right after it is
 // made. An entry counts only while its file is there. The game calls from one thread.
@@ -115,7 +118,10 @@ std::string Redirect(const std::string &base, const std::string &name, const std
     return FileThere(there) ? there : std::string();
 }
 
-State CheckFile(const std::string &path)
+namespace {
+
+// index -1: only the file's state.
+State ReadPak(const std::string &path, int index, Episode *e)
 {
     if (!FileThere(path)) {
         return State::Missing;
@@ -138,22 +144,57 @@ State CheckFile(const std::string &path)
         const DWORD size = GetFileSize(h, nullptr);
         ok = read(kindAt + 5, &firstMap, sizeof(firstMap)) && firstMap > kindAt && size != INVALID_FILE_SIZE &&
              firstMap < size;
+        if (ok && index >= 0 && index < kEpisodes) {
+            const DWORD at = kEpisodesAt + static_cast<DWORD>(index) * kEpisodeSize;
+            unsigned char kind = 0;
+            LONG map = 0;
+            ok = read(kindAt, &kind, 1) && read(at + kNumberAt, &e->number, 4) &&
+                 read(at + kOpeningAt, &e->opening, 4);
+            const int slot = index == 0 ? 0 : index >= kFirstColony ? index - kFirstColony + 1 : -1; // of the five maps
+            if (ok && slot >= 0) {
+                ok = read(kindAt + 5 + 4 * static_cast<DWORD>(slot), &map, 4);
+            }
+            e->kind = kind;
+            e->map = map > 0 && static_cast<DWORD>(map) > kindAt && static_cast<DWORD>(map) < size;
+        }
     }
     CloseHandle(h);
     return ok ? State::Ok : State::Damaged;
 }
 
-State Check(const std::string &base, const std::string &name)
+// Where the game reads it from; empty: nowhere.
+std::string PakPath(const std::string &base, const std::string &name)
 {
     const Found f = Find(base, name);
     if (f.where == Where::None) {
-        return State::Missing;
+        return {};
     }
     if (f.where == Where::Folder) {
-        return CheckFile(base + f.folder + "\\" + name + ".pak");
+        return base + f.folder + "\\" + name + ".pak";
     }
     const std::string own = base + name + "\\" + name + ".pak";
-    return CheckFile(FileThere(own) ? own : base + name + ".pak");
+    return FileThere(own) ? own : base + name + ".pak";
+}
+
+} // namespace
+
+State CheckFile(const std::string &path)
+{
+    return ReadPak(path, -1, nullptr);
+}
+
+Episode ReadEpisode(const std::string &base, const std::string &name, int index)
+{
+    Episode e;
+    const std::string path = PakPath(base, name);
+    e.state = path.empty() ? State::Missing : ReadPak(path, index, &e);
+    return e;
+}
+
+State Check(const std::string &base, const std::string &name)
+{
+    const std::string path = PakPath(base, name);
+    return path.empty() ? State::Missing : CheckFile(path);
 }
 
 std::vector<std::string> List(const std::string &base, std::vector<std::string> *notes)

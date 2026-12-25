@@ -110,6 +110,9 @@ set(GAME_SOURCES
     src/games/zeus/city_picture.cpp
     src/games/zeus/adventure_files.cpp
     src/games/zeus/custom_adventures.cpp
+    src/games/zeus/mission_start.cpp
+    src/games/zeus/replay.cpp
+    src/games/zeus/before_read.cpp
     src/games/zeus/keys.cpp
     src/games/zeus/language.cpp
     src/games/zeus/scroll_arrows.cpp
@@ -985,6 +988,19 @@ macro(game_add_tests)
     target_compile_options(test_custom_adventures PRIVATE -fno-exceptions)
     target_link_options(test_custom_adventures PRIVATE -static)
     target_link_libraries(test_custom_adventures PRIVATE minhook)
+    # games/zeus/replay, mission_start and adventure_files' missions: every kind of game, the start looked for in both
+    # save formats, a colony's home city, what is missing said, faults (no game, no DLL).
+    add_executable(test_replay src/games/zeus/test_replay.cpp
+        src/games/zeus/replay.cpp src/games/zeus/mission_start.cpp src/games/zeus/before_read.cpp
+        src/games/zeus/adventure_files.cpp src/games/zeus/autosave.cpp src/games/zeus/save_svx.cpp
+        src/core/options/replay.cpp src/core/options/menu_text.cpp src/core/options/save_files.cpp src/core/ui/notice_text.cpp
+        src/core/save/svx.cpp src/core/save/svx_files.cpp src/core/save/replace.cpp src/core/save/autosave.cpp
+        src/core/settings/settings.cpp src/core/settings/ini_text.cpp src/core/config.cpp src/core/ui/hotkey.cpp
+        src/core/platform/files.cpp src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/log.cpp src/core/game.cpp)
+    target_include_directories(test_replay PRIVATE src)
+    target_compile_options(test_replay PRIVATE -fno-exceptions)
+    target_link_options(test_replay PRIVATE -static)
+    target_link_libraries(test_replay PRIVATE minhook julius_zip)
     # games/zeus/save_preview: a save's preview read from the file (a save made with the same PKWARE DCL code; cut
     # short, wrong versions and lengths refused) (no game, no DLL). --dump writes real saves' previews as text.
     add_executable(test_save_preview src/games/zeus/test_save_preview.cpp src/games/zeus/save_preview.cpp
@@ -1019,6 +1035,7 @@ macro(game_add_tests)
         src/games/zeus/keys.cpp src/core/input/keys.cpp
         src/games/zeus/language.cpp src/core/lang/hooks.cpp src/core/lang/pack.cpp src/core/lang/eng_check.cpp src/core/lang/glyphs.cpp
         src/games/zeus/game_menu.cpp src/games/zeus/save_window.cpp src/games/zeus/painter.cpp src/core/options/pause_menu.cpp
+        src/core/options/replay.cpp src/games/zeus/before_read.cpp
         src/core/options/menu.cpp src/core/options/menu_text.cpp src/core/options/option_text.cpp
         src/core/options/game_options.cpp src/core/options/display_dialog.cpp
         src/core/options/updates.cpp src/core/platform/shell_open.cpp
