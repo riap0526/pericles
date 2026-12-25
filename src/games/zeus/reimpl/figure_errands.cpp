@@ -4,18 +4,21 @@
 // The code follows the original's instructions, so that every conditional jump of the original has a branch mark on
 // each of its sides here; the comment at each mark gives the original's address. A jump table has one mark for each
 // of its distinct targets. Loops whose count is fixed and tested at the bottom with no path that skips them (the
-// figures 1 .. 1999 of 0x4cd370, the sentry's four tries, the priest's eight goods) have no marks of their own
+// figures from 1 on of 0x4cd370, the sentry's four tries, the priest's eight goods) have no marks of their own
 // besides those of their jumps; a loop tested at the top has the marks of that test, whose taken side is reached when
 // the loop runs out.
 //
-// Every game variable is reached through At, with the game's addresses, and the original's arithmetic on record
-// numbers is kept in 32 bits (a number outside an array reads or writes what the original reads or writes there; no
-// range check is added). Each write has the original's width and order, reads and writes interleaved as there. eax is
-// returned as the original leaves it, all 32 bits; ecx, edx and the flags are not reproduced (no call site is known to
-// read them). The functions of the game that are still the original's are called through their addresses.
+// Every game variable is reached through At or, where the original indexes a table that never moves with a number it
+// does not check, AtFixed (core/hook/site.h). A record of a table that can move is counted from where the table is now
+// (games/zeus/limit_tables.h). The original's arithmetic on record numbers is kept in 32 bits (a number outside an
+// array reads or writes what the original reads or writes there; no range check is added). Each write has the
+// original's width and order, reads and writes interleaved as there. eax is returned as the original leaves it, all 32
+// bits; ecx, edx and the flags are not reproduced (no call site is known to read them). The functions of the game that
+// are still the original's are called through their addresses.
 #include "games/zeus/reimpl/figure_errands.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/reimpl/building_day.h"
 #include "games/zeus/reimpl/building_queries.h"
 #include "games/zeus/reimpl/day_slot_helpers.h"
@@ -29,6 +32,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -49,6 +53,12 @@ u16 Word(u32 address)
 s32 SignedWord(u32 address) // sign-extended to 32 bits
 {
     return static_cast<s16>(Word(address));
+}
+// The same at an address that is never moved: a table that stays, walked for a count that is not checked
+// (core/hook/site.h AtFixed).
+s32 FixedSignedWord(u32 address)
+{
+    return static_cast<s16>(*AtFixed<volatile u16>(address));
 }
 u32 Dword(u32 address)
 {
@@ -87,10 +97,16 @@ constexpr u32 FigureRec(u32 figure)
     return figure * 97u * 4u;
 }
 
-// The figure array's ends as the two loops over figures 1 .. 1999 walk them: a field of figure 1 and the same field
-// of figure 2000.
-constexpr u32 kFigure1 = kFigureRecords + kFigureSize;
-constexpr u32 kFigureEnd = kFigureRecords + kFigureCount * kFigureSize;
+// The figure array's ends as the loops over the figures from 1 walk them: a field of figure 1 and the same field of the
+// one after the last (figure 2000 in the game's own layout; with more records the game's code has the new end there).
+u32 Figure1()
+{
+    return kFigureTable + kFigureSize;
+}
+u32 FigureEnd()
+{
+    return kFigureTable.End();
+}
 // The storage records 1 .. 199 the priest walks: a field of record 1 and the same field of record 200.
 constexpr u32 kStorage1 = kStorages + kStorageSize;
 constexpr u32 kStorageEnd = kStorages + kStorageCount * kStorageSize;
@@ -113,7 +129,7 @@ namespace {
 // 0x493560 .. 0x49366a: one building of the ruin list. The distance and the two bests are the caller's locals.
 void RuinVisit(s32 x, s32 y, s32 id, s32 &bestOccupied, s32 &bestOccupiedId, s32 &bestFree)
 {
-    const u32 rec = Rec(U(id)) + kBuildings;
+    const u32 rec = Rec(U(id)) + kBuildingTable;
     if (Byte(rec + kBuildingState) != 1) { // 0x493579, 0x493580
         Branch(2);
         return;
@@ -188,7 +204,7 @@ void RuinVisit(s32 x, s32 y, s32 id, s32 &bestOccupied, s32 &bestOccupiedId, s32
     }
     else {
         Branch(23);
-        const u32 f = FigureRec(U(figure)) + kFigureRecords;
+        const u32 f = FigureRec(U(figure)) + kFigureTable;
         bool clear = false;
         if (Byte(f + kFigureRecType) != 8) { // 0x49361c, 0x493623
             Branch(24);
@@ -258,7 +274,7 @@ int __cdecl ClosestBurningRuin(int x, int y)
     u32 cursor = kRuinList;
     s32 left = count;
     for (;;) {
-        const s32 id = SignedWord(cursor); // 0x493560
+        const s32 id = FixedSignedWord(cursor); // 0x493560
         cursor += 2u;
         RuinVisit(x, y, id, bestOccupied, bestOccupiedId, bestFree);
         --left;         // 0x49366e
@@ -290,7 +306,8 @@ int __cdecl ClosestIdleSuperintendent(int x, int y)
     s32 best = 10000; // 0x4cd37f
     s32 bestId = 0;   // 0x4cd387
     u32 id = 1;       // 0x4cd38f
-    u32 at = kFigure1 + kFigureRecType; // 0x4cd394: edi, figure 1's +0xa
+    u32 at = Figure1() + kFigureRecType; // 0x4cd394: edi, figure 1's +0xa
+    const u32 end = FigureEnd() + kFigureRecType;
     for (;;) {
         bool look = false;
         if (Byte(at - kFigureRecType + kFigureRecState) != 1) { // 0x4cd399, 0x4cd39d
@@ -378,7 +395,7 @@ int __cdecl ClosestIdleSuperintendent(int x, int y)
         }
         at += kFigureSize;              // 0x4cd410
         ++id;                           // 0x4cd416
-        if (S(at) < S(kFigureEnd + kFigureRecType)) { // 0x4cd417, 0x4cd41d
+        if (S(at) < S(end)) { // 0x4cd417, 0x4cd41d
             Branch(20);
             continue;
         }
@@ -398,8 +415,8 @@ int __cdecl ClosestIdleSuperintendent(int x, int y)
 int __cdecl SentryPickPatrol(int figure)
 {
     const RoadTileFn tileNear = core::site::Function<RoadTileFn>(kRoadTileNearSite);
-    const s32 building = SignedWord(FigureRec(U(figure)) + kFigureRecords + kFigureRecHome); // 0x4cfd8e
-    const u32 rec = Rec(U(building)) + kBuildings;
+    const s32 building = SignedWord(FigureRec(U(figure)) + kFigureTable + kFigureRecHome); // 0x4cfd8e
+    const u32 rec = Rec(U(building)) + kBuildingTable;
     const u32 dirAt = rec + kBuildingPatrolDir;
     const u32 direction = Byte(dirAt);        // 0x4cfda7
     s32 x = SignedWord(rec + kBuildingX);     // 0x4cfdad
@@ -613,7 +630,7 @@ bool FirstPassAnimal(u32 at)
         return true;
     }
     Branch(15);
-    if (Byte(FigureRec(claim) + kFigureRecords + kFigureRecType) == 0x41) {
+    if (Byte(FigureRec(claim) + kFigureTable + kFigureRecType) == 0x41) {
         Branch(16);
         return false;
     }
@@ -650,7 +667,7 @@ bool SecondPassAnimal(u32 at)
         return true;
     }
     Branch(33);
-    if (Byte(FigureRec(claim) + kFigureRecords + kFigureRecType) == 0x41) {
+    if (Byte(FigureRec(claim) + kFigureTable + kFigureRecType) == 0x41) {
         Branch(34);
         return false;
     }
@@ -666,8 +683,9 @@ int __cdecl PriestFindAnimal()
 {
     u32 found = 0; // 0x4e9d92
     u32 id = 1;    // 0x4e9d94
-    for (u32 at = kFigure1 + kFigureRecType;;) { // 0x4e9d99
-        if (S(at) >= S(kFigureEnd + kFigureRecType)) { // 0x4e9d9e, 0x4e9da4
+    const u32 typeEnd = FigureEnd() + kFigureRecType;
+    for (u32 at = Figure1() + kFigureRecType;;) { // 0x4e9d99
+        if (S(at) >= S(typeEnd)) { // 0x4e9d9e, 0x4e9da4
             Branch(0);
             break;
         }
@@ -690,8 +708,9 @@ int __cdecl PriestFindAnimal()
     }
     Branch(21);
     id = 1; // 0x4e9df4
-    for (u32 at = kFigure1 + kFigureRecAction;;) { // 0x4e9dfb
-        if (S(at) >= S(kFigureEnd + kFigureRecAction)) { // 0x4e9e00, 0x4e9e06
+    const u32 actionEnd = FigureEnd() + kFigureRecAction;
+    for (u32 at = Figure1() + kFigureRecAction;;) { // 0x4e9dfb
+        if (S(at) >= S(actionEnd)) { // 0x4e9e00, 0x4e9e06
             Branch(22);
             break;
         }
@@ -729,7 +748,7 @@ int __cdecl PriestFindStorage()
         Branch(1);
         const s32 building = SignedWord(cursor); // 0x4ea082
         u32 sum = 0;                             // 0x4ea085
-        const u32 rec = Rec(U(building)) + kBuildings;
+        const u32 rec = Rec(U(building)) + kBuildingTable;
         bool test = false;
         if (Word(rec + kBuildingType) == 0x39) { // 0x4ea096, 0x4ea09e
             Branch(3);
@@ -889,7 +908,7 @@ int __cdecl ClosestHouseWithRoom(int x, int y)
     }
     Branch(1);
     u32 i = 1;                                       // 0x486b8a
-    u32 at = kBuildings + kBuildingSize + kBuildingByte5; // 0x486bb0: building 1's +5
+    u32 at = kBuildingTable + kBuildingSize + kBuildingByte5; // 0x486bb0: building 1's +5
     for (;;) {
         HouseVisit(x, y, i, at, min, best);
         const s32 highest = S(Dword(kBuildingHighestIdInUse)); // 0x486c25
@@ -926,10 +945,11 @@ int __cdecl AmbientCountsShift()
 // type word is compared with the figure's byte +0xb as 16 bits. The three tests are independent: each may write +0xe.
 int __cdecl FireFigureAction()
 {
-    const u32 f = FigureRec(Dword(kFigureCurrent)) + kFigureRecords; // 0x4b0880 .. 0x4b088e
+    const u32 rec0 = FigureRec(Dword(kFigureCurrent)); // 0x4b0880 .. 0x4b088e
+    const u32 f = rec0 + kFigureTable;
     SetByte(f + kFigureRecByte0c, 1);                                // 0x4b0891
     const s32 building = SignedWord(f + kFigureRecBuilding5e);       // 0x4b0898
-    const u32 rec = Rec(U(building)) + kBuildings;
+    const u32 rec = Rec(U(building)) + kBuildingTable;
     if (Word(rec + kBuildingWord4a) != 0) { // 0x4b08b0, 0x4b08b8
         Branch(0);
     }
@@ -952,7 +972,7 @@ int __cdecl FireFigureAction()
         Branch(5);
         SetByte(f + kFigureRecState, 2); // 0x4b08e6
     }
-    return S(f - kFigureRecords); // eax: the figure's number times 0x184
+    return S(rec0); // eax: the figure's number times 0x184
 }
 
 using core::reimpl::Branches;
@@ -968,24 +988,35 @@ using core::reimpl::Twice;
 
 namespace {
 
+// A field of every figure.
+constexpr Region EveryFigure(DWORD field, DWORD size)
+{
+    return Region(kFigureTable.address + field, size, kFigureTable.size, kFigureTable.count);
+}
+// A field of every building.
+constexpr Region EveryBuilding(DWORD field, DWORD size)
+{
+    return Region(kBuildingTable.address + field, size, kBuildingTable.size, kBuildingTable.count);
+}
+
 // The ruin's distance and the copy of the count; the two distances; +0x30 of every building.
 const Region kRuinWrites[] = {{kRuinDistance, 4},
                               {kRuinCountCopy, 4},
                               {kDistanceY, 8},
-                              Region(kBuildings + kBuildingFigure30, 2, kBuildingSize, kBuildingCount)};
+                              EveryBuilding(kBuildingFigure30, 2)};
 // The two distances (0xf13958 and 0xf1395c).
 const Region kDistanceWrites[] = {{kDistanceY, 8}};
 // +0x34 of every building; what the original's 0x4a3a20 writes through 0x4a3a70: the tile it found (0xf13940,
 // 0xf13944) and its grid offset (0xda2418).
-const Region kPatrolWrites[] = {Region(kBuildings + kBuildingPatrolDir, 1, kBuildingSize, kBuildingCount),
+const Region kPatrolWrites[] = {EveryBuilding(kBuildingPatrolDir, 1),
                                 {kRoadAccessResult, 8},
                                 {kWalkOffset, 4}};
 // The homeless count; what the original's 0x567650 writes: the population, and through 0x566930 the highest one.
 const Region kHomelessWrites[] = {{kCityHomeless, 4}, {kCityPopulation, 4}, {kCityPopulationHighest, 4}};
 const Region kAmbientWrites[] = {{kAmbientLive, 4}, {kAmbientGone, 4}};
 // +0xc and +0xe of every figure.
-const Region kFireWrites[] = {Region(kFigureRecords + kFigureRecByte0c, 1, kFigureSize, kFigureCount),
-                              Region(kFigureRecords + kFigureRecState, 1, kFigureSize, kFigureCount)};
+const Region kFireWrites[] = {EveryFigure(kFigureRecByte0c, 1),
+                              EveryFigure(kFigureRecState, 1)};
 
 const Callee kPatrolCallees[] = {Twice(kRoadTileNearSite)};
 const Callee kPriestStorageCallees[] = {Ours(kBuildingStorageAmount)};

@@ -165,8 +165,10 @@ InfoPanel InfoPanelFor(int overlayButtons);
 // The font of a font group as the game picks it: the group table's entry g (8 bytes each) while the table has more
 // than g entries, else entry 0. Returns the byte offset of the entry.
 int FontEntryOffset(int group, int count);
-// The title's font groups: the game's (1) and the one while it can be clicked and the mouse is on it (15).
-constexpr int kTitleFont = 1, kTitleHoverFont = 15;
+// The title's font groups: one that cannot be clicked has the game's (1, dark); one that can is white (15), and
+// yellow (9, as the menus' chosen line) while the mouse is on it.
+constexpr int kTitleFont = 1, kTitleClickFont = 15, kTitleHoverFont = 9;
+int TitleFont(bool clickable, bool hover);
 
 // The report for the category under the title: the report button's rule (sidebar_report_button_draw 0x516fa0): a
 // report kind, and category 9 only on Poseidon's maps.

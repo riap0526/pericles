@@ -110,6 +110,11 @@ bool TitleClickable(int category, int reportKind, bool poseidon)
     return category != kPoseidonOnlyReport || poseidon;
 }
 
+int TitleFont(bool clickable, bool hover)
+{
+    return !clickable ? kTitleFont : hover ? kTitleHoverFont : kTitleClickFont;
+}
+
 bool OnTitle(int col, int y)
 {
     return col >= kTitleX && col < kTitleRight && y >= 0 && y < kTitleBottom;

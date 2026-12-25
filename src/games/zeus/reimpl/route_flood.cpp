@@ -13,10 +13,11 @@
 // The sixth (0x492120) labels a region with a ring of 1000 tiles that is not checked for overflow: past 1000 waiting
 // tiles the tail runs over the head, as in the original.
 //
-// Every game variable is reached through At with the game's addresses; the tile arithmetic is kept in 32 bits and no
-// tile is checked against the table's ends, as in the original. A list argument is the caller's pointer (its stack
-// or the game's data) and is read as one, an entry at a time from where the original reads it. eax is returned as the
-// original leaves it, all 32 bits; ecx, edx and the flags are not reproduced (no call site reads them).
+// Every game variable is reached through At with the game's addresses, the grids by an unchecked tile at the address
+// itself (core/hook/site.h AtFixed); the tile arithmetic is kept in 32 bits and no tile is checked against the
+// table's ends, as in the original. A list argument is the caller's pointer (its stack or the game's data) and is
+// read as one, an entry at a time from where the original reads it. eax is returned as the original leaves it, all 32
+// bits; ecx, edx and the flags are not reproduced (no call site reads them).
 #include "games/zeus/reimpl/route_flood.h"
 
 #include "core/hook/site.h"
@@ -27,6 +28,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -35,25 +37,35 @@ using u16 = std::uint16_t;
 using u32 = std::uint32_t;
 using s32 = std::int32_t;
 
-u8 Byte(u32 address)
+// At an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u8 FixedByte(u32 address)
 {
-    return *At<volatile u8>(address);
+    return *AtFixed<volatile u8>(address);
 }
-u16 Word(u32 address)
+u16 FixedWord(u32 address)
 {
-    return *At<volatile u16>(address);
+    return *AtFixed<volatile u16>(address);
 }
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
 }
-void SetByte(u32 address, u8 v)
+u32 FixedDword(u32 address)
 {
-    *At<volatile u8>(address) = v;
+    return *AtFixed<volatile u32>(address);
+}
+void SetFixedByte(u32 address, u8 v)
+{
+    *AtFixed<volatile u8>(address) = v;
 }
 void SetDword(u32 address, u32 v)
 {
     *At<volatile u32>(address) = v;
+}
+void SetFixedDword(u32 address, u32 v)
+{
+    *AtFixed<volatile u32>(address) = v;
 }
 // An entry of the caller's list, at the place the original computes (32 bits, wrapping).
 u32 ListEntry(u32 address)
@@ -94,15 +106,15 @@ enum class Step { kSeen, kBlocked, kQueued, kWrapped };
 // the last neighbour that went in and compares with the head at the end of the round.
 Step Neighbour(u32 tile, u32 mask, u32 distance, u32 &tail)
 {
-    if (Dword(tile * 4u + kRoutingDistanceGrid) != 0) {
+    if (FixedDword(tile * 4u + kRoutingDistanceGrid) != 0) {
         return Step::kSeen;
     }
-    if ((Word(tile * 2u + kRoutingBits) & mask) == 0) {
+    if ((FixedWord(tile * 2u + kRoutingBits) & mask) == 0) {
         return Step::kBlocked;
     }
-    SetDword(tile * 4u + kRoutingDistanceGrid, distance);
+    SetFixedDword(tile * 4u + kRoutingDistanceGrid, distance);
     tail = Dword(kRoutingTail);
-    SetDword(tail * 4u + kRoutingQueue, tile);
+    SetFixedDword(tail * 4u + kRoutingQueue, tile);
     ++tail;
     SetDword(kRoutingTail, tail);
     if (S(tail) <= kLast) {
@@ -117,7 +129,7 @@ Step Neighbour(u32 tile, u32 mask, u32 distance, u32 &tail)
 // are 0x5883e0's (the others have the same three jumps a neighbour at their own places).
 void Spread(u32 at, u32 mask, u32 &tail)
 {
-    const u32 distance = Dword(at * 4u + kRoutingDistanceGrid) + 1u; // 0x588489, 0x588496
+    const u32 distance = FixedDword(at * 4u + kRoutingDistanceGrid) + 1u; // 0x588489, 0x588496
     // North: 0x58849f, 0x5884a9, 0x5884c9.
     switch (Neighbour(at - kRow, mask, distance, tail)) {
     case Step::kSeen: Branch(0); break;
@@ -200,7 +212,7 @@ void Begin(int x, int y)
     const u32 searches = Dword(kRoutingSearchCount);
     SetDword(kRoutingDestOffset, start);
     SetDword(kRoutingSearchCount, searches + 1u);
-    SetDword(start * 4u + kRoutingDistanceGrid, 1);
+    SetFixedDword(start * 4u + kRoutingDistanceGrid, 1);
     SetDword(kRoutingQueue, Dword(kRoutingDestOffset));
     SetDword(kRoutingHead, 0);
     SetDword(kRoutingTail, 1);
@@ -233,7 +245,7 @@ int __cdecl FloodReach17d(int x1, int y1, int x2, int y2)
     const u32 target = Tile(x2, y2);  // 0x588457 .. 0x588472
     u32 tail = 1;
     for (;;) {
-        const u32 at = Dword(Dword(kRoutingHead) * 4u + kRoutingQueue); // 0x588474
+        const u32 at = FixedDword(Dword(kRoutingHead) * 4u + kRoutingQueue); // 0x588474
         if (at == target) {                                             // 0x588483
             Branch(28);
             break;
@@ -253,7 +265,7 @@ int __cdecl FloodReach17d(int x1, int y1, int x2, int y2)
         return 0;
     }
     Branch(31);
-    if (Dword(target * 4u + kRoutingDistanceGrid) == 0) { // 0x5885c6
+    if (FixedDword(target * 4u + kRoutingDistanceGrid) == 0) { // 0x5885c6
         Branch(32);
         return 0;
     }
@@ -288,7 +300,7 @@ int __cdecl FloodFirstListed(int x, int y, const int *list, int n)
                 }
                 else {
                     Branch(33);
-                    SetDword(U(t) * 4u + kFloodListMarks, i + 1u); // 0x588b6a
+                    SetFixedDword(U(t) * 4u + kFloodListMarks, i + 1u); // 0x588b6a
                 }
             }
             const u32 was = i;
@@ -305,10 +317,10 @@ int __cdecl FloodFirstListed(int x, int y, const int *list, int n)
     Begin(x, y); // 0x588b7b .. 0x588bca
     u32 head = 0, tail = 1;
     for (;;) {
-        const u32 at = Dword(head * 4u + kRoutingQueue);         // 0x588bcf
-        if (Dword(at * 4u + kFloodListMarks) != 0) {             // 0x588bdf
+        const u32 at = FixedDword(head * 4u + kRoutingQueue);         // 0x588bcf
+        if (FixedDword(at * 4u + kFloodListMarks) != 0) {             // 0x588bdf
             Branch(36);
-            const u32 less = Dword(at * 4u + kFloodListMarks) - 1u; // 0x588d18, 0x588d1f
+            const u32 less = FixedDword(at * 4u + kFloodListMarks) - 1u; // 0x588d18, 0x588d1f
             if (S(less) < 0) {                                       // 0x588d20
                 Branch(38);
                 return 0;
@@ -337,7 +349,7 @@ int __cdecl FloodFindLast(int x, int y, const int *list, int n)
     Begin(x, y);                      // 0x58a504 .. 0x58a544
     u32 tail = 1;
     for (;;) {
-        const u32 at = Dword(Dword(kRoutingHead) * 4u + kRoutingQueue); // 0x58a551
+        const u32 at = FixedDword(Dword(kRoutingHead) * 4u + kRoutingQueue); // 0x58a551
         if (n == 0) {                                                  // 0x58a55a
             Branch(28);
         }
@@ -388,7 +400,7 @@ int __cdecl FloodFindFirst(int x, int y, const int *list, int n)
     Begin(x, y);                      // 0x58a8f5 .. 0x58a935
     u32 tail = 1;
     for (;;) {
-        const u32 at = Dword(Dword(kRoutingHead) * 4u + kRoutingQueue); // 0x58a940
+        const u32 at = FixedDword(Dword(kRoutingHead) * 4u + kRoutingQueue); // 0x58a940
         if (n <= 0) {                                                  // 0x58a94b
             Branch(28);
         }
@@ -433,13 +445,13 @@ int __cdecl FloodAll(int x, int y)
     const u32 searches = Dword(kRoutingSearchCount);
     SetDword(kRoutingDestOffset, start);          // 0x58b403
     SetDword(kRoutingSearchCount, searches + 1u); // 0x58b408
-    SetDword(start * 4u + kRoutingDistanceGrid, 1); // 0x58b40e
+    SetFixedDword(start * 4u + kRoutingDistanceGrid, 1); // 0x58b40e
     SetDword(kRoutingQueue, start);               // 0x58b415
     SetDword(kRoutingHead, 0);                    // 0x58b41e
     SetDword(kRoutingTail, 1);                    // 0x58b424
     u32 head = 0, tail = 1;
     for (;;) {
-        const u32 at = Dword(head * 4u + kRoutingQueue); // 0x58b429
+        const u32 at = FixedDword(head * 4u + kRoutingQueue); // 0x58b429
         Spread(at, 0x10c, tail);
         head = NextHead();
         if (head != tail) { // 0x58b555
@@ -464,7 +476,7 @@ int __cdecl RegionLabel(int tile, int label)
 {
     u32 sub = Dword(kRegionSubLabel); // 0x492122 (ebx)
     for (u32 i = 0; i < kRegionQueueSize; ++i) { // 0x492137
-        SetDword(kRegionQueue + i * 4u, 0);
+        SetFixedDword(kRegionQueue + i * 4u, 0);
     }
     u32 eax = 0;
     u32 at = U(tile); // edi
@@ -475,13 +487,13 @@ int __cdecl RegionLabel(int tile, int label)
     const u8 mark = static_cast<u8>(U(label));
     for (;;) {
         eax = (eax & ~0xffu) | mark;                    // 0x492153
-        SetByte(at + kRegionSubTable, static_cast<u8>(sub)); // 0x492157
-        SetByte(at + kRegionLabels, mark);                    // 0x49215d
+        SetFixedByte(at + kRegionSubTable, static_cast<u8>(sub)); // 0x492157
+        SetFixedByte(at + kRegionLabels, mark);                    // 0x49215d
         u32 next = 0xffffffffu;                               // 0x492163 (edx)
         u32 offset = kRegionOffsets;                          // 0x492166
         for (;;) {
             eax = Dword(offset) + at;                       // 0x49216b, 0x49216d
-            const u32 bits = Word(eax * 2u + kRoutingBits); // 0x49216f
+            const u32 bits = FixedWord(eax * 2u + kRoutingBits); // 0x49216f
             bool through = false;
             if ((bits & 0x10cu) == 0) { // 0x49217d
                 Branch(0);
@@ -494,7 +506,7 @@ int __cdecl RegionLabel(int tile, int label)
                 }
                 else {
                     Branch(3);
-                    if ((Dword(eax * 4u + kTerrainGrid) & 0x400u) == 0) { // 0x49218e
+                    if ((FixedDword(eax * 4u + kTerrainGrid) & 0x400u) == 0) { // 0x49218e
                         Branch(4);
                     }
                     else {
@@ -504,17 +516,17 @@ int __cdecl RegionLabel(int tile, int label)
                 }
             }
             if (through) {
-                if (Byte(eax + kRegionLabels) != 0) { // 0x492198
+                if (FixedByte(eax + kRegionLabels) != 0) { // 0x492198
                     Branch(6);
                 }
                 else {
                     Branch(7);
-                    SetByte(eax + kRegionSubTable, static_cast<u8>(sub)); // 0x49219e
-                    SetByte(eax + kRegionLabels, mark);                   // 0x4921a4
+                    SetFixedByte(eax + kRegionSubTable, static_cast<u8>(sub)); // 0x49219e
+                    SetFixedByte(eax + kRegionLabels, mark);                   // 0x4921a4
                     SetDword(kRegionSize, Dword(kRegionSize) + 1u);       // 0x4921aa .. 0x4921b4
                     if (next != 0xffffffffu) {                            // 0x4921ba
                         Branch(8);
-                        SetDword(kRegionQueue + tail * 4u, eax); // 0x4921cb
+                        SetFixedDword(kRegionQueue + tail * 4u, eax); // 0x4921cb
                         ++tail;
                         if (S(tail) < S(kRegionQueueSize)) { // 0x4921d9
                             Branch(10);
@@ -551,7 +563,7 @@ int __cdecl RegionLabel(int tile, int label)
                 break;
             }
             Branch(17);
-            next = Dword(eax * 4u + kRegionQueue); // 0x4921f6
+            next = FixedDword(eax * 4u + kRegionQueue); // 0x4921f6
             ++eax;
             SetDword(kRegionHead, eax); // 0x492203
             if (S(eax) < S(kRegionQueueSize)) { // 0x492208

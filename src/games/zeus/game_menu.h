@@ -35,6 +35,12 @@ const core::options::pause_menu::PauseGame &Pause();
 
 // Attached and not switched off after an error (games/zeus/options_entry puts our File menu items in only then).
 bool Available();
+// The game's own question before saving over a file (its texts and its box; game thread, outside the input pass: the
+// box runs a loop of its own). True: Yes.
+bool AskSaveOver();
+// The game's box with a title, a text and OK (laid out as our confirmations). Game thread, as the game's own boxes: it
+// runs a loop of its own.
+void OkBox(const char *title, const char *text);
 
 // The File menu's items (called by the game's drop-down, in the game's input pass): our confirmations (the pause
 // menu's), Yongle's way; the game's own New adventure and Replay episode do not ask, its Exit game asks in its own box.

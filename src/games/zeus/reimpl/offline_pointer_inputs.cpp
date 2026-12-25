@@ -154,6 +154,32 @@ void RandomStorage(Feed &f)
     f.Commit(kStorageCount, 4);
 }
 
+// The larger layout: 200 .. 255 storage records looked at, more than the table has. The original walks on into the
+// building table's old place (record 200 begins where the buildings began), where every record is in use and names the
+// same building, below 0, which is no granary (the word there is 0xcdcd, building -12851: its record lies in the zeroed
+// memory the comparison keeps between the image and the moved tables). Record 200 looked for in the building table's
+// new place would be building 0, whose word +4 names a granary with 100 of each kind here. That one is building 4000,
+// past the original's table and not one of the numbers the renumbering moves (1 .. 3999 and as many from the shift up);
+// its address is counted from the table's new start.
+void GranariesPastTheTable(Feed &f)
+{
+    static_assert(kStorage + 200 * kStorageSize == kBuildingAt);
+    Put<s16>(f, Building(0, 4), static_cast<s16>(kBuildingsAll));
+    f.Commit(Building(0, 4), 2);
+    const DWORD granary = Feed::Place(kBuildingAt) + static_cast<DWORD>(kBuildingsAll) * kBuildingSize;
+    std::memset(f.At<u8>(granary), 0, kBuildingSize);
+    Put<u8>(f, granary, 1);
+    Put<u16>(f, granary + 0x10, 0x39);
+    Put<s16>(f, granary + 0x20, 1);
+    Put<u8>(f, granary + 0x44, 1);
+    for (DWORD k = 1; k <= 8; ++k) {
+        Put<s16>(f, granary + 0x56 + k * 2, 100);
+    }
+    f.Commit(granary, kBuildingSize);
+    Put<s32>(f, kStorageCount, f.Rnd(200, 255));
+    f.Commit(kStorageCount, 4);
+}
+
 // The 22 foreign cities (0x23c bytes from 0x8fbac0).
 constexpr DWORD kCities = 0x8fbac0, kCitySize = 0x23c;
 void RandomCities(Feed &f)
@@ -517,6 +543,17 @@ void PointerSynthetic(Feed &f, PointerInput which)
         Arguments(f, which, in);
         if (!f.Compare(in)) {
             return;
+        }
+    }
+    if (which == kPointerGranaries && Feed::Place(kBuildingAt) != kBuildingAt) {
+        for (int i = 0; i < 60 * f.Scale(); ++i) {
+            RandomState(f, which, i);
+            GranariesPastTheTable(f);
+            Input in;
+            Arguments(f, which, in);
+            if (!f.Compare(in)) {
+                return;
+            }
         }
     }
 }

@@ -50,23 +50,36 @@ Yes. The Steam release has the same `Zeus.exe` as the GOG release. Put the files
 
 ### Can I play on an older version of Windows?
 
-Pericles is made for Windows 10 and 11 and tested on Windows 11. In theory it can also start on Windows 7 SP1 and 8.1, and on 32-bit Windows, but none of these have been tested:
+Pericles is made for Windows 10 and 11, but we have only tested it on Windows 11. In theory it can also start on Windows 7 SP1 and 8.1, and on 32-bit Windows, but we haven't tested those either:
 
 - **Windows 7 and 8.1** need Microsoft's **Universal C Runtime** update (KB2999226) first; without it `ddraw.dll` cannot load and the game does not start (delete `ddraw.dll` to play without Pericles again).
-- Some newer display features are only in Windows 10 and later; Pericles then uses the older way, or leaves them out.
+- Some newer display features are only in Windows 10 and later. On older versions, Pericles uses what Windows has instead, or leaves the feature out.
 - **32-bit Windows** gives the game less memory, so a full city screenshot of a very large city may not be possible (you get a message instead).
 
-You are welcome to try. We may not be able to help if Pericles does not start on these versions; if it runs, problems in the game itself are welcome as usual (see [Reporting problems](../README.md#reporting-problems)).
+You are welcome to try. We may not be able to help if Pericles does not start on these versions; if it runs, please report problems in the game as usual (see [Reporting problems](../README.md#reporting-problems)).
 
 ### Are my saved games safe? Can I go back to the original game?
 
-Yes. Pericles does not change the game's files or its formats: saved games and adventures (including custom ones) are the original game's, saves made with Pericles open in the game without it, and the other way round. To go back, delete `ddraw.dll`.
+Yes. The original game can't open the files Pericles writes, and they don't appear in its load window. Before you go back, export the saves you want to play in the original game.
 
-This may change in the future: options that change the game's rules or limits may need a save format of Pericles's own, as in Augustus, a similar project for *Caesar III*. They would be optional, and the original saves and adventures would still load.
+Pericles opens the original game's saves and adventures, and opening one does not change it. When you save, Pericles writes its own kind of file, and its name ends in `.svx`. If you save under the name of an original save (`.sav`), the old file goes to the Recycle Bin.
+
+To go back to the original game:
+
+1. In Pericles, open the load window, select a save you want to keep and click **Export for the original game**. Pericles writes a copy that ends in `.sav` to the same folder, and the original game can open it. Do this for each save you want to keep.
+2. Close the game and delete `ddraw.dll`.
+
+You can do this in the middle of an adventure too. If you are in a colony, the exported save includes your home city.
+
+Some saves can't be exported. For those, the text on the button is yellow. Point at the button to see why. A city that has ever gone past the original game's limits can't be exported, even if you make it smaller again. A colony can't be exported either if its home city has gone past them, or if its home city is too large for the original game's save.
+
+The exported file is a copy of the city at that moment. If you save under the same name in Pericles again, that copy goes to the Recycle Bin, so export the save again when you need it.
+
+Please don't rename a `.svx` file to `.sav`. The original game can't read it and crashes.
 
 ### Does Pericles change how the game plays?
 
-Not so far: everything Pericles does today is about the display, the sound and the controls, and the city's simulation is the original game's. Later, guided by what players ask for, Pericles may add gameplay improvements and higher limits, closer to what Augustus does for Caesar 3 than to a strictly faithful remake. They would be options you choose, marked when they affect whether saves still work in the original game.
+Very little so far: Pericles fixes some of the original game's bugs, and cities can have more buildings and people than the original game allows. Until a city goes past the original limits, the higher ones change nothing. Once a city has gone past the original limits, you can't export it for the original game any more, even if you make it smaller again (see [Are my saved games safe?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)). The other changes are about the display, the sound and the controls. Later, guided by what players ask for, Pericles may add gameplay improvements, closer to what Augustus does for Caesar 3 than to a strictly faithful remake. They would be options you choose.
 
 ### Does the adventure editor work?
 
@@ -114,7 +127,7 @@ Direct3D 9 stays available, and Pericles switches to it automatically if Direct3
 
 ### How do I switch the renderer?
 
-Pericles uses Direct3D 11 by default (`renderer = auto`; Direct3D 9 only if Direct3D 11 cannot start). If you see stutters or a picture that looks wrong, try Direct3D 9: set **Renderer** to *Direct3D 9* in Options > Video > Display, and restart the game (the change takes effect at the next start). If you cannot change it in the game, set `renderer = direct3d` in the `[video]` section of `zeus_engine.ini` instead. *Direct3D 11* (`renderer = direct3d11`) forces Direct3D 11. If Direct3D 9 helps, please report it with the log (see [Reporting problems](../README.md#reporting-problems)).
+Pericles uses Direct3D 11 by default (`renderer = auto`; Direct3D 9 only if Direct3D 11 cannot start). If you see stutters or a picture that looks wrong, try Direct3D 9: set **Renderer** to *Direct3D 9* in Options > Video > Display, and restart the game (the change takes effect at the next start). If you cannot change it in the game, set `renderer = direct3d` (not `direct3d9`) in the `[video]` section of `zeus_engine.ini` instead. *Direct3D 11* (`renderer = direct3d11`) forces Direct3D 11. If Direct3D 9 helps, please report it with the log (see [Reporting problems](../README.md#reporting-problems)).
 
 ## Files and the log
 
@@ -130,11 +143,11 @@ Running the game as administrator doesn't change which folder is used, so there 
 The files:
 
 - `ddraw_proxy.log`: the log. If it is over 4 MB, it is renamed to `ddraw_proxy.old.log` at the next start. You can delete it at any time.
-- `zeus_engine.ini`: the settings. When a new version of Pericles first starts, it brings the file's descriptions up to date (your values are kept) and keeps the file as it was in `zeus_engine.ini.bak`; the same backup is written when old settings are cleaned up. If the file is missing, Pericles makes a new one. It takes your values from `zeus_engine.ini.bak` if that file exists, and otherwise uses the defaults.
-- `menu_background_auto.png`: the last city you played, for the menu backdrop.
+- `zeus_engine.ini`: the settings. When a new version of Pericles first starts, it brings the file's descriptions up to date (your values are kept) and keeps the file as it was in `zeus_engine.ini.bak`; the same backup is written when old settings are cleaned up. If the file is missing, Pericles makes a new one, with your values from `zeus_engine.ini.bak` if that file exists and with the defaults if not.
+- `menu_background_auto.png`: a picture of the last city you played, for the menu backdrop.
 - `shots\`: screenshots (F11), full city and minimap screenshots (F10, Shift+F10) and problem reports (F12).
 
-To uninstall, delete `ddraw.dll`. You can also delete `ddraw.syms` and the files above, or the whole `Documents\My Games\Pericles` folder. Nothing else was changed.
+Before you uninstall, export the saves you want to play in the original game (see [Are my saved games safe?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)). Then delete `ddraw.dll`. You can also delete `ddraw.syms` (it only helps the log describe errors) and the files above, or the whole `Documents\My Games\Pericles` or `%LOCALAPPDATA%\Pericles` folder if they are there. Your saves stay in the game's own save folder. Pericles does not change the game's installed files.
 
 ### What is the log for, and what is in it?
 
@@ -142,6 +155,6 @@ To uninstall, delete `ddraw.dll`. You can also delete `ddraw.syms` and the files
 
 - **Nothing is sent anywhere.** Pericles has no network code. The log stays on your computer, and only you decide whether to share it.
 - **What it contains:** Pericles's settings, your screen resolution and refresh rate, the number of processors, the renderer and display driver, programs that load into the game (for example the Steam overlay), timings, and error details.
-- **What it does not contain:** your name, email, accounts, computer name, IP address or saved games.
+- **What it does not contain:** your email, accounts, computer name, IP address or saved games.
 - **File paths:** the log shows where the game and Pericles's files are, for example `Documents\My Games\Pericles` inside your Windows user folder. That folder usually has your Windows user name, so the name can appear in the log. If you'd rather not share your user name, replace it with something else before posting the log publicly; the log is just as useful to us.
 - You can delete the log at any time; Pericles starts a new one at the next start.

@@ -2,11 +2,13 @@
 // tables after them, the armies, the figures' free list and the figures, the routes and their owners. One distance for
 // all of them, so that every loop end that lies in the next table (a figure loop's end is in the routes, an army
 // loop's in the free list) is right whichever table it is counted with. The number of records does not change: the
-// game behaves exactly as without the move. Off unless the environment asks for it.
+// game behaves exactly as without the move. Only a test asks for that.
 //
 // The larger layouts (relocation_enlarge.inc; games/zeus/larger_tables.h has what else they need) give each table its
 // own distance and, unless only the layout is asked for, more records. A city that stays within the original's counts
-// is still the same game, step by step.
+// is still the same game, step by step. Every player gets the larger tables: there is no setting, and every save says
+// whether its city needs them (games/zeus/save_svx). When they cannot be had (another Zeus.exe, no room for them in
+// memory), the game runs with its own counts and a larger city's save is refused with the reason.
 //
 // Left where they are: the storage records between the building list and the buildings (their nine loop ends lie in
 // the buildings and keep their value) and the seven variables between the armies and the free list (one of them is
@@ -142,20 +144,21 @@ const core::relocate::Plan &Plan()
 
 extern "C" void zeus_before_hooks(int at_exe_entry)
 {
-    const core::relocate::Mode mode = core::relocate::Requested();
+    const core::relocate::Mode mode = core::relocate::Requested(core::relocate::Mode::kEnlarged);
     const bool larger = core::relocate::Larger(mode);
     if (larger && at_exe_entry && core::exe::Tested() && !zeus::larger_tables::SitesMatch()) {
         core_log("limit tables: nothing moved: a place the larger tables need does not match");
-        zeus::save_svx::AttachGuard();
+        zeus::save_svx::Attach(false, true);
         return;
     }
     if (core::relocate::Run(kPlan, mode, at_exe_entry != 0, core::exe::Tested())) {
         AttachSaveCopy();
         if (larger) {
-            zeus::larger_tables::Attach();
+            const bool hooked = zeus::larger_tables::Attach();
+            zeus::save_svx::Attach(true, hooked);
             return;
         }
     }
-    // Without the larger tables a larger city's save is never read; only kept from the game.
-    zeus::save_svx::AttachGuard();
+    // The game's own counts: saves in our format all the same; one of a larger city is not read.
+    zeus::save_svx::Attach(false, true);
 }

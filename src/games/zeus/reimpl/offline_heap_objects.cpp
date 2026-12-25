@@ -185,8 +185,19 @@ const HeapObjects kHeapObjects[] = {
     Row(2, &TileLayout, &TileFill), Row(3, &LayoutLayout, &LayoutFill), Row(4, &ChannelLayout, &ChannelFill),
 };
 const int kHeapObjectCount = static_cast<int>(sizeof kHeapObjects / sizeof kHeapObjects[0]);
-// No registration is given heap objects yet.
-const HeapUse *const kHeapUses = nullptr;
-const int kHeapUseCount = 0;
+namespace {
+
+// The five methods of a building's model object read the layout of the building's type through 0x53c2c0 (the cell
+// at 0xfe5100 + 0x270 + type * 4).
+const HeapUse kHeapUseRows[] = {
+    {"model_stage", "monument_layouts"},    {"model_top_part", "monument_layouts"},
+    {"model_workers", "monument_layouts"},  {"model_layer_a", "monument_layouts"},
+    {"model_layer_b", "monument_layouts"},
+};
+
+} // namespace
+
+const HeapUse *const kHeapUses = kHeapUseRows;
+const int kHeapUseCount = static_cast<int>(sizeof kHeapUseRows / sizeof kHeapUseRows[0]);
 
 } // namespace zeus::reimpl::offline

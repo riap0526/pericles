@@ -46,6 +46,9 @@ int __cdecl PopulationRemove(int n);
 int __cdecl BuildingChainSum(int building);
 // 0x5b4670 (building, good): whether the chain of the building needs work; al.
 int __cdecl BuildingChainNeedsWork(int building, int good);
+// 0x4a85f0 (tile, direction): from the direction after the one given, the first of the eight neighbour tiles that is
+// passable, has no building and lies as high as the tile; else -1.
+int __cdecl NeighbourNextSameHeight(int tile, int direction);
 // 0x4a8650 (tile, type): whether a figure of the type in state 8 that stands on a neighbour tile names this tile; al.
 int __cdecl NeighbourHasFigureHere(int tile, int type);
 // 0x541610 (figure, building): whether the figure is of type 0x3a, belongs to the building and is in state 7 or 8;
@@ -53,6 +56,8 @@ int __cdecl NeighbourHasFigureHere(int tile, int type);
 int __cdecl FigureAtBuildingState78(int figure, int building);
 // 0x569d90 (terrain, mode): whether the terrain bits allow it under the limits at 0x641f74 or 0x641fa4; al.
 int __cdecl TerrainAllows(int terrain, int mode);
+// 0x566d20 (no arguments): the two sums 0xfe6a8c and 0xfe6a90 set to 0; 0.
+int __cdecl ClearTwoCounters();
 int __cdecl TileTwoBitField(int i, int tile); // 0x4a30e0: two bits of the tile's dword at 0xb1e8f8, at 2i
 // 0x40cc10 (building, k): the building's word for good k (1 .. 22, through the table at 0x40cca0).
 int __cdecl BuildingGoodsByKind(int building, int k);
@@ -90,10 +95,12 @@ extern const core::reimpl::Replaced kPopulationRemoveCall;
 extern const core::reimpl::Replaced kPopulationRemove;
 extern const core::reimpl::Replaced kBuildingChainSum;
 extern const core::reimpl::Replaced kBuildingChainNeedsWork;
+extern const core::reimpl::Replaced kNbrSameHeight;
 extern const core::reimpl::Replaced kNeighbourHasFigureHere;
 extern const core::reimpl::Replaced kFigureAtBuildingState78;
 extern const core::reimpl::Replaced kTerrainAllows;
 extern const core::reimpl::Replaced kTileTwoBitField;
+extern const core::reimpl::Replaced kClearTwoCnt;
 extern const core::reimpl::Replaced kBuildingGoodsByKind;
 extern const core::reimpl::Replaced kBuildingCanAccept;
 extern const core::reimpl::Replaced kFigureCycleKind;

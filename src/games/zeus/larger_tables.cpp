@@ -16,9 +16,6 @@ namespace {
 
 // save_load(file, only the first blocks, ?, ?), __cdecl: mov esi, [esp + 0x54] (the second argument); neg esi; sbb ...
 const Site kLoadBlocks{"save_load before its blocks", 0x50d723, {0x8b, 0x74, 0x24, 0x54, 0xf7, 0xde, 0x1b, 0xf6}};
-// save_game_write(path, with the parent city), __cdecl, ret: mov eax, 0x7a160; call (the stack probe). Returns 1 also
-// when the file cannot be opened (0x50e3b0, after its message).
-const Site kSaveWrite{"save_game_write", 0x50e2c0, {0xb8, 0x60, 0xa1, 0x07, 0x00, 0xe8, 0x06, 0xda}};
 // mov [ebx], edi; inc esi; add ebx, 4; then (0x4c59ff) mov eax, [0x91ebf8]: one agora stall's number into an array
 // of 4000 on the stack; esi counts them. No jump of the function goes into these six bytes.
 const Site kStallStore{"agora stalls: one more", 0x4c59f9, {0x89, 0x3b, 0x46, 0x83, 0xc3, 0x04, 0xa1, 0xf8}};
@@ -50,15 +47,14 @@ const Var<int> kHighestBuildingEver{0x91ebf4};
 constexpr DWORD kBuildingState = 0, kFigureState = 0xe;
 
 core::diag::Feature g_loadFeature{"larger tables: the extra records cleared on loading (games/zeus/larger_tables)"};
-core::diag::Feature g_saveFeature{"larger tables: no save of a larger city (games/zeus/larger_tables)"};
+core::diag::Feature g_saveFeature{"larger tables: whether the city ever had more than the game's counts "
+                                  "(games/zeus/larger_tables)"};
 core::diag::Feature g_checkFeature{"larger tables: the check after a recorded tick (games/zeus/larger_tables)"};
 
-using SaveWrite_fn = int(__cdecl *)(const char *, int);
 using Nearest_fn = int(__cdecl *)(int, int, int *, int *, int);
 using BuildingCreate_fn = int(__cdecl *)(int, int, int, int, int);
 using NewCity_fn = int(__cdecl *)(int);
 using RouteSlot_fn = int(__cdecl *)(int, int *);
-SaveWrite_fn o_SaveWrite;
 Nearest_fn o_Nearest;
 BuildingCreate_fn o_BuildingCreate;
 NewCity_fn o_NewCity;
@@ -171,32 +167,6 @@ int __cdecl RouteSlot_detour(int figure, int *route)
     return found;
 }
 
-int __cdecl SaveWrite_detour(const char *path, int parent)
-{
-    const DWORD caller = GameAddress(__builtin_return_address(0));
-    const Fit fit = Decide(parent);
-    if (fit == Fit::Fits) {
-        zeus::save_svx::BeforeGameSave(path);
-        const int written = Original(o_SaveWrite, kSaveWrite)(path, parent);
-        core_log("larger tables: \"%s\" saved (the game's own save)", path ? path : "");
-        zeus::save_svx::AfterGameSave(path, caller, written);
-        return written;
-    }
-    Extra e;
-    core::diag::Guarded(g_checkFeature, [](void *p) { *static_cast<Extra *>(p) = Count(); }, &e);
-    core_log("larger tables: \"%s\": the city has more than the game's save file holds or holds a number past it "
-             "(extra buildings %d, figures %d, routes %d; extra numbers were made or read: %s; highest building "
-             "number %d)%s",
-             path ? path : "", e.buildings, e.figures, e.routes, g_extraMade ? "yes" : "no", *kHighestBuildingEver,
-             fit == Fit::Larger ? "" : "; the check failed");
-    if (fit == Fit::Larger) {
-        return zeus::save_svx::Write(path, parent, caller, Original(o_SaveWrite, kSaveWrite));
-    }
-    core_log("larger tables: \"%s\" was not saved; a file of that name stays as it was", path ? path : "");
-    core::ui::notice::Post(core::ui::notice::kGameNotSaved, true);
-    return 1;
-}
-
 int __cdecl Nearest_detour(int x, int y, int *tiles, int *costs, int count)
 {
     return Original(o_Nearest, kNearest)(x, y, tiles, costs, count > kStackRecords ? kStackRecords : count);
@@ -257,7 +227,7 @@ namespace zeus::larger_tables {
 
 bool SitesMatch()
 {
-    for (const Site *s : {&kLoadBlocks, &kSaveWrite, &kStallStore, &kNearest, &kBuildingCreate, &kNewCity, &kRowOfNumbers,
+    for (const Site *s : {&kLoadBlocks, &kStallStore, &kNearest, &kBuildingCreate, &kNewCity, &kRowOfNumbers,
                           &kRouteSlot}) {
         if (!Matches(*s)) {
             core_log("larger tables: %s at 0x%lx does not match the known Zeus.exe", s->name,
@@ -268,7 +238,7 @@ bool SitesMatch()
     return zeus::save_svx::SitesMatch();
 }
 
-void Attach()
+bool Attach()
 {
     g_zeusStallSkip = reinterpret_cast<void *>(kStallNext + g_imageShift);
     bool ok = core_hook_install(kLoadBlocks.name, reinterpret_cast<void *>(kLoadBlocks.address),
@@ -285,18 +255,14 @@ void Attach()
     ok = Install(kBuildingCreate, &BuildingCreate_detour, o_BuildingCreate) && ok;
     ok = Install(kNewCity, &NewCity_detour, o_NewCity) && ok;
     ok = Install(kRouteSlot, &RouteSlot_detour, o_RouteSlot) && ok;
-    ok = zeus::save_svx::Attach() && ok; // reading .svx before anything can write one
-    ok = Install(kSaveWrite, &SaveWrite_detour, o_SaveWrite) && ok;
     if (!ok) {
-        const BYTE never[] = {0xb8, 1, 0, 0, 0, 0xc3}; // mov eax, 1; ret
-        const bool patched = core::site::PatchCode(kSaveWrite.address, never, sizeof(never));
-        core_log("larger tables: a hook could not be installed: this run %s", patched ? "never saves a game"
-                                                                                       : "must not be used to save a game");
-        return;
+        core_log("larger tables: a hook could not be installed: this run never saves a game (games/zeus/save_svx)");
+        return false;
     }
-    core_log("larger tables: loading clears the extra records, a city that needs them is not saved, two arrays on the "
-             "stack take at most %d, a building of many parts gets its numbers within the table",
+    core_log("larger tables: loading clears the extra records, two arrays on the stack take at most %d, a building of "
+             "many parts gets its numbers within the table",
              kStackRecords);
+    return true;
 }
 
 Extra Count()
@@ -311,20 +277,16 @@ void ExtraFigureMade()
 
 bool TooLargeToSave()
 {
-    return Decide(0) != Fit::Fits;
+    return Ever() != Fit::Fits;
 }
 
-Fit Decide(int parent)
+Fit Ever()
 {
     bool tooLarge = true;
     if (!core::diag::Enabled(g_saveFeature) || !core::diag::Guarded(g_saveFeature, &TooLargeBody, &tooLarge)) {
         return Fit::Unknown; // the check faulted, now or before
     }
-    if (tooLarge) {
-        return Fit::Larger;
-    }
-    // A colony carries its parent city's file; one in the larger format must not be cut to the game's 500,000 bytes.
-    return zeus::save_svx::TakesParent(parent) && zeus::save_svx::ParentIsOurs() ? Fit::Larger : Fit::Fits;
+    return tooLarge ? Fit::Larger : Fit::Fits;
 }
 
 void MarkLarger()
@@ -362,7 +324,6 @@ const Detour *Detours(int *count)
 {
     static const Detour kDetours[] = {
         {&kLoadBlocks, reinterpret_cast<void *>(&zeus_load_blocks_detour)},
-        {&kSaveWrite, reinterpret_cast<void *>(&SaveWrite_detour)},
         {&kStallStore, reinterpret_cast<void *>(&zeus_stall_store_detour)},
         {&kNearest, reinterpret_cast<void *>(&Nearest_detour)},
         {&kBuildingCreate, reinterpret_cast<void *>(&BuildingCreate_detour)},

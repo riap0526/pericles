@@ -8,13 +8,16 @@
 // mark; the comment there says why.
 //
 // Every game variable is reached through At, with the game's addresses, and the original's arithmetic on record and
-// tile numbers is kept in 32 bits (a number outside an array reads and writes what the original does). Each write has
+// tile numbers is kept in 32 bits. A record of the buildings, the figures or the companies is counted from where its
+// table is now (games/zeus/limit_tables.h: the tables can move and get more records, core/hook/relocate.h), as the
+// original's rewritten code counts it, whatever the number. Each write has
 // the original's width and order. eax is returned as the original leaves it, all 32 bits; ecx, edx and the flags are
 // not reproduced. The functions of the game that are still the original's, and those of ours, are called through
 // their addresses.
 #include "games/zeus/reimpl/event_shared_helpers.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/reimpl/building_day.h"
 #include "games/zeus/reimpl/building_queries.h"
 #include "games/zeus/reimpl/day_slot_helpers.h"
@@ -28,6 +31,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -44,29 +48,55 @@ u8 Byte(u32 address)
 {
     return *At<volatile u8>(address);
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u8 FixedByte(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
 u16 Word(u32 address)
 {
     return *At<volatile u16>(address);
+}
+u16 FixedWord(u32 address)
+{
+    return *AtFixed<volatile u16>(address);
 }
 s32 SignedWord(u32 address) // sign-extended to 32 bits
 {
     return static_cast<s16>(Word(address));
 }
-s32 SignedByte(u32 address) // sign-extended to 32 bits
+s32 FixedSignedWord(u32 address)
 {
-    return static_cast<s8>(Byte(address));
+    return static_cast<s16>(*AtFixed<volatile u16>(address));
+}
+s32 FixedSignedByte(u32 address)
+{
+    return static_cast<s8>(*AtFixed<volatile u8>(address));
 }
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
 }
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
+}
 void SetByte(u32 address, u8 v)
 {
     *At<volatile u8>(address) = v;
 }
+void SetFixedByte(u32 address, u8 v)
+{
+    *AtFixed<volatile u8>(address) = v;
+}
 void SetDword(u32 address, u32 v)
 {
     *At<volatile u32>(address) = v;
+}
+void SetFixedDword(u32 address, u32 v)
+{
+    *AtFixed<volatile u32>(address) = v;
 }
 
 constexpr s32 S(u32 v)
@@ -116,36 +146,32 @@ constexpr u32 FigureRec(u32 figure)
     return figure * 0x184u;
 }
 
-// The buildings' fields (building * 0x118 plus these).
-constexpr DWORD kType = 0x92e668;     // word: + 0x10
-constexpr DWORD kField12 = 0x92e66a;  // word: + 0x12
-constexpr DWORD kField0c = 0x92e664;  // dword: + 0x0c
-constexpr DWORD kField1c = 0x92e674;  // word: + 0x1c
-constexpr DWORD kLink = 0x92e692;     // word: + 0x3a
-constexpr DWORD kField3c = 0x92e694;  // word: + 0x3c
-constexpr DWORD kGoodsSlots = 0x92e6ae; // word: + 0x56, a word a slot
-constexpr DWORD kFigure5c = 0x92e6b4; // dword: + 0x5c
-constexpr DWORD kField6a = 0x92e6c2;  // word: + 0x6a
-constexpr DWORD kField72 = 0x92e6ca;  // word: + 0x72
-constexpr DWORD kFieldDc = 0x92e734;  // word: + 0xdc
-constexpr DWORD kFieldDe = 0x92e736;  // word: + 0xde
-constexpr DWORD kFieldF0 = 0x92e748;  // word: + 0xf0
-constexpr DWORD kFieldF2 = 0x92e74a;  // word: + 0xf2
-constexpr DWORD kField114 = 0x92e76c; // word: + 0x114
-constexpr DWORD kField116 = 0x92e76e; // word: + 0x116
+// The buildings' fields (building * 0x118 plus these, from the building table's start, taken where they are used so
+// that it is where the table is now). Besides these: the type kBuildingType (+0x10), +0x12 kBuildingResource, the
+// tile +0x0c kBuildingMapOffset, +0x1c kBuildingPeople, the link +0x3a kBuildingNextPart, +0x3c kBuildingLoads and
+// the goods slots +0x56 kBuildingStock56 (a word a slot).
+constexpr DWORD kOffset5c = 0x5c;  // dword: the linked figure
+constexpr DWORD kOffset6a = 0x6a;  // word
+constexpr DWORD kOffset72 = 0x72;  // word
+constexpr DWORD kOffsetDc = 0xdc;  // word
+constexpr DWORD kOffsetDe = 0xde;  // word
+constexpr DWORD kOffsetF0 = 0xf0;  // word
+constexpr DWORD kOffsetF2 = 0xf2;  // word
+constexpr DWORD kOffset114 = 0x114; // word
+constexpr DWORD kOffset116 = 0x116; // word
 
-// The figures' fields (figure * 0x184 plus these).
-constexpr DWORD kFigNext = 0xdbd790;   // word: + 0, the next figure on the tile
-constexpr DWORD kFigType = 0xdbd792;   // byte: + 2
-constexpr DWORD kFigByte6 = 0xdbd796;  // byte: + 6
-constexpr DWORD kFig20 = 0xdbd7b0;     // dword: + 0x20
-constexpr DWORD kFigState = 0xdbd7c0;  // byte: + 0x30
-constexpr DWORD kFigBuilding = 0xdbd7e2; // word: + 0x52
-constexpr DWORD kFigX = 0xdbd7e4;      // word: + 0x54
-constexpr DWORD kFigHome = 0xdbd7e6;   // word: + 0x56
-constexpr DWORD kFigRecord = 0xdbd7e8; // word: + 0x58
-constexpr DWORD kFigFlags = 0xdbd894;  // dword: + 0x104
-constexpr DWORD kFigY = 0xdbd8a8;      // word: + 0x118
+// The figures' fields (figure * 0x184 plus these, from the figure table's start, taken where they are used). Besides
+// these: the building +0x5a kFigureRecHome.
+constexpr DWORD kFigNextOffset = 0x08;   // word: the next figure on the tile
+constexpr DWORD kFigTypeOffset = 0x0a;   // byte
+constexpr DWORD kFigByte6Offset = 0x0e;  // byte
+constexpr DWORD kFig28Offset = 0x28;     // dword
+constexpr DWORD kFigStateOffset = 0x38;  // byte
+constexpr DWORD kFigXOffset = 0x5c;      // word
+constexpr DWORD kFigHomeOffset = 0x5e;   // word
+constexpr DWORD kFigRecordOffset = 0x60; // word
+constexpr DWORD kFigFlagsOffset = 0x10c; // dword
+constexpr DWORD kFigYOffset = 0x120;     // word
 
 // The map and its grids.
 constexpr DWORD kMapFirst = 0xda2f80;      // dword: the grid offset of the map's first tile
@@ -179,7 +205,7 @@ constexpr DWORD kForeignCityOn = 0x902d44; // word
 constexpr DWORD kKindDefault = 0x63a290;   // dword
 constexpr DWORD kKindByRecord = 0x63a2c8;  // dword by a record's byte
 constexpr DWORD kKindByType = 0x6396b0;    // dword every 0x28 bytes, by figure type
-constexpr DWORD kRecordByte = 0xdb7baa;    // byte of a record of 0x9c bytes
+constexpr DWORD kRecordByteOffset = 0x6a;  // byte of a company record (kArmyTable, 0x9c bytes)
 constexpr DWORD kTerrainLimitA = 0x641f74;
 constexpr DWORD kTerrainLimitB = 0x641fa4;
 constexpr DWORD kTerrainRule = 0x665e2c;
@@ -192,6 +218,7 @@ constexpr DWORD kRouteStart = 0x102d1f4;
 constexpr DWORD kQueueTail = 0x102d1f8;
 constexpr DWORD kQueueHead = 0x102d1fc;
 constexpr DWORD kRouteFlag = 0x10df2c0;
+constexpr DWORD kRoomSums = 0xfe6a8c;     // two dwords: the room in the houses and what is left of it (0x4860a0)
 constexpr DWORD kTrailBits = 0xb1e8f8;    // dword a tile: two bits each of 16 kinds (0x4a30e0)
 constexpr DWORD kPassableA = 0x1046820;   // byte a tile: below 0 is not passable (0x503a60)
 constexpr DWORD kPassableB = 0x105fe40;   // word a tile: passable with a bit of 0x11d (0x588920)
@@ -221,7 +248,8 @@ int __cdecl SideSoldierCountAdjust(int figure, int flag)
         return figure;
     }
     Branch(1);
-    const u32 index = static_cast<u32>(Byte(FigureRec(U(figure)) + kFigType)) - 0xbu; // 0x4e342a .. 0x4e343b
+    const u32 index =
+        static_cast<u32>(Byte(FigureRec(U(figure)) + kFigureTable + kFigTypeOffset)) - 0xbu; // 0x4e342a .. 0x4e343b
     if (index > 0x35u) { // 0x4e3441 (unsigned)
         Branch(2);
         return S(index);
@@ -286,7 +314,7 @@ int __cdecl SideSoldierCountAdjust(int figure, int flag)
 int __cdecl FigureAssignCycleSlot(int figure)
 {
     const u32 kind = U(core::reimpl::Function<OneFn>(kFigureCycleKind)(figure)); // 0x4dd0b6
-    const u8 type = Byte(FigureRec(U(figure)) + kFigType);                    // 0x4dd0bb .. 0x4dd0c6
+    const u8 type = Byte(FigureRec(U(figure)) + kFigureTable + kFigTypeOffset); // 0x4dd0bb .. 0x4dd0c6
     if (type == 0xa) { // 0x4dd0d0
         Branch(0);
         return S(kind);
@@ -402,7 +430,7 @@ int __thiscall BuildingCheckLinkedFigure(void *self, int building)
 {
     static_cast<void>(self);
     const u32 b = U(building);
-    const u32 slot = Rec(b) + kFigure5c;
+    const u32 slot = Rec(b) + kBuildingTable + kOffset5c;
     const u32 figure = Dword(slot); // 0x53e661
     if (figure == 0) {              // 0x53e66a
         Branch(0);
@@ -410,20 +438,20 @@ int __thiscall BuildingCheckLinkedFigure(void *self, int building)
     }
     Branch(1);
     const u32 f = FigureRec(figure); // 0x53e672 .. 0x53e67a
-    if (Byte(f + kFigByte6) == 0) { // 0x53e685
+    if (Byte(f + kFigureTable + kFigByte6Offset) == 0) { // 0x53e685
         Branch(2);
         SetDword(slot, 0); // 0x53e687
         return S(WithAl(f, 0));
     }
     Branch(3);
-    if (U(SignedWord(f + kFigHome)) != b) { // 0x53e6a1
+    if (U(SignedWord(f + kFigureTable + kFigHomeOffset)) != b) { // 0x53e6a1
         Branch(4);
         SetDword(slot, 0); // 0x53e6a3
         return S(WithAl(f, 0));
     }
     Branch(5);
-    const u8 state = Byte(f + kFigState);   // 0x53e6bd
-    if (Byte(f + kFigType) != 0x3a) {       // 0x53e6c3
+    const u8 state = Byte(f + kFigureTable + kFigStateOffset);   // 0x53e6bd
+    if (Byte(f + kFigureTable + kFigTypeOffset) != 0x3a) {       // 0x53e6c3
         Branch(6);
         SetDword(slot, 0); // 0x53e6cf
         return S(WithAl(f, 0));
@@ -448,11 +476,11 @@ int __cdecl TerrainHeightStep(int tile)
 {
     const u32 t = U(tile);
     const u32 mode = Dword(kHeightMode);              // 0x45fa20
-    u32 eax = U(SignedByte(t + kHeights));            // 0x45fa2f
+    u32 eax = U(FixedSignedByte(t + kHeights));            // 0x45fa2f
     if (mode == 1) {                                  // 0x45fa3e
         Branch(0);
         eax = WithAl(eax, eax + 1u);                  // 0x45fa40: al alone
-        SetByte(t + kHeights, static_cast<u8>(eax));  // 0x45fa43
+        SetFixedByte(t + kHeights, static_cast<u8>(eax));  // 0x45fa43
         SetByte(kHeightChanged, static_cast<u8>(mode)); // 0x45fa4a: cl
         return S(eax);
     }
@@ -460,7 +488,7 @@ int __cdecl TerrainHeightStep(int tile)
     if (mode == 2) { // 0x45fa55
         Branch(2);
         eax = WithAl(eax, eax + mode);               // 0x45fa57: al alone
-        SetByte(t + kHeights, static_cast<u8>(eax)); // 0x45fa5a
+        SetFixedByte(t + kHeights, static_cast<u8>(eax)); // 0x45fa5a
         SetByte(kHeightChanged, 1);                  // 0x45fa61
         return S(eax);
     }
@@ -468,7 +496,7 @@ int __cdecl TerrainHeightStep(int tile)
     s32 highest = 0;  // esi
     s32 lowest = 0x10; // edi
     for (u32 at = kHeightNeighbours;;) {
-        const s32 h = SignedByte(Dword(at) + t + kHeights); // 0x45fa6f, 0x45fa71
+        const s32 h = FixedSignedByte(Dword(at) + t + kHeights); // 0x45fa6f, 0x45fa71
         if (highest > h) { // 0x45fa7b
             Branch(4);
         }
@@ -551,7 +579,7 @@ int __cdecl TerrainHeightStep(int tile)
             eax = U(lowest + 2);
         }
     }
-    SetByte(t + kHeights, static_cast<u8>(eax)); // 0x45fab8 / 0x45faef
+    SetFixedByte(t + kHeights, static_cast<u8>(eax)); // 0x45fab8 / 0x45faef
     return S(eax);
 }
 
@@ -654,8 +682,8 @@ int __cdecl FootprintTilesClear(int x, int y, int size)
         Branch(3);
         n = 0xb;
     }
-    const s32 first = SignedWord(kFootprintFirst + U(n) * 2u);  // 0x4a485a
-    const s32 count = SignedWord(kFootprintCounts + U(n) * 2u); // 0x4a4868
+    const s32 first = FixedSignedWord(kFootprintFirst + U(n) * 2u);  // 0x4a485a
+    const s32 count = FixedSignedWord(kFootprintCounts + U(n) * 2u); // 0x4a4868
     u32 at = kFootprintOffsets + U(first) * 2u;                 // 0x4a4873
     SetDword(kCurrentTile, Dword(kMapFirst) + U(y) * 228u + U(x)); // 0x4a4870 .. 0x4a4891
     if (count <= 0) { // 0x4a4896
@@ -670,7 +698,7 @@ int __cdecl FootprintTilesClear(int x, int y, int size)
         else {
             Branch(7);
             const u32 tile = Dword(kCurrentTile) + U(SignedWord(at)); // 0x4a48b6 .. 0x4a48bf
-            const u32 terrain = Dword(tile * 4u + kTerrain);           // 0x4a48c1
+            const u32 terrain = FixedDword(tile * 4u + kTerrain);           // 0x4a48c1
             if ((terrain & 1u) != 0) {                                 // 0x4a48ca
                 Branch(8);
             }
@@ -752,7 +780,7 @@ int __cdecl PopulationRemove(int n)
 int __cdecl BuildingChainSum(int building)
 {
     u32 at = Rec(U(building));
-    const s32 type = SignedWord(at + kType); // 0x5b23b5
+    const s32 type = SignedWord(at + kBuildingTable + kBuildingType); // 0x5b23b5
     s32 n;
     if (type == 0x3a) { // 0x5b23bf
         Branch(0);
@@ -778,19 +806,19 @@ int __cdecl BuildingChainSum(int building)
     }
     u32 sum = 0;
     for (s32 i = 0;;) {
-        const s32 next = SignedWord(at + kLink); // 0x5b23dd
+        const s32 next = SignedWord(at + kBuildingTable + kBuildingNextPart); // 0x5b23dd
         if (next <= 0) {                         // 0x5b23e6
             Branch(6);
             return 0;
         }
         Branch(7);
         at = Rec(U(next)); // 0x5b23e8 .. 0x5b23f4
-        if (Word(at + kField12) == 0) { // 0x5b23ff
+        if (Word(at + kBuildingTable + kBuildingResource) == 0) { // 0x5b23ff
             Branch(8);
         }
         else {
             Branch(9);
-            sum += U(SignedWord(at + kField3c)); // 0x5b2401, 0x5b2408
+            sum += U(SignedWord(at + kBuildingTable + kBuildingLoads)); // 0x5b2401, 0x5b2408
         }
         ++i;
         if (i < n) { // 0x5b240d
@@ -808,7 +836,7 @@ int __cdecl BuildingChainNeedsWork(int building, int good)
 {
     const u32 sum = U(core::reimpl::Function<OneFn>(kBuildingChainSum)(building)); // 0x5b4678
     const u32 rec = Rec(U(building));
-    const s32 type = SignedWord(rec + kType); // 0x5b468c
+    const s32 type = SignedWord(rec + kBuildingTable + kBuildingType); // 0x5b468c
     u32 limit;
     if (type == 0x3a) { // 0x5b4697
         Branch(0);
@@ -863,14 +891,14 @@ int __cdecl BuildingChainNeedsWork(int building, int good)
     u32 full = 0;            // ebx
     u32 at = U(building);    // eax: the building, then each link in turn
     for (s32 left = n;;) {
-        const s32 next = SignedWord(Rec(at) + kLink); // 0x5b46f6 .. 0x5b4702
+        const s32 next = SignedWord(Rec(at) + kBuildingTable + kBuildingNextPart); // 0x5b46f6 .. 0x5b4702
         at = U(next);
         if (next <= 0) { // 0x5b470c
             Branch(14);
         }
         else {
             Branch(15);
-            if (SignedWord(Rec(at) + kField3c) <= 0) { // 0x5b4723
+            if (SignedWord(Rec(at) + kBuildingTable + kBuildingLoads) <= 0) { // 0x5b4723
                 Branch(16);
             }
             else {
@@ -924,6 +952,47 @@ int __cdecl BuildingChainNeedsWork(int building, int good)
     return S(WithAl(eax, 0));
 }
 
+// 0x4a85f0. The end of the walk is told from the address of the neighbour's offset, compared signed; the direction
+// goes along with it.
+int __cdecl NeighbourNextSameHeight(int tile, int direction)
+{
+    const u32 t = U(tile);
+    u32 d = U(direction) + 1u; // 0x4a85f7
+    if (S(d) >= 8) {           // 0x4a85fb
+        Branch(0);
+        return -1; // 0x4a8646
+    }
+    Branch(1);
+    for (u32 at = d * 4u + kNeighbours;;) {
+        const u32 n = FixedDword(at) + t;                       // 0x4a860a, 0x4a860c
+        if ((FixedByte(n * 2u + kPassableB) & 0x1cu) == 0) { // 0x4a8615
+            Branch(2);
+        }
+        else {
+            Branch(3);
+            if (FixedWord(n * 2u + kBuildingGrid) != 0) { // 0x4a8620
+                Branch(4);
+            }
+            else {
+                Branch(5);
+                const u8 here = FixedByte(t + kHeights);   // 0x4a8622
+                if (here == FixedByte(n + kHeights)) { // 0x4a862e
+                    Branch(6);
+                    return S(d); // 0x4a863e
+                }
+                Branch(7);
+            }
+        }
+        at += 4;
+        ++d;
+        if (S(at) >= S(kNeighbours + 8 * 4)) { // 0x4a863a
+            Branch(8);
+            return -1; // 0x4a8646
+        }
+        Branch(9);
+    }
+}
+
 // 0x4a8650. eax is the last neighbour tile or figure record offset looked at, its low byte the answer.
 int __cdecl NeighbourHasFigureHere(int tile, int type)
 {
@@ -932,7 +1001,7 @@ int __cdecl NeighbourHasFigureHere(int tile, int type)
     u32 eax = 0;
     for (u32 at = kNeighbours;;) {
         eax = Dword(at) + t;                          // 0x4a8663, 0x4a8665
-        s32 figure = SignedWord(eax * 2u + kFigureGrid); // 0x4a8667
+        s32 figure = FixedSignedWord(eax * 2u + kFigureGrid); // 0x4a8667
         if (figure == 0) {                            // 0x4a8671
             Branch(0);
         }
@@ -940,18 +1009,18 @@ int __cdecl NeighbourHasFigureHere(int tile, int type)
             Branch(1);
             for (;;) {
                 eax = FigureRec(U(figure)); // 0x4a8673 .. 0x4a8681
-                if (static_cast<u32>(Byte(eax + kFigType)) != U(type)) { // 0x4a868c
+                if (static_cast<u32>(Byte(eax + kFigureTable + kFigTypeOffset)) != U(type)) { // 0x4a868c
                     Branch(2);
                 }
                 else {
                     Branch(3);
-                    if (Byte(eax + kFigState) != 8) { // 0x4a8695
+                    if (Byte(eax + kFigureTable + kFigStateOffset) != 8) { // 0x4a8695
                         Branch(4);
                     }
                     else {
                         Branch(5);
-                        const u32 at2 = first + U(SignedWord(eax + kFigX)) +
-                                        U(SignedWord(eax + kFigY)) * 228u; // 0x4a8697 .. 0x4a86b2
+                        const u32 at2 = first + U(SignedWord(eax + kFigureTable + kFigXOffset)) +
+                                        U(SignedWord(eax + kFigureTable + kFigYOffset)) * 228u; // 0x4a8697 .. 0x4a86b2
                         if (at2 == t) { // 0x4a86b8
                             Branch(6);
                             return S(WithAl(eax, 1));
@@ -959,7 +1028,7 @@ int __cdecl NeighbourHasFigureHere(int tile, int type)
                         Branch(7);
                     }
                 }
-                figure = SignedWord(eax + kFigNext); // 0x4a86ba
+                figure = SignedWord(eax + kFigureTable + kFigNextOffset); // 0x4a86ba
                 if (figure != 0) {                      // 0x4a86c3
                     Branch(8);
                     continue;
@@ -982,14 +1051,14 @@ int __cdecl NeighbourHasFigureHere(int tile, int type)
 int __cdecl FigureAtBuildingState78(int figure, int building)
 {
     const u32 f = FigureRec(U(figure));
-    const u8 state = Byte(f + kFigState); // 0x541622
-    if (Byte(f + kFigType) != 0x3a) {     // 0x541633
+    const u8 state = Byte(f + kFigureTable + kFigStateOffset); // 0x541622
+    if (Byte(f + kFigureTable + kFigTypeOffset) != 0x3a) {     // 0x541633
         Branch(0);
         return S(WithAl(f, 0));
     }
     Branch(1);
-    const u32 own = Dword(f + kFig20);           // 0x54163d
-    if (own != Dword(Rec(U(building)) + kField0c)) { // 0x541656
+    const u32 own = Dword(f + kFigureTable + kFig28Offset);           // 0x54163d
+    if (own != Dword(Rec(U(building)) + kBuildingTable + kBuildingMapOffset)) { // 0x541656
         Branch(2);
         return S(WithAl(own, 0));
     }
@@ -1067,6 +1136,14 @@ int __cdecl TerrainAllows(int terrain, int mode)
     return S(WithAl(eax, (eax & limit) != 0 ? 1u : 0u)); // 0x569dca
 }
 
+// 0x566d20 (no arguments): the two sums of the houses' room set to 0, the first one first; eax is the 0 it wrote.
+int __cdecl ClearTwoCounters()
+{
+    *At<volatile u32>(kRoomSums) = 0;     // 0x566d22
+    *At<volatile u32>(kRoomSums + 4) = 0; // 0x566d27
+    return 0;                             // 0x566d20
+}
+
 // 0x4a30e0 (i, tile): the two bits at 2i of the tile's dword at 0xb1e8f8; 0 for i below 0. The shift is the
 // processor's: it takes the count's low five bits, so a count of 32 or more shifts by the count modulo 32.
 int __cdecl TileTwoBitField(int i, int tile)
@@ -1077,7 +1154,7 @@ int __cdecl TileTwoBitField(int i, int tile)
     }
     Branch(1);
     const u32 count = (U(i) * 2u) & 31u;                    // 0x4a30eb
-    return S((Dword(U(tile) * 4u + kTrailBits) >> count) & 3u); // 0x4a30ee .. 0x4a30fb
+    return S((FixedDword(U(tile) * 4u + kTrailBits) >> count) & 3u); // 0x4a30ee .. 0x4a30fb
 }
 
 // 0x40cc10. Each distinct target of the table at 0x40cca0 has a mark; a good the table does not know reads slot -1
@@ -1155,7 +1232,7 @@ int __cdecl BuildingGoodsByKind(int building, int k)
             break;
         }
     }
-    return SignedWord(Rec(U(building)) + kGoodsSlots + slot * 2u); // 0x40cc83 .. 0x40cc96
+    return SignedWord(Rec(U(building)) + kBuildingTable + kBuildingStock56 + slot * 2u); // 0x40cc83 .. 0x40cc96
 }
 
 // 0x48a880. Two tables: the building type's capacity (0x48a9c8 through the bytes at 0x48a9e4) and the good's field
@@ -1164,7 +1241,7 @@ int __cdecl BuildingGoodsByKind(int building, int k)
 int __cdecl BuildingCanAccept(int building, int k)
 {
     const u32 rec = Rec(U(building));
-    const s32 type = SignedWord(rec + kType); // 0x48a895
+    const s32 type = SignedWord(rec + kBuildingTable + kBuildingType); // 0x48a895
     const u32 typeIndex = U(type) - 0x29u;    // 0x48a89c
     u32 capacity;
     if (typeIndex > 0xafu) { // 0x48a8a4 (unsigned)
@@ -1278,23 +1355,23 @@ int __cdecl BuildingCanAccept(int building, int k)
         }
     }
     if (second) {
-        if (SignedWord(rec + kFieldDe) != k) { // 0x48a94f
+        if (SignedWord(rec + kBuildingTable + kOffsetDe) != k) { // 0x48a94f
             Branch(24);
             return S(WithAl(eax, 0));
         }
         Branch(25);
-        const s32 held = SignedWord(rec + kFieldDc); // 0x48a956
+        const s32 held = SignedWord(rec + kBuildingTable + kOffsetDc); // 0x48a956
         if (held >= S(eax)) {                        // 0x48a95f
             Branch(26);
             return S(WithAl(eax, 0));
         }
         Branch(27);
-        if (static_cast<s16>(Word(rec + kFieldF0)) <= 0) { // 0x48a96e
+        if (static_cast<s16>(Word(rec + kBuildingTable + kOffsetF0)) <= 0) { // 0x48a96e
             Branch(28);
             return S(WithAl(eax, 1));
         }
         Branch(29);
-        eax = eax - U(SignedWord(rec + kFieldF2)) - U(held); // 0x48a970 .. 0x48a979
+        eax = eax - U(SignedWord(rec + kBuildingTable + kOffsetF2)) - U(held); // 0x48a970 .. 0x48a979
         if (S(eax) > 0) {                                  // 0x48a97d
             Branch(30);
             return S(WithAl(eax, 1));
@@ -1302,23 +1379,23 @@ int __cdecl BuildingCanAccept(int building, int k)
         Branch(31);
         return S(WithAl(eax, 0));
     }
-    if (SignedWord(rec + kField12) != k) { // 0x48a98d
+    if (SignedWord(rec + kBuildingTable + kBuildingResource) != k) { // 0x48a98d
         Branch(32);
         return S(WithAl(eax, 0));
     }
     Branch(33);
-    const s32 held = SignedWord(rec + kField3c); // 0x48a994
+    const s32 held = SignedWord(rec + kBuildingTable + kBuildingLoads); // 0x48a994
     if (held >= S(eax)) {                        // 0x48a99d
         Branch(34);
         return S(WithAl(eax, 0));
     }
     Branch(35);
-    if (static_cast<s16>(Word(rec + kField114)) <= 0) { // 0x48a9ac
+    if (static_cast<s16>(Word(rec + kBuildingTable + kOffset114)) <= 0) { // 0x48a9ac
         Branch(36);
         return S(WithAl(eax, 1));
     }
     Branch(37);
-    eax = eax - U(SignedWord(rec + kField116)) - U(held); // 0x48a9ae .. 0x48a9b7
+    eax = eax - U(SignedWord(rec + kBuildingTable + kOffset116)) - U(held); // 0x48a9ae .. 0x48a9b7
     if (S(eax) > 0) {                                   // 0x48a9bb
         Branch(38);
         return S(WithAl(eax, 1));
@@ -1333,14 +1410,14 @@ int __cdecl FigureCycleKind(int figure)
 {
     const OneFn science = core::site::Function<OneFn>(kScienceNamesSite);
     const u32 f = FigureRec(U(figure));
-    const u32 record = U(SignedWord(f + kFigRecord)); // 0x4e3507
-    const u32 building = U(SignedWord(f + kFigBuilding)); // 0x4e350e
-    if ((Dword(f + kFigFlags) & 0x80000u) != 0) { // 0x4e351b
+    const u32 record = U(SignedWord(f + kFigureTable + kFigRecordOffset)); // 0x4e3507
+    const u32 building = U(SignedWord(f + kFigureTable + kFigureRecHome)); // 0x4e350e
+    if ((Dword(f + kFigureTable + kFigFlagsOffset) & 0x80000u) != 0) { // 0x4e351b
         Branch(0);
         return S(Dword(kKindDefault)); // 0x4e351d
     }
     Branch(1);
-    const u32 index = static_cast<u32>(Byte(f + kFigType)) - 0xbu; // 0x4e3527, 0x4e352d
+    const u32 index = static_cast<u32>(Byte(f + kFigureTable + kFigTypeOffset)) - 0xbu; // 0x4e3527, 0x4e352d
     bool byType = false;
     if (index > 0x24u) { // 0x4e3533 (unsigned)
         Branch(2);
@@ -1351,7 +1428,7 @@ int __cdecl FigureCycleKind(int figure)
         switch (index) { // 0x4e3541
         case 36: {
             Branch(4); // 0x4e3548
-            const s16 btype = static_cast<s16>(Word(Rec(building) + kType)); // 0x4e3554
+            const s16 btype = static_cast<s16>(Word(Rec(building) + kBuildingTable + kBuildingType)); // 0x4e3554
             if (btype == 0x49) { // 0x4e3560
                 Branch(10);
                 return -1;
@@ -1377,7 +1454,7 @@ int __cdecl FigureCycleKind(int figure)
         }
         case 26: {
             Branch(5); // 0x4e357e
-            const u32 inner = U(SignedWord(Rec(building) + kType)) - 0x44u; // 0x4e358a, 0x4e3592
+            const u32 inner = U(SignedWord(Rec(building) + kBuildingTable + kBuildingType)) - 0x44u; // 0x4e358a, 0x4e3592
             if (inner > 0x93u) { // 0x4e359a (unsigned)
                 Branch(18);
                 return 0xfe; // 0x4e35e4
@@ -1419,7 +1496,7 @@ int __cdecl FigureCycleKind(int figure)
             return 0x16a;
         case 29: {
             Branch(7); // 0x4e3602
-            const u8 b = Byte(record * 0x9cu + kRecordByte); // 0x4e3602 .. 0x4e360a
+            const u8 b = Byte(record * 0x9cu + kArmyTable + kRecordByteOffset); // 0x4e3602 .. 0x4e360a
             if (b == 9) {                                    // 0x4e3613
                 Branch(28);
                 return 0x16a;
@@ -1430,7 +1507,7 @@ int __cdecl FigureCycleKind(int figure)
         case 30:
         case 31: {
             Branch(8); // 0x4e362c
-            const u8 b = Byte(record * 0x9cu + kRecordByte); // 0x4e3638
+            const u8 b = Byte(record * 0x9cu + kArmyTable + kRecordByteOffset); // 0x4e3638
             return S(Dword(static_cast<u32>(b) * 4u + kKindByRecord)); // 0x4e363f
         }
         default:
@@ -1441,7 +1518,7 @@ int __cdecl FigureCycleKind(int figure)
     }
     static_cast<void>(byType);
     // 0x4e3647: by the figure's type.
-    const u32 type = Byte(f + kFigType);         // 0x4e364a
+    const u32 type = Byte(f + kFigureTable + kFigTypeOffset);         // 0x4e364a
     return S(Dword(type * 0x28u + kKindByType));    // 0x4e3654
 }
 
@@ -1539,7 +1616,7 @@ struct Hundredth {
 };
 Hundredth HundredthOf(u32 rec, s32 value)
 {
-    const s32 product = S(U(SignedWord(rec + kField1c)) * U(value)); // in 32 bits
+    const s32 product = S(U(SignedWord(rec + kBuildingTable + kBuildingPeople)) * U(value)); // in 32 bits
     return {DivideBy100(product), Remainder(product, 100) == 0};
 }
 
@@ -1550,7 +1627,7 @@ int __cdecl HouseLevelGapA(int building)
 {
     const ValueFn value = core::site::Function<ValueFn>(kHouseModelValueSite);
     const u32 rec = Rec(U(building));
-    const s32 type = SignedWord(rec + kType); // 0x4ff8e6
+    const s32 type = SignedWord(rec + kBuildingTable + kBuildingType); // 0x4ff8e6
     if (type < 0xc) {                         // 0x4ff8f0
         Branch(0);
         return 0;
@@ -1559,7 +1636,8 @@ int __cdecl HouseLevelGapA(int building)
     if (type <= 0xd) { // 0x4ff8f9
         Branch(2);
         // 0x4ff9dc
-        const Hundredth h = HundredthOf(rec, value(SignedWord(rec + kField12), 5)); // 0x4ff9e6 .. 0x4ffa13
+        const Hundredth h =
+            HundredthOf(rec, value(SignedWord(rec + kBuildingTable + kBuildingResource), 5)); // 0x4ff9e6 .. 0x4ffa13
         s32 need = h.quotient;
         if (h.exact) { // 0x4ffa17
             Branch(20);
@@ -1568,11 +1646,11 @@ int __cdecl HouseLevelGapA(int building)
             Branch(21);
             ++need;
         }
-        const s32 have = SignedWord(rec + kField6a);                                       // 0x4ffa21
-        s32 eax = value(SignedWord(rec + kField12), 0xd);                                  // 0x4ffa2b
+        const s32 have = SignedWord(rec + kBuildingTable + kOffset6a);                                       // 0x4ffa21
+        s32 eax = value(SignedWord(rec + kBuildingTable + kBuildingResource), 0xd); // 0x4ffa2b
         if (have >= eax) {                                                                 // 0x4ffa35
             Branch(22);
-            eax = value(SignedWord(rec + kField12), 0xd); // 0x4ffa45
+            eax = value(SignedWord(rec + kBuildingTable + kBuildingResource), 0xd); // 0x4ffa45
         }
         else {
             Branch(23);
@@ -1591,7 +1669,8 @@ int __cdecl HouseLevelGapA(int building)
         return 0;
     }
     Branch(5);
-    const Hundredth h = HundredthOf(rec, value(SignedWord(rec + kField12), 5)); // 0x4ff912 .. 0x4ff93f
+    const Hundredth h =
+        HundredthOf(rec, value(SignedWord(rec + kBuildingTable + kBuildingResource), 5)); // 0x4ff912 .. 0x4ff93f
     s32 ebx = h.quotient;
     if (h.exact) { // 0x4ff943
         Branch(6);
@@ -1601,21 +1680,21 @@ int __cdecl HouseLevelGapA(int building)
         ++ebx;
     }
     s32 ebp;
-    const s32 have72 = SignedWord(rec + kField72); // 0x4ff94d
-    s32 eax = value(SignedWord(rec + kField12), 6); // 0x4ff958
+    const s32 have72 = SignedWord(rec + kBuildingTable + kOffset72); // 0x4ff94d
+    s32 eax = value(SignedWord(rec + kBuildingTable + kBuildingResource), 6); // 0x4ff958
     if (have72 >= eax) {                            // 0x4ff962
         Branch(8);
-        ebp = value(SignedWord(rec + kField12), 6); // 0x4ff972
+        ebp = value(SignedWord(rec + kBuildingTable + kBuildingResource), 6); // 0x4ff972
     }
     else {
         Branch(9);
         ebp = have72;
     }
-    const s32 have6a = SignedWord(rec + kField6a); // 0x4ff983
-    eax = value(SignedWord(rec + kField12), 0xd);  // 0x4ff98d
+    const s32 have6a = SignedWord(rec + kBuildingTable + kOffset6a); // 0x4ff983
+    eax = value(SignedWord(rec + kBuildingTable + kBuildingResource), 0xd);  // 0x4ff98d
     if (have6a >= eax) {                           // 0x4ff997
         Branch(10);
-        eax = value(SignedWord(rec + kField12), 0xd); // 0x4ff9a7
+        eax = value(SignedWord(rec + kBuildingTable + kBuildingResource), 0xd); // 0x4ff9a7
     }
     else {
         Branch(11);
@@ -1659,12 +1738,13 @@ int __cdecl HouseLevelGapB(int building)
 {
     const ValueFn value = core::site::Function<ValueFn>(kHouseModelValueSite);
     const u32 rec = Rec(U(building));
-    if (Word(rec + kType) != 0xe) { // 0x4ffa7c
+    if (Word(rec + kBuildingTable + kBuildingType) != 0xe) { // 0x4ffa7c
         Branch(0);
         return 0;
     }
     Branch(1);
-    const Hundredth h = HundredthOf(rec, value(SignedWord(rec + kField12), 5)); // 0x4ffa8f .. 0x4ffabc
+    const Hundredth h =
+        HundredthOf(rec, value(SignedWord(rec + kBuildingTable + kBuildingResource), 5)); // 0x4ffa8f .. 0x4ffabc
     s32 ebp = h.quotient;
     if (h.exact) { // 0x4ffac0
         Branch(2);
@@ -1674,21 +1754,21 @@ int __cdecl HouseLevelGapB(int building)
         ++ebp;
     }
     s32 ebx;
-    const s32 have72 = SignedWord(rec + kField72); // 0x4ffaca
-    s32 eax = value(SignedWord(rec + kField12), 6); // 0x4ffad4
+    const s32 have72 = SignedWord(rec + kBuildingTable + kOffset72); // 0x4ffaca
+    s32 eax = value(SignedWord(rec + kBuildingTable + kBuildingResource), 6); // 0x4ffad4
     if (have72 >= eax) {                            // 0x4ffade
         Branch(4);
-        ebx = value(SignedWord(rec + kField12), 6); // 0x4ffaee
+        ebx = value(SignedWord(rec + kBuildingTable + kBuildingResource), 6); // 0x4ffaee
     }
     else {
         Branch(5);
         ebx = have72;
     }
-    const s32 have6a = SignedWord(rec + kField6a); // 0x4ffaff
-    eax = value(SignedWord(rec + kField12), 0xd);  // 0x4ffb09
+    const s32 have6a = SignedWord(rec + kBuildingTable + kOffset6a); // 0x4ffaff
+    eax = value(SignedWord(rec + kBuildingTable + kBuildingResource), 0xd);  // 0x4ffb09
     if (have6a >= eax) {                           // 0x4ffb13
         Branch(6);
-        eax = value(SignedWord(rec + kField12), 0xd); // 0x4ffb23
+        eax = value(SignedWord(rec + kBuildingTable + kBuildingResource), 0xd); // 0x4ffb23
     }
     else {
         Branch(7);
@@ -1756,27 +1836,27 @@ enum class Flood { kA, kB, kC };
 enum class Step { kSeen, kBlocked, kQueued, kQueuedWrapped };
 Step FloodNeighbour(Flood rule, u32 next, u32 passAt, u32 distance, u32 &tail)
 {
-    if (Dword(next * 4u + kDistances) != 0) {
+    if (FixedDword(next * 4u + kDistances) != 0) {
         return Step::kSeen;
     }
     bool through;
     switch (rule) {
     case Flood::kA:
-        through = SignedByte(passAt + kPassableA) >= 0; // the sign alone
+        through = FixedSignedByte(passAt + kPassableA) >= 0; // the sign alone
         break;
     case Flood::kB:
-        through = (Word(passAt * 2u + kPassableB) & 0x11du) != 0; // any of these bits
+        through = (FixedWord(passAt * 2u + kPassableB) & 0x11du) != 0; // any of these bits
         break;
     default:
-        through = Byte(passAt + kPassableC) == 0xfb; // this value alone
+        through = FixedByte(passAt + kPassableC) == 0xfb; // this value alone
         break;
     }
     if (!through) {
         return Step::kBlocked;
     }
-    SetDword(next * 4u + kDistances, distance);
+    SetFixedDword(next * 4u + kDistances, distance);
     tail = Dword(kQueueTail);
-    SetDword(tail * 4u + kQueue, next);
+    SetFixedDword(tail * 4u + kQueue, next);
     ++tail;
     SetDword(kQueueTail, tail);
     if (S(tail) <= kQueueLast) {
@@ -1793,7 +1873,7 @@ Step FloodNeighbour(Flood rule, u32 next, u32 passAt, u32 distance, u32 &tail)
 int Flood3(Flood rule, int x1, int y1, int x2, int y2)
 {
     for (u32 i = 0; i < kTiles; ++i) { // all of it set to 0
-        SetDword(kDistances + i * 4u, 0);
+        SetFixedDword(kDistances + i * 4u, 0);
     }
     const u32 start = Dword(kMapFirst) + U(y1) * 228u + U(x1);
     if (rule == Flood::kA) {
@@ -1812,20 +1892,20 @@ int Flood3(Flood rule, int x1, int y1, int x2, int y2)
         SetDword(kRouteFlag, 1);      // 0x58d335
         SetDword(kRouteStart, start); // 0x58d358
     }
-    SetDword(start * 4u + kDistances, 1); // 0x503aae / 0x58896d / 0x58d35d
+    SetFixedDword(start * 4u + kDistances, 1); // 0x503aae / 0x58896d / 0x58d35d
     SetDword(kQueue, Dword(kRouteStart)); // 0x503aba / 0x58897e / 0x58d36e
     SetDword(kQueueHead, 0);              // 0x503ac6 / 0x58898d / 0x58d37d
     SetDword(kQueueTail, 1);              // 0x503acc / 0x58899a / 0x58d38a
     u32 tail = 1;                         // eax
     const u32 target = Dword(kMapFirst) + U(y2) * 228u + U(x2);
     for (;;) {
-        const u32 at = Dword(Dword(kQueueHead) * 4u + kQueue);
+        const u32 at = FixedDword(Dword(kQueueHead) * 4u + kQueue);
         if (at == target) {
             Branch(0);
             break;
         }
         Branch(1);
-        const u32 distance = Dword(at * 4u + kDistances) + 1u;
+        const u32 distance = FixedDword(at * 4u + kDistances) + 1u;
         // North, east, south, west; the rule's table read at the neighbour's own tile. For each: the distance test
         // (two marks), the rule (two), the tail's wrap (two).
         switch (FloodNeighbour(rule, at - 0xe4u, at - 0xe4u, distance, tail)) {
@@ -1927,14 +2007,14 @@ int Flood3(Flood rule, int x1, int y1, int x2, int y2)
             return 0;
         }
         Branch(31);
-        if (Dword(target * 4u + kDistances) == 0) { // 0x588b06 / 0x58d4ee
+        if (FixedDword(target * 4u + kDistances) == 0) { // 0x588b06 / 0x58d4ee
             Branch(32);
             return 0;
         }
         Branch(33);
         return 1;
     }
-    return Dword(target * 4u + kDistances) != 0 ? 1 : 0; // 0x503c22 .. 0x503c2f: no jump
+    return FixedDword(target * 4u + kDistances) != 0 ? 1 : 0; // 0x503c22 .. 0x503c2f: no jump
 }
 
 } // namespace
@@ -1990,11 +2070,12 @@ using core::reimpl::Twice;
 
 namespace {
 
+const Region kRoomSumWrites[] = {{kRoomSums, 8}};
 const Region kSoldierWrites[] = {{kSoldiersA, 4}, {kSoldiersB, 4}};
-// fig_cycle_slot's (+0x68 of every figure and the counters by kind), and the dword fig_cycle_kind declares.
-const Region kAssignWrites[] = {{0xdbd7f8, 2, 0x184, 2000}, {0xef5800, 0x5bc}, {kStorageGoodToGet, 4}};
+// fig_cycle_slot's (+0x70 of every figure and the counters by kind), and the dword fig_cycle_kind declares.
+const Region kAssignWrites[] = {{kFigureTable.address + 0x70, 2, kFigureTable.size, kFigureTable.count}, {0xef5800, 0x5bc}, {kStorageGoodToGet, 4}};
 // +0x5c of every building.
-const Region kLinkedWrites[] = {{kBuildings + 0x5c, 4, kBuildingSize, kBuildingCount}};
+const Region kLinkedWrites[] = {{kBuildingTable.address + kOffset5c, 4, kBuildingTable.size, kBuildingTable.count}};
 // The heights of the map's tiles (the tile is not checked) and the two bytes after them.
 const Region kHeightWrites[] = {{kHeights, 228 * 228}, {kHeightChanged, 2}};
 const Region kFootprintWrites[] = {{kCurrentTile, 4}};
@@ -2067,12 +2148,16 @@ const Replaced kBuildingChainSum{"bld_chain_sum", 0x5b23a0, {0x8b, 0x4c, 0x24, 0
 const Replaced kBuildingChainNeedsWork{"bld_chain_work", 0x5b4670, {0x53, 0x56, 0x8b, 0x74, 0x24, 0x0c, 0x57, 0x56},
                                        Cdecl(2), Pure(&BuildingChainNeedsWork), Calls(kChainWorkCallees),
                                        Branches(30)};
+const Replaced kNbrSameHeight{"nbr_same_height", 0x4a85f0, {0x53, 0x56, 0x57, 0x8b, 0x7c, 0x24, 0x14, 0x47}, Cdecl(2),
+                              Pure(&NeighbourNextSameHeight), Branches(10)};
 const Replaced kNeighbourHasFigureHere{"nbr_figure_here", 0x4a8650, {0x8b, 0x54, 0x24, 0x04, 0x53, 0x55, 0x56, 0x8b},
                                        Cdecl(2), Pure(&NeighbourHasFigureHere), Branches(12)};
 const Replaced kFigureAtBuildingState78{"fig_at_bld_78", 0x541610, {0x8b, 0x4c, 0x24, 0x04, 0x56, 0x8d, 0x04, 0x49},
                                         Cdecl(2), Pure(&FigureAtBuildingState78), Branches(8)};
 const Replaced kTerrainAllows{"terrain_allows", 0x569d90, {0x8a, 0x44, 0x24, 0x08, 0x8b, 0x0d, 0x74, 0x1f}, Cdecl(2),
                               Pure(&TerrainAllows), Branches(18)};
+const Replaced kClearTwoCnt{"clear_two_cnt", 0x566d20, {0x33, 0xc0, 0xa3, 0x8c, 0x6a, 0xfe, 0x00, 0xa3}, Cdecl(0),
+                            Stateful(&ClearTwoCounters, kRoomSumWrites), Branches(0)};
 const Replaced kTileTwoBitField{"tile_2bit", 0x4a30e0, {0x8b, 0x44, 0x24, 0x04, 0x85, 0xc0, 0x7d, 0x03}, Cdecl(2),
                                 Pure(&TileTwoBitField), Branches(2)};
 const Replaced kBuildingGoodsByKind{"bld_goods_kind", 0x40cc10, {0x8b, 0x44, 0x24, 0x08, 0x48, 0x83, 0xf8, 0x15},

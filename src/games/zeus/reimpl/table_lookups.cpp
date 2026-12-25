@@ -15,6 +15,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -32,13 +33,21 @@ u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
+}
+// Every write here goes through a pointer the caller hands in: already the present address, so it is not mapped
+// (core/hook/site.h AtFixed).
 void SetByte(u32 address, u8 v)
 {
-    *At<volatile u8>(address) = v;
+    *AtFixed<volatile u8>(address) = v;
 }
 void SetDword(u32 address, u32 v)
 {
-    *At<volatile u32>(address) = v;
+    *AtFixed<volatile u32>(address) = v;
 }
 u32 Address(const void *p)
 {
@@ -156,11 +165,11 @@ int __cdecl TradeFlagsPct(int pct_a, int pct_b, int mode, void *flag_a, void *fl
 // in order. eax is dest.
 int __thiscall SlotRecordCopy(void *self, void *dest, int index)
 {
-    const u32 slot = 5 * Dword(Address(self) + 8) + static_cast<u32>(index); // 0x4faa40 .. 0x4faa53
+    const u32 slot = 5 * FixedDword(Address(self) + 8) + static_cast<u32>(index); // 0x4faa40 .. 0x4faa53
     const u32 from = kSlotRecords + slot * kSlotRecordSize;                  // 0x4faa53 .. 0x4faa56
     const u32 to = Address(dest);                                            // 0x4faa5d
     for (u32 i = 0; i < kSlotRecordSize; i += 4) {                           // 0x4faa63: six dwords, count fixed
-        SetDword(to + i, Dword(from + i));
+        SetDword(to + i, FixedDword(from + i));
     }
     return static_cast<s32>(to);
 }
@@ -185,7 +194,7 @@ int __thiscall BldSlotTile(void *unused, void *xy, int unused1, int building, vo
     const u32 k = frame[static_cast<u32>(index)];                                            // 0x56f98b
     SetByte(Address(out_byte), byte);                                                        // 0x56f98f
     const s32 type = static_cast<s16>(Word(rec + kBuildingType));                            // 0x56f996
-    const u32 cell = Dword(kSlotCells + 4 * (k + static_cast<u32>(type) * 8));               // 0x56f9a0
+    const u32 cell = FixedDword(kSlotCells + 4 * (k + static_cast<u32>(type) * 8));               // 0x56f9a0
     const s32 pos = static_cast<s32>(cell + Dword(rec + kBuildingCell) - Dword(kViewOrigin)); // 0x56f9a7 .. 0x56f9b4
     const u32 at = Address(xy);
     SetDword(at, static_cast<u32>(pos % 0xe4));     // 0x56f9d4

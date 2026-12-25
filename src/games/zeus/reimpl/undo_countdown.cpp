@@ -18,6 +18,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -38,6 +39,16 @@ u16 Word(u32 address)
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
+}
+// The same at an address that is never moved: a table that stays, walked for a count that is not checked
+// (core/hook/site.h AtFixed).
+u16 FixedWord(u32 address)
+{
+    return *AtFixed<volatile u16>(address);
+}
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
 }
 void SetByte(u32 address, u8 v)
 {
@@ -185,7 +196,7 @@ int __cdecl UndoReduceTimeAvailable()
     else {
         Branch(27);
         for (s32 i = 0;;) {
-            const u32 number = Word(kKeptNumbers + U(i) * 2u); // 0x4a7b1a
+            const u32 number = FixedWord(kKeptNumbers + U(i) * 2u); // 0x4a7b1a
             eax = WithAx(eax, number);
             if (number == 0) { // 0x4a7b20
                 Branch(28);
@@ -211,7 +222,7 @@ int __cdecl UndoReduceTimeAvailable()
         }
     }
     for (s32 i = 0;;) {
-        const u32 number = Word(kKeptNumbers + U(i) * 2u); // 0x4a7b57
+        const u32 number = FixedWord(kKeptNumbers + U(i) * 2u); // 0x4a7b57
         eax = WithAx(eax, number);
         if (number == 0) { // 0x4a7b5d
             Branch(34);
@@ -241,7 +252,7 @@ int __cdecl UndoReduceTimeAvailable()
             }
             Branch(41);
             const u32 record = kKeptRecords + U(i) * 0x118u;
-            if (Dword(at + kBldTile) != Dword(record + kBldTile)) { // 0x4a7b92 .. 0x4a7b9b
+            if (Dword(at + kBldTile) != FixedDword(record + kBldTile)) { // 0x4a7b92 .. 0x4a7b9b
                 Branch(42);
                 TurnOff();
                 return S(eax);
@@ -249,7 +260,7 @@ int __cdecl UndoReduceTimeAvailable()
             Branch(43);
             const u32 type = Word(at + kBldType); // 0x4a7ba1
             eax = WithAx(eax, type);
-            if (type != Word(record + kBldType)) { // 0x4a7ba8, 0x4a7bab
+            if (type != FixedWord(record + kBldType)) { // 0x4a7ba8, 0x4a7bab
                 Branch(44);
                 TurnOff();
                 return S(eax);

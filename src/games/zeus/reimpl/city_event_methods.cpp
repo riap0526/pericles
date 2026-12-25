@@ -14,7 +14,7 @@
 namespace zeus::reimpl {
 
 using core::reimpl::Branch;
-using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -29,29 +29,32 @@ u32 Address(const void *p)
 {
     return static_cast<u32>(reinterpret_cast<std::uintptr_t>(p));
 }
+// Everything here lies in memory that stays where it is (the events, the cities, their lists), at an address the game
+// computed from a number it did not check, or handed over as a pointer: used as it is, never moved (core/hook/site.h
+// AtFixed).
 u8 Byte(u32 address)
 {
-    return *At<volatile u8>(address);
+    return *AtFixed<volatile u8>(address);
 }
 u16 Word(u32 address)
 {
-    return *At<volatile u16>(address);
+    return *AtFixed<volatile u16>(address);
 }
 u32 Dword(u32 address)
 {
-    return *At<volatile u32>(address);
+    return *AtFixed<volatile u32>(address);
 }
 void SetByte(u32 address, u8 v)
 {
-    *At<volatile u8>(address) = v;
+    *AtFixed<volatile u8>(address) = v;
 }
 void SetWord(u32 address, u16 v)
 {
-    *At<volatile u16>(address) = v;
+    *AtFixed<volatile u16>(address) = v;
 }
 void SetDword(u32 address, u32 v)
 {
-    *At<volatile u32>(address) = v;
+    *AtFixed<volatile u32>(address) = v;
 }
 constexpr s32 S(u32 v)
 {

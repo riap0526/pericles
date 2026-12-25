@@ -239,6 +239,9 @@ void Renumbering()
     Put16(Rec(kFigureTable, 10) + 0xa, 0x33); // +0x138 names a building
     Put32(Rec(kFigureTable, 10) + 0x138, 9);
     Put16(Rec(kFigureTable, 10) + 0xb0, 7);   // only kind 0x25 keeps a building there
+    Put16(Rec(kFigureTable, 22) + 0xe, 1);
+    Put16(Rec(kFigureTable, 22) + 0xa, 0x4c); // +0x138 names a figure
+    Put32(Rec(kFigureTable, 22) + 0x138, 7);
     Put16(Rec(kFigureTable, 11) + 0xe, 1);
     Put16(Rec(kFigureTable, 11) + 0xa, 0x25);
     Put16(Rec(kFigureTable, 11) + 0xb0, 7);
@@ -288,7 +291,7 @@ void Renumbering()
                         Short(At<unsigned char>(0xdb7b40 + 0x9c + 0x3e)) == 4007 &&
                         Short(Rec(kBuildingTable, 4008) + 0x5a) == 4007 && Short(Rec(kBuildingTable, 4008) + 0x5c) == 4008 &&
                         Short(Rec(kBuildingTable, 4008) + 0x5e) == 4009 &&
-                        Long(Rec(kFigureTable, 4010) + 0x138) == 4009 && Short(Rec(kFigureTable, 4010) + 0xb0) == 7 &&
+                        Long(Rec(kFigureTable, 4010) + 0x138) == 4009 && Long(Rec(kFigureTable, 4022) + 0x138) == 4007 && Short(Rec(kFigureTable, 4010) + 0xb0) == 7 &&
                         Short(Rec(kFigureTable, 4011) + 0xb0) == 4007 &&
                         Long(At<unsigned char>(0xef5dd8 + 52 + 0x8)) == 4009 &&
                         Long(At<unsigned char>(0xef5dd8 + 52 + 0x18)) == 4008 &&

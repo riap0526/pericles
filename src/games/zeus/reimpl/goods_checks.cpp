@@ -2,10 +2,12 @@
 // around goods, the agora, storage and production, written from its disassembly.
 //
 // Every game variable is reached through At with the game's addresses; a building's fields through the building
-// table's current place (it may have moved). An argument that points to memory (the caller's list, the two tables the
-// agora's caller hands in, this of 0x4a98c0) is read where it points, as the original does: it is already an address of
-// the running game. The arithmetic is kept in 32 bits as the original's (a building number or index outside its table
-// is read where the original reads it). Writes are made in the width and order the original makes them. eax is
+// table's current place (it may have moved); the storage records, which do not move, at the address itself whatever
+// the record number (core/hook/site.h AtFixed). An argument that points to memory (the caller's list, the two tables
+// the agora's caller hands in, this of 0x4a98c0) is read where it points, as the original does: it is already an
+// address of the running game. The arithmetic is kept in 32 bits as the original's (a building number or index
+// outside its table is read where the original reads it). Writes are made in the width and order the original makes
+// them. eax is
 // returned whole, as the original leaves it: where the original sets only al, the rest is what its own arithmetic or
 // callee left there; ecx, edx and the flags are not reproduced. Each conditional jump of the original has a mark on
 // either side (numbered in the order of the code here, not by taken or not; the comment gives the jump's address) and
@@ -27,6 +29,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -49,6 +52,16 @@ u16 Word(u32 address)
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
+}
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u8 FixedByte(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
+u16 FixedWord(u32 address)
+{
+    return *AtFixed<volatile u16>(address);
 }
 void SetByte(u32 address, u8 v)
 {
@@ -793,7 +806,7 @@ bool ReceiverMarket(u32 rec, u32 at, s32 building, s32 type, u32 good, int value
         return false;
     }
     Branch(33);
-    const u32 state = Byte(rec + kStoreGoodState + good); // edx (0x5b48bc)
+    const u32 state = FixedByte(rec + kStoreGoodState + good); // edx (0x5b48bc)
     if (state == 0) {                                     // 0x5b48c3
         Branch(34);
     }
@@ -805,7 +818,7 @@ bool ReceiverMarket(u32 rec, u32 at, s32 building, s32 type, u32 good, int value
         }
         Branch(37);
     }
-    const u16 limit = Word(rec + kStoreGoodLimit + good * 2u); // cx (0x5b48d2)
+    const u16 limit = FixedWord(rec + kStoreGoodLimit + good * 2u); // cx (0x5b48d2)
     const u16 have = Word(at + kStock + good * 2u);          // ax (0x5b48e5)
     if (static_cast<s16>(limit) <= static_cast<s16>(have)) { // 0x5b48ed, 0x5b48f0
         Branch(38);
@@ -997,7 +1010,7 @@ bool ReceiverStore(u32 rec, u32 at, s32 building, u16 typeWord, s32 type, u32 go
         }
         Branch(82);
     }
-    if (Byte(rec + kStoreGoodWanted + good) != 7) { // 0x5b4aa4, 0x5b4aab
+    if (FixedByte(rec + kStoreGoodWanted + good) != 7) { // 0x5b4aa4, 0x5b4aab
         Branch(89);
         return false;
     }
@@ -1028,12 +1041,12 @@ int __cdecl StorageFindReceiver(int good, int amount, int value, int skip)
         u32 eax = 0;
         bool found = false;
         do {
-            if (Byte(rec + kStoreInUse) == 0) { // 0x5b47d3, 0x5b47d7
+            if (FixedByte(rec + kStoreInUse) == 0) { // 0x5b47d3, 0x5b47d7
                 Branch(2);
                 break;
             }
             Branch(3);
-            const s32 building = SignedWord(Word(rec + kStoreBuilding)); // edi (0x5b47dd)
+            const s32 building = SignedWord(FixedWord(rec + kStoreBuilding)); // edi (0x5b47dd)
             if (building == 0) {                                        // 0x5b47e3
                 Branch(4);
                 break;

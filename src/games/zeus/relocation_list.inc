@@ -12,20 +12,20 @@ constexpr std::uint64_t kValuesHash = 0xa8f11ec35b7c3b29ULL;
 constexpr DWORD kSlack = 0x170; // the farthest a field's value lies outside its table, rounded up
 
 const core::relocate::Table kTables[] = {
-    {"building_list", 0x91f5b8, 0x9214f8},
-    {"buildings", 0x92e658, 0xa3fd58},
-    {"K1", 0xa3fd58, 0xa3fdc4},
-    {"M1", 0xa3fdc4, 0xaa9544},
-    {"M2", 0xaa9544, 0xb12cc4},
-    {"K2", 0xb12cc4, 0xb12d34},
-    {"A1", 0xb12d34, 0xb16bb4},
-    {"A2", 0xb16bb4, 0xb1aa34},
-    {"A3", 0xb1aa34, 0xb1e8b4},
-    {"companies", 0xdb7b40, 0xdbb830},
-    {"walker_queue", 0xdbb84c, 0xdbd788},
-    {"figures", 0xdbd788, 0xe7aec8},
-    {"paths", 0xe7aec8, 0xef4fe8},
-    {"path_owners", 0xef4fe8, 0xef57b8},
+    {"building_list", 0x91f5b8, 0x9214f8, 2},
+    {"buildings", 0x92e658, 0xa3fd58, 280},
+    {"K1", 0xa3fd58, 0xa3fdc4, 4},
+    {"M1", 0xa3fdc4, 0xaa9544, 4},
+    {"M2", 0xaa9544, 0xb12cc4, 4},
+    {"K2", 0xb12cc4, 0xb12d34, 4},
+    {"A1", 0xb12d34, 0xb16bb4, 4},
+    {"A2", 0xb16bb4, 0xb1aa34, 4},
+    {"A3", 0xb1aa34, 0xb1e8b4, 4},
+    {"companies", 0xdb7b40, 0xdbb830, 156},
+    {"walker_queue", 0xdbb84c, 0xdbd788, 4},
+    {"figures", 0xdbd788, 0xe7aec8, 388},
+    {"paths", 0xe7aec8, 0xef4fe8, 500},
+    {"path_owners", 0xef4fe8, 0xef57b8, 2},
 };
 
 const core::site::MovedField kFields[] = {

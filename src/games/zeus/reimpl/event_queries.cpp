@@ -7,7 +7,7 @@
 // entered" and "entered": the original has no jump that skips it. A side the original's own code cannot reach has no
 // mark; the comment there says why.
 //
-// self is the address the game gives in ecx; it and every game variable are read through At. The original's
+// self is the address the game gives in ecx, read as it is (AtFixed). The original's
 // arithmetic on addresses and numbers is kept in 32 bits (a number outside an array reads what the original reads).
 // eax is returned as the original leaves it, all 32 bits, but for the functions registered with a mask: on one or more
 // of their ways (0x469440 and 0x47f910: on every one) the original sets only al, and the rest of eax is what the caller
@@ -25,6 +25,7 @@ namespace zeus::reimpl {
 using core::reimpl::Branch;
 using core::reimpl::Function;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -36,17 +37,25 @@ using s32 = std::int32_t;
 using s64 = std::int64_t;
 using u64 = std::uint64_t;
 
+// Everything here lies in memory that stays where it is (the events, the cities, their lists), at an address the game
+// computed from a number it did not check, or handed over as a pointer: used as it is, never moved (core/hook/site.h
+// AtFixed); only the company's record is in a table
+// that moves.
 u8 Byte(u32 address)
 {
-    return *At<volatile u8>(address);
+    return *AtFixed<volatile u8>(address);
 }
 s32 SignedWord(u32 address) // sign-extended to 32 bits
 {
-    return static_cast<s16>(*At<volatile u16>(address));
+    return static_cast<s16>(*AtFixed<volatile u16>(address));
 }
 u32 Dword(u32 address)
 {
-    return *At<volatile u32>(address);
+    return *AtFixed<volatile u32>(address);
+}
+s32 MovedSignedWord(u32 address)
+{
+    return static_cast<s16>(*At<volatile u16>(address));
 }
 constexpr s32 S(u32 v)
 {
@@ -501,7 +510,7 @@ int __cdecl CompanyEventCity(int company)
         return -1;
     }
     Branch(1);
-    const s32 number = SignedWord(U(company) * kArmyTable.size + kArmyTable + kCompanyEvent);
+    const s32 number = MovedSignedWord(U(company) * kArmyTable.size + kArmyTable + kCompanyEvent);
     u32 event;
     if (number == kSpecialEvent) { // 0x4e2a7d
         Branch(2);

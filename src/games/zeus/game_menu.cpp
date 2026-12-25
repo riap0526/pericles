@@ -28,7 +28,7 @@ namespace mt = core::options::menu_text;
 // its own message loop (game_screen 0x54 meanwhile).
 const Site kModalDialog{"modal_dialog_run", 0x5a0980, {0x83, 0xec, 0x20, 0x53, 0x33, 0xc0, 0xa0, 0xdd}};
 using ModalDialog_fn = int(__cdecl *)(const char *title, const char *text, int buttons);
-constexpr int kOk = 0, kYesNo = 4, kYes = 6;
+constexpr int kOk = 0, kYesNo = 4, kYes = 6; // 0: one button, the game's text (18, 3)
 // The game's File menu (0x5efcc0): New adventure (to the game choice 0x30, as Yongle's Exit to main menu goes back to
 // the menus), Replay episode (Load / Save / Delete adventure: games/zeus/save_window). __cdecl, no arguments (the menu
 // calls them with button_param 0xf135f8 = 0, the items' +0xc).
@@ -624,6 +624,23 @@ bool IsOpen()
 bool Available()
 {
     return g_attached && core::diag::Enabled(g_feature);
+}
+
+bool AskSaveOver()
+{
+    // As file_dialog_confirm asks before saving over a file (0x401a2a..0x401a54): title text (5, 110), text (5, 111),
+    // Yes / No, the texts as they are.
+    const int r = Function<ModalDialog_fn>(kModalDialog)(Lang(5, 110), Lang(5, 111), kYesNo);
+    *kMouseButtons = 0;
+    return r == kYes;
+}
+
+void OkBox(const char *title0, const char *text0)
+{
+    std::string title = title0, text = text0;
+    pm::LayOutConfirm(Box(), &title, &text, 0);
+    Function<ModalDialog_fn>(kModalDialog)(title.c_str(), text.c_str(), kOk);
+    *kMouseButtons = 0;
 }
 
 bool ShowMessage(const char *title0, const char *text0)

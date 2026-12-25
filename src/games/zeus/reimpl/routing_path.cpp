@@ -13,16 +13,19 @@
 // test of the direction chain (direction 7 or not) has a mark only on its "7" side: the direction is a table index
 // 0 .. 7 there, so the other side cannot be reached (it would leave the tile and the pointers as they were, as here).
 // Every address is computed in 32 bits as the original's are (grid offset * 4 plus the grid's base, path * 500 plus
-// the paths' base), with no check, and read or written through At with the original's width; the distances are signed
-// dwords and compared signed, as the original's jumps are. The writes are volatile and in the original's order, and
-// on every early return what the original has written by then is written here too (0x102d1f4 always; the buffer up to
-// the last step when no neighbour is found or after 500 steps). The original keeps the current tile of the land walk
-// (and the best distance) in its own argument slots; the caller drops them right after the call, and the core gives
-// this function its own copy of the arguments, so plain locals do the same here. eax is the whole return value: 0 or
-// the number of steps. ecx, edx and the flags are not reproduced: no call site reads them after the call.
+// the start of the path table where it is now), with no check, and read or written with the original's width, the
+// grids and the writes to the buffer at the address itself (core/hook/site.h AtFixed), the rest through At; the
+// distances are signed dwords and compared signed, as the original's jumps are. The writes are volatile and in the
+// original's order, and on every early return what the original has written by then is written here too (0x102d1f4
+// always; the buffer up to the last step when no neighbour is found or after 500 steps). The original keeps the
+// current tile of the land walk (and the best distance) in its own argument slots; the caller drops them right after
+// the call, and the core gives this function its own copy of the arguments, so plain locals do the same here. eax is
+// the whole return value: 0 or the number of steps. ecx, edx and the flags are not reproduced: no call site reads
+// them after the call.
 #include "games/zeus/reimpl/routing_path.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/reimpl/calc_direction.h"
 
 #include <cstdint>
@@ -31,6 +34,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -51,6 +55,12 @@ u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
+}
 void SetDword(u32 address, u32 v)
 {
     *At<volatile u32>(address) = v;
@@ -59,9 +69,17 @@ u8 Byte(u32 address)
 {
     return *At<volatile u8>(address);
 }
+u8 FixedByte(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
 void SetByte(u32 address, u8 v)
 {
     *At<volatile u8>(address) = v;
+}
+void SetFixedByte(u32 address, u8 v)
+{
+    *AtFixed<volatile u8>(address) = v;
 }
 
 // map start + y * 228 + x, as the original computes it (y * 9, * 19, * 57, then * 4).
@@ -94,7 +112,7 @@ void CopyLandPath(u32 path, u32 steps)
     u32 ecx = steps + (kRoutingDirectionPath - 1); // 0x58bec9
     const u32 esi = path * 125u;                   // 0x58becf .. 0x58bed5
     for (;;) {
-        SetByte(eax + esi * 4u + kRoutePaths, Byte(ecx)); // 0x58bed8 .. 0x58beda
+        SetByte(eax + esi * 4u + kRouteTable, Byte(ecx)); // 0x58bed8 .. 0x58beda
         ++eax;                                            // 0x58bee1
         --ecx;                                            // 0x58bee2
         if (S(eax) < S(steps)) { // 0x58bee5
@@ -116,7 +134,7 @@ void CopyWaterPath(u32 path, u32 steps)
     u32 ecx = steps + (kRoutingDirectionPath - 1); // 0x58df10
     const u32 esi = path * 125u;                   // 0x58df16 .. 0x58df1c
     for (;;) {
-        SetByte(eax + esi * 4u + kRoutePaths, Byte(ecx)); // 0x58df1f .. 0x58df21
+        SetByte(eax + esi * 4u + kRouteTable, Byte(ecx)); // 0x58df1f .. 0x58df21
         ++eax;                                            // 0x58df28
         --ecx;                                            // 0x58df29
         if (S(eax) < S(steps)) { // 0x58df2c
@@ -137,7 +155,7 @@ int __cdecl MapRoutingGetPath(int directions, int path, int start_x, int start_y
     u32 edi = GridOffset(x, y);        // 0x58bc90 .. 0x58bcab
     SetDword(kRoutingDestOffset, edi); // 0x58bcad
     u32 esi = DistanceAt(edi);         // 0x58bcb9
-    const s32 first = S(Dword(esi));   // 0x58bcb2
+    const s32 first = S(FixedDword(esi));   // 0x58bcb2
     if (first <= 0) {                  // 0x58bcc2 (signed; not taken)
         Branch(0);
         return 0; // 0x58bcc7
@@ -162,7 +180,7 @@ int __cdecl MapRoutingGetPath(int directions, int path, int start_x, int start_y
     }
     Branch(5);
     for (;;) {
-        ebp = Dword(esi); // 0x58bd04: the best distance so far starts at the current tile's
+        ebp = FixedDword(esi); // 0x58bd04: the best distance so far starts at the current tile's
         // 0x58bcf8 .. 0x58bd15: (current x, current y, start x, start y); only the low byte is kept.
         const u32 general = U(Direction()(S(x), S(y), start_x, start_y)) & 0xffu; // 0x58bd1a
         u32 ebx = 0xffffffffu;                                                    // 0x58bd12
@@ -174,7 +192,7 @@ int __cdecl MapRoutingGetPath(int directions, int path, int start_x, int start_y
             }
             else {
                 Branch(7);
-                const u32 c = Dword(DistanceAt(Dword(table) + edi)); // 0x58bd33 .. 0x58bd37
+                const u32 c = FixedDword(DistanceAt(Dword(table) + edi)); // 0x58bd33 .. 0x58bd37
                 if (c == 0) { // 0x58bd40
                     Branch(8);
                 }
@@ -308,7 +326,7 @@ int __cdecl MapRoutingGetPath(int directions, int path, int start_x, int start_y
             ebx -= 8; // 0x58be93
         }
         last = ebx;                                                  // 0x58be9a
-        SetByte(count + kRoutingDirectionPath, static_cast<u8>(ebx)); // 0x58be9e
+        SetFixedByte(count + kRoutingDirectionPath, static_cast<u8>(ebx)); // 0x58be9e
         ++count;                                                     // 0x58bea4
         if (S(count) >= 500) { // 0x58beae
             Branch(39);
@@ -333,7 +351,7 @@ int __cdecl MapRoutingGetPathOnWater(int path, int start_x, int start_y, int des
     const u32 random = Dword(kRandomValue) & 3u;    // 0x58dcf1 .. 0x58dcfe
     u32 ebp = GridOffset(U(dest_x), U(dest_y));     // 0x58dced .. 0x58dd0f
     SetDword(kRoutingDestOffset, ebp);              // 0x58dd11
-    const s32 first = S(Dword(DistanceAt(ebp)));    // 0x58dd16
+    const s32 first = S(FixedDword(DistanceAt(ebp)));    // 0x58dd16
     if (first <= 0) {                               // 0x58dd26 (signed; not taken)
         Branch(0);
         return 0; // 0x58dd2b
@@ -351,12 +369,12 @@ int __cdecl MapRoutingGetPathOnWater(int path, int start_x, int start_y, int des
     u32 distance = DistanceAt(ebp);              // 0x58dd1d, 0x58dd50
     u32 terrain = ebp * 4u + kTerrainGrid;       // 0x58dd49 .. 0x58dd54
     for (;;) {
-        u32 best = Dword(distance);                           // 0x58dd62 .. 0x58dd6c
-        u8 bestBit = static_cast<u8>((Dword(terrain) >> 16) & 1u); // 0x58dd68 .. 0x58dd77
+        u32 best = FixedDword(distance);                           // 0x58dd62 .. 0x58dd6c
+        u8 bestBit = static_cast<u8>((FixedDword(terrain) >> 16) & 1u); // 0x58dd68 .. 0x58dd77
         u32 prefer;
         if (U(flotsam) == 1) { // 0x58dd82 (not taken)
             Branch(4);
-            prefer = Byte(ebp + kRandomGrid) & 3u; // 0x58dd84 .. 0x58dd8d
+            prefer = FixedByte(ebp + kRandomGrid) & 3u; // 0x58dd84 .. 0x58dd8d
         }
         else {
             Branch(5);
@@ -375,8 +393,8 @@ int __cdecl MapRoutingGetPathOnWater(int path, int start_x, int start_y, int des
             else {
                 Branch(7);
                 const u32 n = Dword(table) + ebp;                           // 0x58ddbf .. 0x58ddc1
-                const u32 c = Dword(DistanceAt(n));                         // 0x58ddc3
-                const u8 bit = static_cast<u8>((Dword(n * 4u + kTerrainGrid) >> 16) & 1u); // 0x58ddca .. 0x58ddd4
+                const u32 c = FixedDword(DistanceAt(n));                         // 0x58ddc3
+                const u8 bit = static_cast<u8>((FixedDword(n * 4u + kTerrainGrid) >> 16) & 1u); // 0x58ddca .. 0x58ddd4
                 bool take = false;
                 if (c == 0) { // 0x58ddd8
                     Branch(8);
@@ -519,7 +537,7 @@ int __cdecl MapRoutingGetPathOnWater(int path, int start_x, int start_y, int des
             ebx -= 8; // 0x58ded6
         }
         last = ebx;                                                  // 0x58dedd
-        SetByte(count + kRoutingDirectionPath, static_cast<u8>(ebx)); // 0x58dee1
+        SetFixedByte(count + kRoutingDirectionPath, static_cast<u8>(ebx)); // 0x58dee1
         ++count;                                                     // 0x58dee7
         if (S(count) >= 500) { // 0x58def1
             Branch(41);
@@ -550,12 +568,12 @@ using core::reimpl::Stateful;
 namespace {
 
 // The walk's own start offset, the buffer (bytes 0 .. 499: a byte is written before the count is checked against
-// 500) and every route path: which one is written depends on the argument (the game hands out paths 1 .. 999), and a
-// region cannot depend on it, so all 1000 are declared.
+// 500) and every route path: which one is written depends on the argument (the game hands out paths from 1 up), and
+// a region cannot depend on it, so the whole table is declared (with more paths, core/reimpl declares them all).
 const Region kRouteWrites[] = {
     {kRoutingDestOffset, 4},
     {kRoutingDirectionPath, 500},
-    {kRoutePaths, kRoutePathSize * kRoutePathCount},
+    {kRouteTable.address, kRouteTable.size * kRouteTable.count},
 };
 
 const Callee kRouteCallees[] = {Ours(kCalcGeneralDirection)};

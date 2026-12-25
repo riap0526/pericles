@@ -13,7 +13,7 @@
 
 namespace zeus::reimpl {
 
-// The fields of a figure record these functions read or write (from kFigureRecords; the others are in
+// The fields of a figure record these functions read or write (from kFigureTable; the others are in
 // agora_vendor.h, trade_helpers.h, figure_errands.h and figure_carriers.h).
 constexpr DWORD kFigureRecPrevTileX = 0x18;  // word, signed: the tile the figure came from (set by its callers)
 constexpr DWORD kFigureRecPrevTileY = 0x1a;  // word, signed
@@ -31,7 +31,7 @@ constexpr DWORD kFigureRecWord132 = 0x132;   // word, signed: not below 0 for a 
 constexpr DWORD kFigureRecPostX = 0x14c;     // word: the tile the figure keeps as its post
 constexpr DWORD kFigureRecPostY = 0x14e;     // word
 
-// The fields of a company record (kFormations, kFormationSize in figure_carriers.h).
+// The fields of a company record (kArmyTable).
 constexpr DWORD kFormationWord82 = 0x82; // word, signed: below 0 for a company that is not active
 constexpr DWORD kFormationByte93 = 0x93; // byte: not 0 while the company's members keep their action
 

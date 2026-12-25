@@ -32,10 +32,12 @@ bool Requested()
 namespace {
 std::string g_notice;
 }
+std::string g_told; // every message since test_save_svx last looked, with a '|' between two
 namespace core::ui::notice { // the notice box (stub)
 void Post(const char *text, bool)
 {
     g_notice = text;
+    g_told += (g_told.empty() ? "" : "|") + g_notice;
 }
 } // namespace core::ui::notice
 
@@ -159,15 +161,6 @@ int __cdecl NewCity(int a)
     *kHighestEver = 0;
     Clear();
     return a + 1;
-}
-
-std::string g_saved;
-int g_savedParent = -1;
-int __cdecl SaveWrite(const char *path, int parent)
-{
-    g_saved = path;
-    g_savedParent = parent;
-    return 7;
 }
 
 int g_nearestCount = -1;
@@ -439,23 +432,10 @@ void LoadAndSave()
 {
     int n = 0;
     const Detour *list = larger_tables::Detours(&n);
-    const auto save = DetourOf<int(__cdecl *)(const char *, int)>(list, n, 0x50e2c0);
-    Place(0x50e2c0, reinterpret_cast<void *>(&SaveWrite));
-    const auto saves = [&] {
-        g_saved.clear();
-        g_notice.clear();
-        const int r = save("a.sav", 1);
-        return r == 7 && g_saved == "a.sav" && g_savedParent == 1 && g_notice.empty();
-    };
-    // A larger city goes the .svx way: the game is asked for its blocks in a part file, without the parent city (the
-    // model returns 7, as a game that could not open the file: nothing more is written and the game's own message is
-    // the player's).
-    const auto refuses = [&] {
-        g_saved.clear();
-        g_notice.clear();
-        const int r = save("a.sav", 1);
-        return r == 1 && g_saved == "a.svx.part" && g_savedParent == 0 && g_notice.empty();
-    };
+    // What a save marks: a city of the game's size (Fits), or one that is larger now or was since it was loaded. The
+    // files themselves are tested with save_svx.
+    const auto saves = [] { return larger_tables::Ever() == larger_tables::Fit::Fits; };
+    const auto refuses = [] { return larger_tables::Ever() != larger_tables::Fit::Fits; };
     const auto fresh = [] {
         zeus_load_blocks(0);
         *kHighestEver = 100;

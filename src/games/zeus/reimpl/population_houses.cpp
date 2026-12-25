@@ -1,13 +1,14 @@
 // Nine small functions of Zeus.exe 2.1.4.0 (SHA256 382bcd286192a06eb8fdc45f5c37390a19999f5db9c940c3ce2dfcd775e90a57)
 // around the houses and the population, written from its disassembly.
 //
-// Every game variable is reached through At with the game's addresses; a building's or a figure's fields through the
-// table's current place (it may have moved), and the walk over the houses ends at the table's current count. The
-// arithmetic is kept in 32 bits as the original's (a number below 0 is used where the original uses it). Writes are
-// made in the width, order and number the original makes them. eax is returned whole, as the original leaves it: the
-// four functions that set only al keep in the rest what the original's own arithmetic or callee left there; ecx, edx
-// and the flags are not reproduced. Each conditional jump of the original has a mark on either side: the even mark
-// where the jump is taken, the odd one where it falls through.
+// Every game variable is reached through At with the game's addresses (the table of the types without a bonus, which
+// does not move, through AtFixed: core/hook/site.h); a building's or a figure's fields through the table's current
+// place (it may have moved), and the walk over the houses ends at the table's current count. The arithmetic is kept
+// in 32 bits as the original's (a number below 0 is used where the original uses it). Writes are made in the width,
+// order and number the original makes them. eax is returned whole, as the original leaves it: the four functions
+// that set only al keep in the rest what the original's own arithmetic or callee left there; ecx, edx and the flags
+// are not reproduced. Each conditional jump of the original has a mark on either side: the even mark where the jump
+// is taken, the odd one where it falls through.
 #include "games/zeus/reimpl/population_houses.h"
 
 #include "core/hook/site.h"
@@ -373,7 +374,8 @@ int __cdecl BuildingWorkerBonus(int building)
 {
     const u32 at = U(building) * kBuildingTable.size + kBuildingTable;
     const s32 type = SignedWord(Word(at + kType)); // 0x48cb00
-    if (Byte(kNoBonusTypes + U(type)) != 0) {      // 0x48cb08 .. 0x48cb10
+    // A table that is not moved: read where the game's code reads it, whatever the type (core/hook/site.h AtFixed).
+    if (*core::site::AtFixed<volatile u8>(kNoBonusTypes + U(type)) != 0) { // 0x48cb08 .. 0x48cb10
         Branch(1);
         return 0;
     }

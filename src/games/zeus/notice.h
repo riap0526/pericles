@@ -11,6 +11,9 @@ namespace zeus::notice {
 // caption line (core/output SetNotice).
 bool Attach();
 
+// Whether the game keeps its boxes (and so ours) on this screen (game_screen).
+bool ShownOn(unsigned char screen);
+
 // For the offline test: installs core/ui/notice with Zeus's boxes without the hook (core::ui::notice::OnFrame then
 // stands for the detour's first half).
 void InstallForTest();

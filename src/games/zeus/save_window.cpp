@@ -4,16 +4,20 @@
 // function and the player's city read from the decompilation; calling conventions checked by disassembly.
 #include "games/zeus/save_window.h"
 
+#include "core/diag/guard.h"
 #include "core/log.h"
 #include "core/options/save_host.h"
+#include "core/ui/notice.h"
 #include "games/zeus/game_menu.h"
 #include "games/zeus/keys.h"
+#include "games/zeus/notice.h"
 #include "games/zeus/options_window.h"
 #include "games/zeus/save_svx.h"
 #include "games/zeus/site.h"
 
 #include <cstring>
 #include <string>
+#include <utility>
 
 namespace zeus::save_window {
 namespace {
@@ -39,17 +43,30 @@ const Site kSaveDir{"save_dir_path", 0x586410, {0x56, 0x57, 0xbf, 0x1c, 0xb9, 0x
 // or -1. A city's +3 is its name's number in text group 21, or 0xff for its own name at +0x1f9.
 const Site kPlayerCity{"player_city_index", 0x4621e0, {0xa1, 0x28, 0x31, 0x90, 0x00, 0x8d, 0x0c, 0xc0}};
 
+// "Resume Adventure" on the adventure's screen 0x30 (__cdecl, no arguments, ret, ecx and edx not read; called only
+// through the screen's button table, 0x63b860): when there is a last saved game (0xf0e5ca) it reads it (0x4fe0e6) and
+// goes to the city whatever the read returned.
+const Site kResume{"resume_adventure", 0x4fe0c0, {0x6a, 0x00, 0xb9, 0xa0, 0xbe, 0xf9, 0x00, 0xe8}};
+
 using Void_fn = void(__cdecl *)();
 using Text_fn = const char *(__cdecl *)();
 using Int_fn = int(__cdecl *)();
 
-Void_fn o_Load = nullptr, o_Save = nullptr, o_Delete = nullptr;
+Void_fn o_Load = nullptr, o_Save = nullptr, o_Delete = nullptr, o_Resume = nullptr;
 
 constexpr DWORD kFileName = 0xf2a368; // file_dialog_name (65 bytes)
 constexpr DWORD kLastName = 0xf2a324; // current_save_name (68 bytes, up to file_dialog_name)
 const Var<char> kMode{0xf13620};      // file_dialog_mode: 0 save, 1 load, 2 delete
 const Var<int> kButton{0xf135f8};     // button_param
 const Var<int> kBuildTool{0x665dcc};  // the building tool (0: none): file_menu_load lets it go before its dialog
+// What the game's code sets after a read without looking at whether it read anything (0x4019bb..0x401afa,
+// 0x4fe0eb..0x4fe12b): the screen, the sidebar's open dialog, the tutorial's group, number and kind.
+const Var<unsigned char> kScreen{0xf2a6dd};
+const Var<char> kSidebarDialog{0xfa0428};
+const Var<char> kRedraw{0xf2a6ce};
+const Var<int> kTutorialGroup{0x65e68c}, kTutorialNumber{0x1609e2c}, kAdventureKind{0x6aa4cc};
+const Var<int> kFrames{0xf2aac0}; // frame_count: one more at the start of every game_frame
+constexpr unsigned char kMainMenu = 0x00;
 constexpr DWORD kCities = 0x8fbac0;
 constexpr int kCitySize = 0x23c, kCityCount = 22, kCityNameNumber = 3, kCityOwnName = 0x1f9, kOwnNameSize = 32;
 constexpr size_t kNameBuffer = 65;
@@ -101,12 +118,37 @@ void Texts(co::SaveTexts *t)
     t->missing = text(2);
 }
 
+// The game before a read, put back when our reader refused the file: the game goes on to the city as if it had read it.
+struct Before {
+    unsigned char screen = *kScreen;
+    char sidebarDialog = *kSidebarDialog;
+    int group = *kTutorialGroup, number = *kTutorialNumber, kind = *kAdventureKind;
+
+    void PutBack() const
+    {
+        *kScreen = screen;
+        *kSidebarDialog = sidebarDialog;
+        *kTutorialGroup = group;
+        *kTutorialNumber = number;
+        *kAdventureKind = kind;
+        *kRedraw = 1;
+    }
+};
+
+std::string g_why; // the reason of a load refused at a menu, for the window opened again ("": none)
+
 // The name to the game's dialog code, as its OK would (see kConfirm). current_save_name, emptied first, says whether
-// the game finished; when it did not (No to saving over a file), it is put back.
+// the game finished; when it did not (No to saving over a file), it is put back. A load our reader refused is not done
+// either, though the game went on as if it was: all as before; in the city the reason is a notice, elsewhere (the
+// adventure's screen: no notices there) the window opens again with it.
 bool Confirm(co::SaveMode mode, const char *name)
 {
-    if (mode == co::SaveMode::Load) {
+    const Before before;
+    const bool load = mode == co::SaveMode::Load;
+    g_why.clear();
+    if (load) {
         *kBuildTool = 0; // as file_menu_load before its dialog (the confirm function stops the sounds itself)
+        zeus::save_svx::HoldRefusal();
     }
     const std::string last = LastName();
     std::memset(At<char>(kFileName), 0, kNameBuffer);
@@ -115,11 +157,109 @@ bool Confirm(co::SaveMode mode, const char *name)
     *kButton = 1;
     At<char>(kLastName)[0] = '\0';
     Function<Void_fn>(kConfirm)();
-    const bool done = At<char>(kLastName)[0] != '\0';
+    zeus::save_svx::RefusedSave r;
+    const bool refused = load && zeus::save_svx::TakeRefusal(&r);
+    if (refused) {
+        before.PutBack();
+        if (zeus::notice::ShownOn(before.screen)) {
+            core::ui::notice::Post(r.text, true);
+        }
+        else {
+            g_why = r.text;
+        }
+    }
+    const bool done = !refused && At<char>(kLastName)[0] != '\0';
     if (!done) {
         std::strncpy(At<char>(kLastName), last.c_str(), kNameBuffer - 1);
     }
     return done;
+}
+
+bool Refused(std::string *why)
+{
+    *why = std::exchange(g_why, std::string());
+    return !why->empty();
+}
+
+core::diag::Feature g_boxFeature{"the box that says why a save was not read (games/zeus/save_window)"};
+
+// The titles, texts of the game's group 293: the buttons' "Resume Adventure" and "Load Saved Adventure".
+constexpr int kResumeTitle = 0, kLoadTitle = 3;
+
+struct Reason {
+    int title;
+    const char *text;
+};
+
+void TellNow(void *p)
+{
+    const Reason &r = *static_cast<const Reason *>(p);
+    const char *title = zeus::keys::GameText(293, r.title);
+    zeus::game_menu::OkBox(title ? title : "", r.text);
+}
+
+bool CanTell()
+{
+    return zeus::game_menu::Available() && core::diag::Enabled(g_boxFeature);
+}
+
+// False: an error in the box. It has a screen of its own (0x54), so the caller puts its screen back again.
+bool Tell(Reason r)
+{
+    return core::diag::Guarded(g_boxFeature, &TellNow, &r);
+}
+
+// Resume Adventure: a last saved game that is refused leaves the player at the adventure's screen, with the reason in
+// the game's own box (its title the button's text). Without the box (the game menu off, or an error in the box before)
+// the game goes on as before, to the city, where the notice shows.
+void __cdecl Resume_detour()
+{
+    if (!CanTell()) {
+        Original(o_Resume, kResume)();
+        return;
+    }
+    const Before before;
+    zeus::save_svx::HoldRefusal();
+    Original(o_Resume, kResume)();
+    zeus::save_svx::RefusedSave r;
+    if (!zeus::save_svx::TakeRefusal(&r)) {
+        return;
+    }
+    before.PutBack(); // before the box: it puts the screen it found back when it closes
+    core_log("save window: Resume Adventure: \"%s\" not read; still at screen 0x%02x", r.path.c_str(), before.screen);
+    if (!Tell(Reason{kResumeTitle, r.text})) {
+        before.PutBack();
+        core_log("save window: Resume Adventure: the reason could not be shown; the player stays at the screen");
+    }
+}
+
+// The save the game was started with refused: game_frame has set the city's screen after it, over a city that was never
+// read, which the first tick would save as the player's autosave. Before the next pass, so before any tick, the main
+// menu, where a start without a save is. The reason in the game's box once the menu has been drawn under it.
+constexpr int kFramesBeforeBox = 3;
+const char *g_startWhy = nullptr;
+int g_startFrame = 0;
+
+void AfterStart()
+{
+    zeus::save_svx::RefusedSave r;
+    if (zeus::save_svx::TakeStartRefusal(&r)) {
+        *kScreen = kMainMenu;
+        *kRedraw = 1;
+        g_startWhy = CanTell() ? r.text : nullptr;
+        g_startFrame = *kFrames;
+        core_log("save window: the command line's \"%s\" not read: the main menu%s", r.path.c_str(),
+                 g_startWhy ? ", with the reason in the game's box" : "");
+        return;
+    }
+    if (g_startWhy && *kFrames - g_startFrame >= kFramesBeforeBox) {
+        const unsigned char screen = *kScreen;
+        if (!Tell(Reason{kLoadTitle, std::exchange(g_startWhy, nullptr)})) {
+            *kScreen = screen;
+            *kRedraw = 1;
+            core_log("save window: the reason could not be shown; the player is at the menu");
+        }
+    }
 }
 
 bool Frame(core::options::options_host::GameFrame *out)
@@ -174,14 +314,19 @@ bool Attach()
         core_log("save window: the game menu (its painter and input) is not available; the game's own file dialog stays");
         return false;
     }
+    static const sh::ExportGame kExport(&zeus::save_svx::ExportCheck, &zeus::save_svx::ExportBytes,
+                                        &zeus::game_menu::AskSaveOver);
     static const sh::SaveGame kGame(zeus::game_menu::Pause(), &Folder, &CityName, &LastName, &Texts, &Confirm,
                                     co::save_files::ExtraLetters{kLetters, 1252}, co::Font::Title, &Frame, ".svx",
-                                    &zeus::save_svx::Classify, &zeus::save_svx::ChooseFile);
+                                    &zeus::save_svx::Classify, &zeus::save_svx::ChooseFile, &kExport, &Refused);
     sh::Attach(kGame);
     if (!Install(kLoad, &Load_detour, o_Load) || !Install(kSave, &Save_detour, o_Save) ||
         !Install(kDelete, &Delete_detour, o_Delete)) {
         core_log("save window: the File menu's functions could not be hooked; the game's own file dialog stays");
         return false;
+    }
+    if (!Matches(kResume) || !Install(kResume, &Resume_detour, o_Resume)) {
+        core_log("save window: Resume Adventure is not hooked; one that cannot be read goes to the city, as in the game");
     }
     return true;
 }
@@ -206,8 +351,19 @@ bool ConfirmForTest(co::SaveMode mode, const char *name)
     return Confirm(mode, name);
 }
 
+bool RefusedForTest(std::string *why)
+{
+    return Refused(why);
+}
+
+void ResumeForTest()
+{
+    Resume_detour();
+}
+
 void OnLoop()
 {
+    AfterStart();
     sh::RunPending();
 }
 

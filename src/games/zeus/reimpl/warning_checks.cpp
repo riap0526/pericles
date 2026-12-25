@@ -17,6 +17,8 @@
 // which depends on how long ago the earlier warnings were posted. No call site reads eax.
 #include "games/zeus/reimpl/warning_checks.h"
 
+#include "games/zeus/limit_tables.h"
+
 #include <cstdint>
 
 namespace zeus::reimpl {
@@ -34,6 +36,11 @@ constexpr s32 S(u32 v)
 {
     return static_cast<s32>(v);
 }
+
+// The two bytes of a figure record (warning_checks.h names them in figure 0), counted from the record's start: the
+// figure table's start is taken where they are read, so that it is where the table is now.
+constexpr DWORD kEncounterTypeOffset = kEncounterType - kFigureTable.address;       // 0x0a
+constexpr DWORD kEncounterSubtypeOffset = kEncounterSubtype - kFigureTable.address; // 0x0b
 
 s32 Dword(DWORD address)
 {
@@ -367,16 +374,16 @@ int __cdecl FigureWarningEncounter(int a, int b)
     }
     Branch(1);
     const u32 ra = static_cast<u32>(a) * kEncounterRecord; // 0x4e331c .. 0x4e3324
-    const u8 type = Byte(kEncounterType + ra);           // 0x4e3327
+    const u8 type = Byte(kFigureTable + kEncounterTypeOffset + ra);           // 0x4e3327
     u32 id = 0;
     if (type == 0x43) { // 0x4e332f (not taken)
         Branch(2);
         const u32 rb = static_cast<u32>(b) * kEncounterRecord; // 0x4e3335 .. 0x4e333d
-        const u8 other = Byte(kEncounterType + rb);          // 0x4e3340
+        const u8 other = Byte(kFigureTable + kEncounterTypeOffset + rb);          // 0x4e3340
         if (other == 0x43) {                              // 0x4e3349 (not taken)
             Branch(3);
-            const u32 first = Byte(kEncounterSubtype + ra); // 0x4e334d
-            id = Byte(kEncounterSubtype + rb) + first * 7u * 2u; // 0x4e3355 .. 0x4e3366
+            const u32 first = Byte(kFigureTable + kEncounterSubtypeOffset + ra); // 0x4e334d
+            id = Byte(kFigureTable + kEncounterSubtypeOffset + rb) + first * 7u * 2u; // 0x4e3355 .. 0x4e3366
         }
         else {
             Branch(4);
@@ -385,8 +392,8 @@ int __cdecl FigureWarningEncounter(int a, int b)
                 return 0;
             }
             Branch(6);
-            const u32 first = Byte(kEncounterSubtype + ra);         // 0x4e3372
-            id = Byte(kEncounterSubtype + rb) + first * 8u + 0x144u; // 0x4e337a .. 0x4e3380
+            const u32 first = Byte(kFigureTable + kEncounterSubtypeOffset + ra);         // 0x4e3372
+            id = Byte(kFigureTable + kEncounterSubtypeOffset + rb) + first * 8u + 0x144u; // 0x4e337a .. 0x4e3380
         }
     }
     else {
@@ -397,13 +404,13 @@ int __cdecl FigureWarningEncounter(int a, int b)
         }
         Branch(9);
         const u32 rb = static_cast<u32>(b) * kEncounterRecord; // 0x4e3391 .. 0x4e3399
-        if (Byte(kEncounterType + rb) != 0x45) {             // 0x4e33a3
+        if (Byte(kFigureTable + kEncounterTypeOffset + rb) != 0x45) {             // 0x4e33a3
             Branch(10);
             return 0;
         }
         Branch(11);
-        const u32 first = Byte(kEncounterSubtype + ra);        // 0x4e33a7
-        id = Byte(kEncounterSubtype + rb) + first * 8u + 0xc4u; // 0x4e33af .. 0x4e33b5
+        const u32 first = Byte(kFigureTable + kEncounterSubtypeOffset + ra);        // 0x4e33a7
+        id = Byte(kFigureTable + kEncounterSubtypeOffset + rb) + first * 8u + 0xc4u; // 0x4e33af .. 0x4e33b5
     }
     // 0x4e33bf (the number is -1): its taken side is not reachable, each number above is a sum of bytes and a
     // constant of 0 or more. That side has no mark.

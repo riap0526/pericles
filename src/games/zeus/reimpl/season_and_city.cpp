@@ -2,10 +2,11 @@
 // 382bcd286192a06eb8fdc45f5c37390a19999f5db9c940c3ce2dfcd775e90a57), written from its disassembly.
 //
 // Every game variable is reached through At with the game's addresses; the buildings are read and written where the
-// building table is now (it may have moved). Writes are made in the order and with the width the original makes
-// them; eax is returned whole where the original leaves a value of its own in it; ecx, edx and the flags are not
-// reproduced (no caller reads them). A division is made as the original makes it (32 bits, signed), so that a
-// divisor of -1 under the smallest number faults as the original's would.
+// building table is now (it may have moved); a table that stays, read by a number that is not checked, and a pointer
+// handed in are taken at the address itself (core/hook/site.h AtFixed). Writes are made in the order and with the
+// width the original makes them; eax is returned whole where the original leaves a value of its own in it; ecx, edx
+// and the flags are not reproduced (no caller reads them). A division is made as the original makes it (32 bits,
+// signed), so that a divisor of -1 under the smallest number faults as the original's would.
 #include "games/zeus/reimpl/season_and_city.h"
 
 #include "core/hook/site.h"
@@ -20,6 +21,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -39,6 +41,16 @@ u16 Word(u32 address)
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
+}
+// The same at an address the game hands over: it is where the thing is now, never moved again (core/hook/site.h
+// AtFixed).
+u8 FixedByte(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
 }
 void SetWord(u32 address, u16 v)
 {
@@ -476,7 +488,7 @@ int __thiscall YearCycleCheck(void *self)
     }
     else {
         Branch(3);
-        if (Byte(Address(self)) == 0) { // 0x565aa3
+        if (FixedByte(Address(self)) == 0) { // 0x565aa3
             Branch(4);
         }
         else {
@@ -517,19 +529,19 @@ int __thiscall YearCycleCheck(void *self)
 int __thiscall CityRatioBelowHalf(void *self)
 {
     const u32 base = Address(self);
-    const s32 value = S(Dword(base + 0x2b18)); // 0x569312
+    const s32 value = S(FixedDword(base + 0x2b18)); // 0x569312
     if (value <= 0) {                          // 0x56931a
         Branch(0);
         return 1;
     }
     Branch(1);
-    const s32 divisor = S(Dword(base + 0x45a4)); // 0x569321
+    const s32 divisor = S(FixedDword(base + 0x45a4)); // 0x569321
     if (divisor == 0) {                          // 0x569329
         Branch(2);
         return 0;
     }
     Branch(3);
-    const s32 ratio = S(Dword(base + 0x296c) * 100u) / divisor; // 0x569330 .. 0x569340
+    const s32 ratio = S(FixedDword(base + 0x296c) * 100u) / divisor; // 0x569330 .. 0x569340
     if (ratio < 50) {                                            // 0x569345
         Branch(4);
         return S(WithAl(U(ratio), 1));
@@ -543,7 +555,7 @@ int __thiscall CityRatioBelowHalf(void *self)
 // address. Marks: 0, 1 this+5 is 0 (0x56fd35); 2, 3 the value below 4 (0x56fd3f); 4 .. 13 the levels (TierOf).
 int __thiscall TierMonthlyIncome(void *self)
 {
-    if (Byte(Address(self) + 5) == 0) { // 0x56fd35
+    if (FixedByte(Address(self) + 5) == 0) { // 0x56fd35
         Branch(0);
         return 0;
     }
@@ -564,7 +576,7 @@ int __thiscall TierMonthlyIncome(void *self)
 // this+5 is 0 (0x56fdc5); 2, 3 the value below 4 (0x56fdcf); 4 .. 13 the levels (TierOf).
 int __thiscall TierPopularityAdjust(void *self)
 {
-    if (Byte(Address(self) + 5) == 0) { // 0x56fdc5
+    if (FixedByte(Address(self) + 5) == 0) { // 0x56fdc5
         Branch(0);
         return 0;
     }

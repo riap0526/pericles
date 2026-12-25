@@ -8,14 +8,17 @@
 // tries is tested at the top with the count just set to 4, so the check before the opening try never leaves it: only
 // the marks of that check, whose taken side is reached when the four tries are used up.
 //
-// Every game variable is reached through At, with the game's addresses, and the original's arithmetic on record
-// numbers is kept in 32 bits (a number outside an array reads or writes what the original reads or writes there; no
-// range check is added). Each write has the original's width and order, reads and writes interleaved as there. eax is
-// returned as the original leaves it, all 32 bits; ecx, edx and the flags are not reproduced (no call site reads
-// them). The functions of the game that are still the original's are called through their addresses.
+// Every game variable is reached through At or, where the original indexes a table that never moves with a number it
+// does not check, AtFixed (core/hook/site.h). A record of a table that can move is counted from where the table is now
+// (games/zeus/limit_tables.h). The original's arithmetic on record numbers is kept in 32 bits (a number outside an
+// array reads or writes what the original reads or writes there; no range check is added). Each write has the
+// original's width and order, reads and writes interleaved as there. eax is returned as the original leaves it, all 32
+// bits; ecx, edx and the flags are not reproduced (no call site reads them). The functions of the game that are still
+// the original's are called through their addresses.
 #include "games/zeus/reimpl/figure_carriers.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/reimpl/building_day.h"
 #include "games/zeus/reimpl/building_queries.h"
 #include "games/zeus/reimpl/day_slot_helpers.h"
@@ -29,6 +32,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -44,6 +48,12 @@ u8 Byte(u32 address)
 {
     return *At<volatile u8>(address);
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u8 FixedByte(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
 u16 Word(u32 address)
 {
     return *At<volatile u16>(address);
@@ -52,9 +62,17 @@ s32 SignedWord(u32 address) // sign-extended to 32 bits
 {
     return static_cast<s16>(Word(address));
 }
+s32 FixedSignedWord(u32 address)
+{
+    return static_cast<s16>(*AtFixed<volatile u16>(address));
+}
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
+}
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
 }
 void SetByte(u32 address, u8 v)
 {
@@ -108,10 +126,10 @@ const core::site::Site kFigureStatSite{"figure_stat", 0x4e1b20, {0x8b, 0x44, 0x2
 int __thiscall GrowerAddHarvest(void *self, int figure, int building)
 {
     static_cast<void>(self);
-    const u32 f = FigureRec(U(figure)) + kFigureRecords;
+    const u32 f = FigureRec(U(figure)) + kFigureTable;
     const s32 home = SignedWord(f + kFigureRecBuilding5e);                // 0x4aaf6f
-    const u16 type = Word(Rec(U(home)) + kBuildings + kBuildingType);     // 0x4aaf82
-    const u32 rec = Rec(U(building)) + kBuildings;
+    const u16 type = Word(Rec(U(home)) + kBuildingTable + kBuildingType);     // 0x4aaf82
+    const u32 rec = Rec(U(building)) + kBuildingTable;
     if (type == 0x24) { // 0x4aaf8a, 0x4aaf8e
         Branch(0);
         const u8 load = Byte(f + kFigureRecLoad);                          // 0x4aaf94
@@ -162,7 +180,7 @@ int __thiscall GrowerAddHarvest(void *self, int figure, int building)
 int __thiscall GrowerUnload(void *self, int building, int figure)
 {
     static_cast<void>(self);
-    const u32 rec = Rec(U(building)) + kBuildings;
+    const u32 rec = Rec(U(building)) + kBuildingTable;
     const u16 flags = Word(rec + kBuildingFieldFlags); // 0x4ab093
     if ((flags & 0x8000u) == 0) {                      // 0x4ab09a, 0x4ab09d
         Branch(0);
@@ -176,7 +194,7 @@ int __thiscall GrowerUnload(void *self, int building, int figure)
     q = S(U(q) + (U(q) >> 31));                                             // 0x4ab0c8 .. 0x4ab0cd
     SetWord(rec + kBuildingProgress, 0);                                    // 0x4ab0dd
     SetWord(rec + kBuildingWord2a, 0);                                      // 0x4ab0e4
-    SetByte(FigureRec(U(figure)) + kFigureRecords + kFigureRecLoad, static_cast<u8>(q)); // 0x4ab0eb
+    SetByte(FigureRec(U(figure)) + kFigureTable + kFigureRecLoad, static_cast<u8>(q)); // 0x4ab0eb
     return 0;
 }
 
@@ -185,7 +203,7 @@ int __thiscall GrowerUnload(void *self, int building, int figure)
 int __thiscall GrowerFinishWork(void *self, int figure)
 {
     static_cast<void>(self);
-    const u32 waitAt = FigureRec(Dword(kFigureCurrent)) + kFigureRecords + kFigureRecWait; // 0x4ab6f0 .. 0x4ab6fb
+    const u32 waitAt = FigureRec(Dword(kFigureCurrent)) + kFigureTable + kFigureRecWait; // 0x4ab6f0 .. 0x4ab6fb
     SetWord(waitAt, static_cast<u16>(Word(waitAt) - 1u));                                 // 0x4ab6fd
     const u16 left = Word(waitAt);                                                         // 0x4ab70c
     if (static_cast<s16>(left) > 0) {                                                      // 0x4ab714, 0x4ab717
@@ -193,32 +211,32 @@ int __thiscall GrowerFinishWork(void *self, int figure)
         return S((AddressOf(waitAt) & 0xffff0000u) | left);
     }
     Branch(1);
-    const u32 f = FigureRec(U(figure)) + kFigureRecords;
+    const u32 f = FigureRec(U(figure)) + kFigureTable;
     const s32 home = SignedWord(f + kFigureRecBuilding5e); // 0x4ab728
     SetByte(f + kFigureRecAction, 6);                      // 0x4ab72f
-    const u32 rec = Rec(U(home)) + kBuildings;
+    const u32 rec = Rec(U(home)) + kBuildingTable;
     const u16 flags = Word(rec + kBuildingFieldFlags);                                   // 0x4ab745
     SetWord(rec + kBuildingFieldFlags, static_cast<u16>((flags & 0x80a0u) | 0xa0u));     // 0x4ab74c .. 0x4ab755
     SetWord(rec + kBuildingWord2a, 0);                                                   // 0x4ab75c
-    return S(f - kFigureRecords); // eax: figure * 0x184
+    return S(f - kFigureTable); // eax: figure * 0x184
 }
 
 // 0x4ab830 (figure). The same countdown; while it is above 0, eax is the address of that countdown in the figure
 // table. The original's ecx (self) is handed on to grower_unload unchanged.
 int __thiscall GrowerReturnHome(void *self, int figure)
 {
-    const u32 waitAt = FigureRec(Dword(kFigureCurrent)) + kFigureRecords + kFigureRecWait; // 0x4ab830 .. 0x4ab83b
+    const u32 waitAt = FigureRec(Dword(kFigureCurrent)) + kFigureTable + kFigureRecWait; // 0x4ab830 .. 0x4ab83b
     SetWord(waitAt, static_cast<u16>(Word(waitAt) - 1u));                                 // 0x4ab83d
     if (static_cast<s16>(Word(waitAt)) > 0) {                                              // 0x4ab845, 0x4ab855
         Branch(0);
         return S(AddressOf(waitAt));
     }
     Branch(1);
-    const u32 f = FigureRec(U(figure)) + kFigureRecords;
+    const u32 f = FigureRec(U(figure)) + kFigureTable;
     const s32 home = SignedWord(f + kFigureRecBuilding5e);                                     // 0x4ab868
     core::reimpl::Function<UnloadFn>(kGrowerUnload)(self, home, figure);                       // 0x4ab870
     const s32 building = SignedWord(f + kFigureRecHome);                                       // 0x4ab875
-    const u32 rec = Rec(U(building)) + kBuildings;
+    const u32 rec = Rec(U(building)) + kBuildingTable;
     const u16 x = Word(rec + kBuildingRoadX); // 0x4ab88b
     const u16 y = Word(rec + kBuildingRoadY); // 0x4ab892
     SetWord(f + kFigureRecDestX, x);          // 0x4ab899
@@ -232,16 +250,18 @@ int __thiscall GrowerReturnHome(void *self, int figure)
 int __thiscall HerderReachedAnimal(void *self, int figure)
 {
     static_cast<void>(self);
-    const u32 f = FigureRec(U(figure)) + kFigureRecords;
+    const u32 f = FigureRec(U(figure)) + kFigureTable;
     SetByte(f + kFigureRecAction, 0xd); // 0x4f7f72
     SetWord(f + kFigureRecWait, 0x14);  // 0x4f7f79
     SetByte(f + kFigureRecLoad, 0x64);  // 0x4f7f82
-    SetByte(FigureRec(U(SignedWord(f + kFigureRecTarget))) + kFigureRecords + kFigureRecByte92, 0);   // 0x4f7f89 .. 0x4f7f98
-    SetDword(FigureRec(U(SignedWord(f + kFigureRecTarget))) + kFigureRecords + kFigureRecDword168, 0); // 0x4f7f9f .. 0x4f7fae
-    const u32 g = FigureRec(U(SignedWord(f + kFigureRecTarget))) + kFigureRecords;                      // 0x4f7fb6
+    // 0x4f7f89 .. 0x4f7f98
+    SetByte(FigureRec(U(SignedWord(f + kFigureRecTarget))) + kFigureTable + kFigureRecByte92, 0);
+    // 0x4f7f9f .. 0x4f7fae
+    SetDword(FigureRec(U(SignedWord(f + kFigureRecTarget))) + kFigureTable + kFigureRecDword168, 0);
+    const u32 g = FigureRec(U(SignedWord(f + kFigureRecTarget))) + kFigureTable;                      // 0x4f7fb6
     SetByte(g + kFigureRecSavedAction, Byte(g + kFigureRecAction));                                     // 0x4f7fc8, 0x4f7fce
     const s32 animal = SignedWord(f + kFigureRecTarget);                                                // 0x4f7fd4
-    SetByte(FigureRec(U(animal)) + kFigureRecords + kFigureRecAction, 9);                               // 0x4f7fe3
+    SetByte(FigureRec(U(animal)) + kFigureTable + kFigureRecAction, 9);                               // 0x4f7fe3
     return animal;
 }
 
@@ -272,8 +292,8 @@ int HerderCapCase(u32 index)
 int __thiscall HerderDepositGoods(void *self, int figure, int building)
 {
     static_cast<void>(self);
-    const u32 rec = Rec(U(building)) + kBuildings;
-    const u16 load = Byte(FigureRec(U(figure)) + kFigureRecords + kFigureRecLoad);         // 0x4f8070
+    const u32 rec = Rec(U(building)) + kBuildingTable;
+    const u16 load = Byte(FigureRec(U(figure)) + kFigureTable + kFigureRecLoad);         // 0x4f8070
     SetWord(rec + kBuildingStock3c, static_cast<u16>(Word(rec + kBuildingStock3c) + load)); // 0x4f8079
     const s32 stock = SignedWord(rec + kBuildingStock3c);                                   // 0x4f8080, 0x4f80d7
     const u32 index = U(SignedWord(rec + kBuildingType)) - 0x29u;                           // 0x4f8087, 0x4f808e
@@ -323,16 +343,17 @@ int __thiscall HerderDepositGoods(void *self, int figure, int building)
 // checked). eax is the argument when the action is not 0x13, else main * 35.
 int __cdecl CartCheckArrival(int figure)
 {
-    const u32 f = FigureRec(U(figure)) + kFigureRecords;
+    const u32 f = FigureRec(U(figure)) + kFigureTable;
     if (Byte(f + kFigureRecAction) != 0x13) { // 0x4ae10f, 0x4ae116
         Branch(0);
         return figure;
     }
     Branch(1);
     const s32 building = SignedWord(f + kFigureRecBuilding5e);                         // 0x4ae118
-    const u32 main = U(building) - U(SignedWord(Rec(U(building)) + kBuildings + kBuildingWord12)); // 0x4ae12b, 0x4ae133
+    // 0x4ae12b, 0x4ae133
+    const u32 main = U(building) - U(SignedWord(Rec(U(building)) + kBuildingTable + kBuildingWord12));
     const u32 result = main * 35u;
-    if (Byte(Rec(main) + kBuildings + kBuildingByteDb) == 0) { // 0x4ae141 .. 0x4ae14a
+    if (Byte(Rec(main) + kBuildingTable + kBuildingByteDb) == 0) { // 0x4ae141 .. 0x4ae14a
         Branch(2);
         return S(result);
     }
@@ -362,7 +383,7 @@ bool StoremanKeyTaken(u32 index)
 // key less 9 with its low byte 0, else the last tile looked at.
 int __cdecl StoremanFacing(int figure)
 {
-    const u32 f = FigureRec(U(figure)) + kFigureRecords;
+    const u32 f = FigureRec(U(figure)) + kFigureTable;
     u32 key = Byte(f + kFigureRecByte0b); // 0x4adab5
     bool taken = false;
     if (key == 0) { // 0x4adabb, 0x4adabd
@@ -427,7 +448,7 @@ int __cdecl StoremanFacing(int figure)
         const s32 half = c / 2; // 0x4adb2a .. 0x4adb35: rounds toward 0
         const s32 step = half >= 0 && half < 4 ? kSteps[half] : 0;
         tile = U(step) + base;                                   // 0x4adb47, 0x4adb4b
-        if ((Byte(kTerrainGrid + tile * 4u) & 0x40u) != 0) {     // 0x4adb4d, 0x4adb55
+        if ((FixedByte(kTerrainGrid + tile * 4u) & 0x40u) != 0) {     // 0x4adb4d, 0x4adb55
             Branch(16);
             SetByte(f + kFigureRecByte11, static_cast<u8>(c));   // 0x4adb65
             return S(tile);
@@ -441,8 +462,8 @@ int __cdecl StoremanFacing(int figure)
 // 0x4cde40 (figure). The leader's number is sign-extended, not checked.
 int __cdecl DonkeyCaravanOf(int figure)
 {
-    const s32 leader = SignedWord(FigureRec(U(figure)) + kFigureRecords + kFigureRecLeader); // 0x4cde4c
-    const u32 g = FigureRec(U(leader)) + kFigureRecords;
+    const s32 leader = SignedWord(FigureRec(U(figure)) + kFigureTable + kFigureRecLeader); // 0x4cde4c
+    const u32 g = FigureRec(U(leader)) + kFigureTable;
     const u8 kind = Byte(g + kFigureRecType); // 0x4cde5f
     if (kind == 0x13) {                       // 0x4cde65, 0x4cde68
         Branch(0);
@@ -468,7 +489,7 @@ int __cdecl DonkeyLoadLevel(int figure, int value)
         return 3; // 0x4d1646
     }
     Branch(1);
-    const u32 at = FigureRec(U(figure)) + kFigureRecords + kFigureRecPace;
+    const u32 at = FigureRec(U(figure)) + kFigureTable + kFigureRecPace;
     switch (value) { // 0x4d153d
     case 7: Branch(3); return Byte(at) > 2 ? 2 : 1;    // 0x4d154a
     case 8: Branch(4); return Byte(at) > 1 ? 2 : 1;    // 0x4d1565
@@ -488,7 +509,7 @@ int __cdecl DonkeyLoadLevel(int figure, int value)
 // 0x4ada60 (figure). The bytes +0x79 and +0x78 are compared unsigned.
 int __cdecl AssistantImage(int figure)
 {
-    const u32 f = FigureRec(U(figure)) + kFigureRecords;
+    const u32 f = FigureRec(U(figure)) + kFigureTable;
     if (Byte(f + kFigureRecByte77) == 0) { // 0x4ada73 .. 0x4ada7c
         Branch(0);
         return 0x6a79;
@@ -512,9 +533,9 @@ int __cdecl AssistantImage(int figure)
 // 0x4d05b0 (figure). Each leader's number is sign-extended, not checked; eight figures are looked at, at most.
 int __cdecl AssistantVendorOf(int figure)
 {
-    s32 x = SignedWord(FigureRec(U(figure)) + kFigureRecords + kFigureRecLeader); // 0x4d05be
+    s32 x = SignedWord(FigureRec(U(figure)) + kFigureTable + kFigureRecLeader); // 0x4d05be
     for (s32 k = 0;;) {
-        const u32 g = FigureRec(U(x)) + kFigureRecords;
+        const u32 g = FigureRec(U(x)) + kFigureTable;
         if (Byte(g + kFigureRecType) == 0x25) { // 0x4d05d1, 0x4d05d8
             Branch(0);
             return x;
@@ -539,14 +560,14 @@ int __cdecl AssistantVendorOf(int figure)
 int __cdecl FigureAttackableAt(int grid)
 {
     const FigureStatFn stat = core::site::Function<FigureStatFn>(kFigureStatSite);
-    s32 g = SignedWord(kFigureGrid + U(grid) * 2u); // 0x4dcd36
+    s32 g = FixedSignedWord(kFigureGrid + U(grid) * 2u); // 0x4dcd36
     if (g <= 0) {                                   // 0x4dcd3e, 0x4dcd40
         Branch(0);
         return 0; // 0x4dcdb8
     }
     Branch(1);
     for (;;) {
-        const u32 rec = FigureRec(U(g)) + kFigureRecords;
+        const u32 rec = FigureRec(U(g)) + kFigureTable;
         bool found = false;
         if (Byte(rec + kFigureRecAction) == 4) { // 0x4dcd4d, 0x4dcd54
             Branch(2);
@@ -626,7 +647,7 @@ int __cdecl FigureAttackableAt(int grid)
 // 0x4dce00 (figure): figure_attackable_at (replaced; called at its address) of the figure's grid offset +0x20.
 int __cdecl MissileTargetHere(int figure)
 {
-    const u32 grid = Dword(FigureRec(U(figure)) + kFigureRecords + kFigureRecGridOffset); // 0x4dce0c
+    const u32 grid = Dword(FigureRec(U(figure)) + kFigureTable + kFigureRecGridOffset); // 0x4dce0c
     return core::reimpl::Function<AttackableFn>(kFigureAttackableAt)(S(grid));          // 0x4dce14
 }
 
@@ -635,12 +656,12 @@ int __cdecl MissileTargetHere(int figure)
 // (+0xc), read before.
 int __cdecl HorseTileIsExit(int building, int grid)
 {
-    const u32 rec = Rec(U(building)) + kBuildings;
+    const u32 rec = Rec(U(building)) + kBuildingTable;
     const u32 p8 = U(SignedWord(rec + kBuildingWord12)) * 8u; // 0x56f8fc, 0x56f909
     const u32 base = Dword(rec + kBuildingMapOffset);         // 0x56f903
     u32 at = p8 + kHorseExitPieces;                           // 0x56f910
     for (s32 k = 0;;) {
-        const u32 step = Dword(kHorseExitSteps + (Dword(at) + p8) * 4u); // 0x56f916 .. 0x56f91a
+        const u32 step = FixedDword(kHorseExitSteps + (Dword(at) + p8) * 4u); // 0x56f916 .. 0x56f91a
         if (step + base == U(grid)) {                                    // 0x56f921 .. 0x56f925
             Branch(0);
             return S((base & 0xffffff00u) | 1u); // 0x56f938
@@ -662,7 +683,7 @@ namespace {
 // One of the horse's two turn tables at (column + r * 4), as a signed dword.
 s32 HorseTurn(u32 table, u32 column, s32 r)
 {
-    return S(Dword(table + (column + U(r) * 4u) * 4u));
+    return S(FixedDword(table + (column + U(r) * 4u) * 4u));
 }
 
 } // namespace
@@ -674,9 +695,9 @@ s32 HorseTurn(u32 table, u32 column, s32 r)
 // below 0 gives the default. The index into the table is not checked.
 int __cdecl HorseImageDirection(int figure)
 {
-    const u32 f = FigureRec(U(figure)) + kFigureRecords;
+    const u32 f = FigureRec(U(figure)) + kFigureTable;
     const u32 grid = Dword(f + kFigureRecGridOffset);              // 0x56fe53
-    const s32 building = SignedWord(kBuildingGrid + grid * 2u);    // 0x56fe59
+    const s32 building = FixedSignedWord(kBuildingGrid + grid * 2u);    // 0x56fe59
     const s32 first = static_cast<s8>(Byte(f + kFigureRecByte11)); // 0x56fe61
     s32 direction = first;
     if (first < 8) { // 0x56fe67, 0x56fe6d
@@ -696,7 +717,7 @@ int __cdecl HorseImageDirection(int figure)
         d = S(U(d) + 8u); // 0x56fe82
     }
     const s32 fallback = S(U(d) * 2u);                                   // 0x56fe85
-    const u16 piece = Word(Rec(U(building)) + kBuildings + kBuildingWord12); // 0x56fe94
+    const u16 piece = Word(Rec(U(building)) + kBuildingTable + kBuildingWord12); // 0x56fe94
     if (piece == 0) { // 0x56fe9c, 0x56fe9f
         Branch(4);
         return fallback;
@@ -843,11 +864,11 @@ namespace {
 // A word or byte of every building or every figure.
 constexpr Region BuildingField(DWORD field, DWORD size)
 {
-    return Region(kBuildings + field, size, kBuildingSize, kBuildingCount);
+    return Region(kBuildingTable.address + field, size, kBuildingTable.size, kBuildingTable.count);
 }
 constexpr Region FigureField(DWORD field, DWORD size)
 {
-    return Region(kFigureRecords + field, size, kFigureSize, kFigureCount);
+    return Region(kFigureTable.address + field, size, kFigureTable.size, kFigureTable.count);
 }
 
 // The buildings' +0x3c and +0xdc; the three harvest totals (0xfe97d4, then 0xfe97e4 and 0xfe97e8).
@@ -875,7 +896,7 @@ const Region kCartWrites[] = {FigureField(kFigureRecAction, 1)};
 // The figures' +0x11.
 const Region kFacingWrites[] = {FigureField(kFigureRecByte11, 1)};
 // What the original's figure_stat writes: the byte +0x6a of every company.
-const Region kFormationWrites[] = {Region(kFormations + kFormationByte6a, 1, kFormationSize, kFormationCount)};
+const Region kFormationWrites[] = {Region(kArmyTable.address + kFormationByte6a, 1, kArmyTable.size, kArmyTable.count)};
 
 const Callee kReturnCallees[] = {Ours(kGrowerUnload)};
 const Callee kAttackableCallees[] = {Twice(kFigureStatSite)};

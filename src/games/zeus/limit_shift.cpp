@@ -129,7 +129,7 @@ const unsigned char kFigureEventWithBuilding[] = {0xb, 0xc, 0x11};
 const ByKind kFigureByKind[] = {
     {{0x5c, Width::k16, Of::kBuilding}, {0x1, 0x3}}, // others: an amount (0x3e), a value that changes every tick
                                                       // (0x33) or one of a few constants (0x3b)
-    {{0x138, Width::k32, Of::kFigure}, {0x31, 0x32}},
+    {{0x138, Width::k32, Of::kFigure}, {0x31, 0x32, 0x4c}}, // 0x4c: written at 0x4e9abb and 0x4e9b35
     {{0x138, Width::k32, Of::kBuilding}, {0x33}},
     {{0x164, Width::k32, Of::kFigure}, {0x1e, 0x1f}},       // others: a constant (17, 11, 10, 49)
     {{0xb0, Width::k16, Of::kBuilding}, {0x25}},

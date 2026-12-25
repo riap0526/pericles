@@ -12,7 +12,7 @@
 
 namespace zeus::reimpl {
 
-// The fields of a figure record these functions read or write (from kFigureRecords; the others are in
+// The fields of a figure record these functions read or write (from kFigureTable; the others are in
 // agora_vendor.h and trade_helpers.h).
 constexpr DWORD kFigureRecByte0b = 0x0b;   // byte: compared with a building type (kind 10), a sub-kind (priest)
 constexpr DWORD kFigureRecByte0c = 0x0c;   // byte: set to 1 by the action of kind 10

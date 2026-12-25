@@ -2,12 +2,14 @@
 
 #include "core/capture/city_picture.h"
 #include "core/log.h"
+#include "core/options/save_host.h"
 #include "core/ui/side_extras.h"
 #include "core/settings/settings.h"
 #include "core/ui/notice.h"
 #include "games/zeus/display_options.h"
 #include "games/zeus/message_list.h"
 #include "games/zeus/options_original.h"
+#include "games/zeus/save_svx.h"
 #include "games/zeus/save_window.h"
 #include "games/zeus/site.h"
 
@@ -189,7 +191,8 @@ bool Preview(const char *name)
 const char kActions[] =
     "win lose side_pause notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
     "message_kinds message_list display_options menu_logos "
-    "preview_small preview_large preview_none colorblind_on colorblind_off save_load save_save save_delete box_ok box_yes_no";
+    "preview_small preview_large preview_none colorblind_on colorblind_off save_load save_save save_delete box_ok box_yes_no "
+    "save_export_check";
 
 bool Action(const char *name, char *why, int size)
 {
@@ -268,6 +271,14 @@ bool Action(const char *name, char *why, int size)
     if (std::strcmp(name, "save_delete") == 0) {
         zeus::save_window::MenuDelete();
         return true;
+    }
+    // The city saved now as .svx, exported, and saved by the game's own writer: the two compared (the log says).
+    if (std::strcmp(name, "save_export_check") == 0) {
+        if (*kGameScreen != kCityScreen) {
+            std::snprintf(why, size, "save_export_check: not on the city screen (screen 0x%02x)", *kGameScreen);
+            return false;
+        }
+        return zeus::save_svx::ExportCheckRun(&core::options::save_host::ExportFile, why, size);
     }
     // The Display options dialog, which play reaches only when the options window cannot open.
     if (std::strcmp(name, "display_options") == 0) {

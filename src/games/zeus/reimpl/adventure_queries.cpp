@@ -8,7 +8,7 @@
 // entered" and "entered": the original has no jump that skips it. A side the original's own code cannot reach has no
 // mark; the comment there says why.
 //
-// self is the address the game gives in ecx; it and every game variable are read through At. The original's
+// self is the address the game gives in ecx, read as it is (AtFixed). The original's
 // arithmetic on addresses and numbers is kept in 32 bits (a number outside an array reads what the original reads).
 // eax is returned as the original leaves it, all 32 bits, but for the function registered with a mask: on two of its
 // ways the original sets only al, and the rest of eax is what the caller had there. ecx, edx and the flags are not
@@ -31,6 +31,7 @@ namespace zeus::reimpl {
 using core::reimpl::Branch;
 using core::reimpl::Function;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -46,6 +47,12 @@ u8 Byte(u32 address)
 {
     return *At<volatile u8>(address);
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u8 FixedByte(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
 u16 Word(u32 address)
 {
     return *At<volatile u16>(address);
@@ -57,6 +64,10 @@ s32 SignedWord(u32 address) // sign-extended to 32 bits
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
+}
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
 }
 constexpr s32 S(u32 v)
 {
@@ -157,7 +168,7 @@ using TwoFn = int(__cdecl *)(int a, int b);
 // 0x586b30.
 int __thiscall AdventureGodAt(void *self, int i)
 {
-    return S(Dword(Address(self) + U(i) * 4u));
+    return S(FixedDword(Address(self) + U(i) * 4u));
 }
 
 // 0x586b40. Each of the nine targets of the table at 0x586c10 has a mark.
@@ -179,7 +190,7 @@ int __thiscall AdventureMonsterAt(void *self, int place)
     switch (place) { // 0x586b50
     case 0: Branch(2); return hostile(0);     // 0x586b57
     case 1: Branch(3); return hostile(1);     // 0x586b6c
-    case 2: Branch(4); return S(Dword(Address(self) + 0x60)); // 0x586b81
+    case 2: Branch(4); return S(FixedDword(Address(self) + 0x60)); // 0x586b81
     case 3: Branch(5); return friendly(0xc);  // 0x586b88
     case 4: Branch(6); return friendly(0xd);  // 0x586b9d
     case 5: Branch(7); return friendly(0xe);  // 0x586bb2
@@ -209,7 +220,7 @@ int __thiscall AdventureHeroAt(void *self, int place)
                 return -1;
             }
             Branch(5);
-            return Function<SelfOneFn>(kMonsterHero)(self, S(Dword(Address(self) + 0x60))); // 0x586c5f
+            return Function<SelfOneFn>(kMonsterHero)(self, S(FixedDword(Address(self) + 0x60))); // 0x586c5f
         }
     }
     const int god = Function<SelfOneFn>(kAdventureGodAt)(self, i);              // 0x586c70
@@ -292,7 +303,7 @@ int __thiscall MonsterHero(void *, int monster)
 int __thiscall AdventureGodSlot(void *self, int god)
 {
     for (int i = 0;;) {
-        if (S(Dword(Address(self) + U(i) * 4u)) == god) { // 0x586e58
+        if (S(FixedDword(Address(self) + U(i) * 4u)) == god) { // 0x586e58
             Branch(0);
             return i;
         }
@@ -381,7 +392,7 @@ int __thiscall AdventureSlotSide(void *, int place)
 int __thiscall HeroHall(void *self)
 {
     const u32 hero = Address(self);
-    const u32 building = Dword(hero + 4);
+    const u32 building = FixedDword(hero + 4);
     if (building == 0) { // 0x4fa5d5
         Branch(0);
         return 0;
@@ -393,7 +404,7 @@ int __thiscall HeroHall(void *self)
         return 0;
     }
     Branch(3);
-    if (SignedWord(rec + kField12) != S(Dword(hero + 8))) { // 0x4fa606
+    if (SignedWord(rec + kField12) != S(FixedDword(hero + 8))) { // 0x4fa606
         Branch(4);
         return 0;
     }
@@ -410,13 +421,13 @@ int __thiscall HeroCanBuildHall(void *self)
         return 1;
     }
     Branch(1);
-    const int place = Function<SelfOneFn>(kAdventureHeroSlot)(Object(kAdventure), S(Dword(hero + 8))); // 0x4fa63b
+    const int place = Function<SelfOneFn>(kAdventureHeroSlot)(Object(kAdventure), S(FixedDword(hero + 8))); // 0x4fa63b
     if (place == -1) { // 0x4fa643
         Branch(2);
         return S(WithAl(U(place), 0));
     }
     Branch(3);
-    if (Byte(hero + 0xc) == 0) { // 0x4fa64e
+    if (FixedByte(hero + 0xc) == 0) { // 0x4fa64e
         Branch(4);
         return S(WithAl(U(place), 0));
     }
@@ -433,7 +444,7 @@ int __cdecl BuildMenuHasItem(int category)
     u32 eax = 0;
     u32 at = U(category) * 300u;
     for (int i = 0;;) { // the test at the bottom (0x403dd9)
-        eax = Dword(at + kMenuRows);
+        eax = FixedDword(at + kMenuRows);
         if (eax == 0) { // 0x403d60
             Branch(0);
             break;
@@ -448,7 +459,7 @@ int __cdecl BuildMenuHasItem(int category)
             }
             else {
                 Branch(4);
-                now = Byte(eax + kSanctuaryFree) != 0; // 0x403d73
+                now = FixedByte(eax + kSanctuaryFree) != 0; // 0x403d73
                 if (now) {
                     Branch(5);
                 }
@@ -511,7 +522,7 @@ int __cdecl BuildMenuHasItem(int category)
                         }
                         else {
                             Branch(23);
-                            eax = Dword(at + kMenuCounts);
+                            eax = FixedDword(at + kMenuCounts);
                             now = eax != 0; // 0x403dce
                             if (now) {
                                 Branch(24);
@@ -615,7 +626,7 @@ int __thiscall BuildingTypeGod(void *, int type)
 // 0x52f190. The two targets of the table at 0x52f1ac (through the bytes at 0x52f1b8).
 int __thiscall MonsterWalksOnLand(void *self)
 {
-    const u32 kind = Dword(Address(self));
+    const u32 kind = FixedDword(Address(self));
     if (kind > 0x11u) { // 0x52f195 (unsigned)
         Branch(0);
         return S(WithAl(kind, 1));
@@ -774,7 +785,7 @@ int __thiscall BuildingFindForFigure(void *, int figure, int first)
                 Branch(22);
             }
         }
-        if (Byte(U(static_cast<s16>(type)) + kTypeOff) != 0) { // 0x4aa87f (unsigned, above 0)
+        if (FixedByte(U(static_cast<s16>(type)) + kTypeOff) != 0) { // 0x4aa87f (unsigned, above 0)
             Branch(23);
             return false;
         }
@@ -821,12 +832,12 @@ int __thiscall BuildingIsField(void *, int building)
 int __thiscall GodCanBuildSanctuary(void *self)
 {
     const u32 god = Address(self);
-    if (Byte(god + 1) != 1) { // 0x4e6017
+    if (FixedByte(god + 1) != 1) { // 0x4e6017
         Branch(0);
         return 0;
     }
     Branch(1);
-    if (Byte(god) != 0) { // 0x4e6020
+    if (FixedByte(god) != 0) { // 0x4e6020
         Branch(2);
         return 0;
     }
@@ -837,7 +848,7 @@ int __thiscall GodCanBuildSanctuary(void *self)
         return S(WithAl(U(building), 0));
     }
     Branch(5);
-    return Byte(god + 0x21) != 0; // 0x4e603b
+    return FixedByte(god + 0x21) != 0; // 0x4e603b
 }
 
 // 0x565d40. Each of the four targets of the table at 0x565e18 has a mark.

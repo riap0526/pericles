@@ -15,6 +15,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -22,17 +23,18 @@ using u8 = std::uint8_t;
 using u32 = std::uint32_t;
 using s32 = std::int32_t;
 
+// Through the caller's table, and the game's tables that stay: not mapped (core/hook/site.h AtFixed).
 u8 Byte(u32 address)
 {
-    return *At<volatile u8>(address);
+    return *AtFixed<volatile u8>(address);
 }
 u32 Dword(u32 address)
 {
-    return *At<volatile u32>(address);
+    return *AtFixed<volatile u32>(address);
 }
 void SetByte(u32 address, u8 v)
 {
-    *At<volatile u8>(address) = v;
+    *AtFixed<volatile u8>(address) = v;
 }
 void SetDword(u32 address, u32 v)
 {

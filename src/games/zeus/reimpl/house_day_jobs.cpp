@@ -19,6 +19,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -33,6 +34,12 @@ u8 Byte(u32 address)
 {
     return *At<volatile u8>(address);
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u8 FixedByte(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
 u16 Word(u32 address)
 {
     return *At<volatile u16>(address);
@@ -40,6 +47,14 @@ u16 Word(u32 address)
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
+}
+u16 FixedWord(u32 address)
+{
+    return *AtFixed<volatile u16>(address);
+}
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
 }
 void SetByte(u32 address, u8 v)
 {
@@ -52,6 +67,14 @@ void SetWord(u32 address, u16 v)
 void SetDword(u32 address, u32 v)
 {
     *At<volatile u32>(address) = v;
+}
+void SetFixedWord(u32 address, u16 v)
+{
+    *AtFixed<volatile u16>(address) = v;
+}
+void SetFixedDword(u32 address, u32 v)
+{
+    *AtFixed<volatile u32>(address) = v;
 }
 constexpr s32 S(u32 v)
 {
@@ -253,7 +276,7 @@ int __cdecl BuildingDesirabilityUpdate()
             u32 best;
             if (size == 1) { // 0x4842db
                 Branch(4);
-                best = Byte(kDesirabilityGrid + tile); // 0x4842e0
+                best = FixedByte(kDesirabilityGrid + tile); // 0x4842e0
             }
             else {
                 Branch(5);
@@ -267,7 +290,7 @@ int __cdecl BuildingDesirabilityUpdate()
                     for (u32 rows = size;;) {
                         u32 entry = row;
                         for (u32 cols = size;;) {
-                            const s32 v = static_cast<s8>(Byte(kDesirabilityGrid + (Dword(entry) + tile))); // 0x4842fe
+                            const s32 v = static_cast<s8>(FixedByte(kDesirabilityGrid + (FixedDword(entry) + tile))); // 0x4842fe
                             if (v <= S(best)) { // 0x484309
                                 Branch(8);
                             }
@@ -432,10 +455,10 @@ int __cdecl BuildingTimerTick()
 int __cdecl GranaryStocksCalculate()
 {
     for (u32 i = 0; i < 0x32; ++i) { // 0x48b57e: the list cleared
-        SetDword(kGranaryList + i * 4, 0);
+        SetFixedDword(kGranaryList + i * 4, 0);
     }
     for (u32 i = 0; i < 0x24; ++i) { // 0x48b58a: the sums cleared
-        SetDword(kGranaryFood + i * 4, 0);
+        SetFixedDword(kGranaryFood + i * 4, 0);
     }
     const s32 count = S(Dword(kStorageCount)); // 0x48b58c
     SetDword(kGranaryCount, 0);                // 0x48b591
@@ -447,12 +470,12 @@ int __cdecl GranaryStocksCalculate()
     u32 place = kGranaryList;
     u32 record = kStorageFirst;
     for (u32 left = static_cast<u32>(count);;) {
-        if (Byte(record + 4) == 0) { // 0x48b5ba
+        if (FixedByte(record + 4) == 0) { // 0x48b5ba
             Branch(2);
         }
         else {
             Branch(3);
-            const s32 building = static_cast<s16>(Word(record)); // 0x48b5c5
+            const s32 building = static_cast<s16>(FixedWord(record)); // 0x48b5c5
             if (building == 0) {                                 // 0x48b5c8
                 Branch(4);
             }
@@ -480,14 +503,14 @@ int __cdecl GranaryStocksCalculate()
                             break;
                         }
                         Branch(15);
-                        if (Byte(record + kind + 6) == 2) { // 0x48b61c
+                        if (FixedByte(record + kind + 6) == 2) { // 0x48b61c
                             Branch(16);
                             continue;
                         }
                         Branch(17);
                         const u32 v = static_cast<u32>(static_cast<s32>(static_cast<s16>(Word(b + 0x56 + kind * 2))));
                         total += v;                                                         // 0x48b639
-                        SetDword(kGranaryFood + kind * 4, Dword(kGranaryFood + kind * 4) + v); // 0x48b63b
+                        SetFixedDword(kGranaryFood + kind * 4, FixedDword(kGranaryFood + kind * 4) + v); // 0x48b63b
                     }
                     if (S(total) <= 100) { // 0x48b644
                         Branch(18);
@@ -495,7 +518,7 @@ int __cdecl GranaryStocksCalculate()
                     else {
                         Branch(19);
                         const bool last = S(place) >= S(kGranaryListEnd); // 0x48b649
-                        SetWord(place, static_cast<u16>(building));      // 0x48b64f
+                        SetFixedWord(place, static_cast<u16>(building)); // 0x48b64f
                         if (last) {                                      // 0x48b653
                             Branch(20);
                         }

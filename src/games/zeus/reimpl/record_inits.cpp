@@ -14,6 +14,7 @@
 namespace zeus::reimpl {
 
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -30,17 +31,19 @@ u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
 }
+// Every write here goes through a pointer the caller hands in: already the present address, so it is not mapped
+// (core/hook/site.h AtFixed).
 void SetByte(u32 address, u8 v)
 {
-    *At<volatile u8>(address) = v;
+    *AtFixed<volatile u8>(address) = v;
 }
 void SetWord(u32 address, u16 v)
 {
-    *At<volatile u16>(address) = v;
+    *AtFixed<volatile u16>(address) = v;
 }
 void SetDword(u32 address, u32 v)
 {
-    *At<volatile u32>(address) = v;
+    *AtFixed<volatile u32>(address) = v;
 }
 
 // The current year (dword) and month (byte).

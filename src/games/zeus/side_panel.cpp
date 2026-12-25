@@ -925,9 +925,10 @@ void DrawTitle()
     if (category == lay::kCultureCategory && poseidon) {
         text = kScienceText;
     }
-    g_titleHover = lay::TitleClickable(category, ReportKind(category), poseidon) && MouseOnTitle();
+    const bool clickable = lay::TitleClickable(category, ReportKind(category), poseidon);
+    g_titleHover = clickable && MouseOnTitle();
     Function<Text_fn>(kText)(kGroupSidebar, text, *kSidebarX + lay::kTitleX, lay::kTitleY, lay::kTitleW,
-                             Font(g_titleHover ? lay::kTitleHoverFont : lay::kTitleFont), 0);
+                             Font(lay::TitleFont(clickable, g_titleHover)), 0);
 }
 
 // ---- The box at the bottom ----

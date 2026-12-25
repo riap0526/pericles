@@ -8,15 +8,17 @@
 // of the seven its first table lets through (unchanged since), so the range checks before them are never taken and
 // four of the seven targets of each are never reached: those edges have no marks, the code behind them is kept.
 //
-// Every game variable is reached through At, with the game's addresses, and the original's arithmetic on record
-// numbers is kept in 32 bits (a number outside an array reads or writes what the original reads or writes there; no
-// range check is added). Each write has the original's width and order. eax is returned as the original leaves it,
-// all 32 bits; ecx, edx and the flags are not reproduced (no call site reads them). The function of the game that is
-// still the original's is called through its address, the replaced ones through the addresses of their
-// registrations.
+// Every game variable is reached through At or, where the original indexes a table that never moves with a number it
+// does not check, AtFixed (core/hook/site.h). A record of a table that can move is counted from where the table is now
+// (games/zeus/limit_tables.h). The original's arithmetic on record numbers is kept in 32 bits (a number outside an
+// array reads or writes what the original reads or writes there; no range check is added). Each write has the
+// original's width and order. eax is returned as the original leaves it, all 32 bits; ecx, edx and the flags are not
+// reproduced (no call site reads them). The function of the game that is still the original's is called through its
+// address, the replaced ones through the addresses of their registrations.
 #include "games/zeus/reimpl/figure_goods.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/reimpl/building_day.h"
 #include "games/zeus/reimpl/day_slot_helpers.h"
 
@@ -26,6 +28,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -47,9 +50,11 @@ s32 SignedWord(u32 address) // sign-extended to 32 bits
 {
     return static_cast<s16>(Word(address));
 }
-u32 Dword(u32 address)
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u32 FixedDword(u32 address)
 {
-    return *At<volatile u32>(address);
+    return *AtFixed<volatile u32>(address);
 }
 void SetByte(u32 address, u8 v)
 {
@@ -124,7 +129,7 @@ int __cdecl BuildingAddInputGoods(int building, int amount, int good)
         return 0;
     }
     Branch(1);
-    const u32 b = Building35(U(building)) * 8u + kBuildings; // 0x48c426 .. 0x48c432
+    const u32 b = Building35(U(building)) * 8u + kBuildingTable; // 0x48c426 .. 0x48c432
     const s32 type = SignedWord(b + kBuildingType);          // 0x48c435
     const u32 t = U(type) - 0x35u;                           // 0x48c43c
     if (t > 0x9fu) {                                         // 0x48c43f, 0x48c445
@@ -297,7 +302,7 @@ int __cdecl BuildingAddInputGoods(int building, int amount, int good)
 // 5 or more.
 int __cdecl DeliveryMarkBuilding(int figure)
 {
-    const u32 f = FigureRec(U(figure)) + kFigureRecords;           // 0x491ef0 .. 0x491eff
+    const u32 f = FigureRec(U(figure)) + kFigureTable;           // 0x491ef0 .. 0x491eff
     const u32 kind = Byte(f + kFigureRecType);                     // 0x491f02
     const s32 b = SignedWord(f + kFigureRecBuilding5e);            // 0x491f08
     const u32 k = kind - 15u;                                      // 0x491f0f, 0x491f11
@@ -310,7 +315,7 @@ int __cdecl DeliveryMarkBuilding(int figure)
         case 0: {
             Branch(2);                                                                 // 0x491f28
             const s32 m = core::reimpl::Function<MainFn>(kBuildingMain)(b);            // 0x491f29
-            SetByte(Building35(U(m)) * 8u + kBuildings + kBuildingByteA9, 0x20);       // 0x491f2e .. 0x491f3d
+            SetByte(Building35(U(m)) * 8u + kBuildingTable + kBuildingByteA9, 0x20);       // 0x491f2e .. 0x491f3d
             break;
         }
         case 1:
@@ -319,7 +324,7 @@ int __cdecl DeliveryMarkBuilding(int figure)
         case 0x3b:
         case 0x3c:
             Branch(3);                                                           // 0x491f47
-            SetByte(Building35(U(b)) * 8u + kBuildings + kBuildingByteA9, 0x20); // 0x491f53
+            SetByte(Building35(U(b)) * 8u + kBuildingTable + kBuildingByteA9, 0x20); // 0x491f53
             break;
         default:
             Branch(4); // 0x491f5b
@@ -327,7 +332,7 @@ int __cdecl DeliveryMarkBuilding(int figure)
         }
     }
     const u32 r = Building35(U(b));                              // 0x491f5b .. 0x491f65
-    const u32 count = r * 8u + kBuildings + kBuildingByteAb;
+    const u32 count = r * 8u + kBuildingTable + kBuildingByteAb;
     const u8 v = static_cast<u8>(Byte(count) + 1u); // 0x491f68, 0x491f6f
     SetByte(count, v);                              // 0x491f73
     if (v < 5u) {                                   // 0x491f7a, 0x491f7d
@@ -347,16 +352,17 @@ int __cdecl HouseImageGroupLevel(int level)
     const u32 science = U(core::site::Function<ScienceFn>(kScienceNamesSite)(0)); // 0x494e40 .. 0x494e47
     if ((science & 0xffu) == 0) {                                                  // 0x494e4a, 0x494e4c
         Branch(0);
-        return S(Dword(kHouseGroups + U(level) * 4u)); // 0x494e5e
+        return S(FixedDword(kHouseGroups + U(level) * 4u)); // 0x494e5e
     }
     Branch(1);
-    return S(Dword(kHouseGroupsPoseidon + U(level) * 4u)); // 0x494e52
+    return S(FixedDword(kHouseGroupsPoseidon + U(level) * 4u)); // 0x494e52
 }
 
 // 0x494e70 (building). The building's +0x12, sign-extended, not checked.
 int __cdecl HouseImageGroup(int building)
 {
-    const s32 level = SignedWord(Building35(U(building)) * 8u + kBuildings + kBuildingWord12); // 0x494e70 .. 0x494e80
+    // 0x494e70 .. 0x494e80
+    const s32 level = SignedWord(Building35(U(building)) * 8u + kBuildingTable + kBuildingWord12);
     return core::reimpl::Function<LevelFn>(kHouseImageGroupLevel)(level);                    // 0x494e89
 }
 
@@ -375,7 +381,7 @@ namespace {
 // A field of every building.
 constexpr Region BuildingField(DWORD field, DWORD size)
 {
-    return Region(kBuildings + field, size, kBuildingSize, kBuildingCount);
+    return Region(kBuildingTable.address + field, size, kBuildingTable.size, kBuildingTable.count);
 }
 
 // The buildings' +0x3c and +0xdc.

@@ -8,15 +8,17 @@
 // one by one: every conditional jump of the original has a branch mark on each of its sides here, and the comment at
 // each mark gives its address. A side that no input can reach has no mark, and its comment says why.
 //
-// The original keeps the row, the column and the grid offset of the walk in three dwords of memory and writes them
-// as it goes; they are written here at the same points with the same values. It does no range check: a building
-// number is multiplied by the record size 0x118 in 32 bits and added to the field's address, a grid offset is scaled
-// and added to the grid's address. That is reproduced: the addresses are computed the same way and read or written
-// through At. Words are read with the original's width and sign. eax is returned as the original leaves all of it;
-// ecx, edx and the flags are not reproduced (no call site reads them after the call).
+// The original keeps the row, the column and the grid offset of the walk in three dwords of memory and writes them as
+// it goes; they are written here at the same points with the same values. It does no range check: a building number is
+// multiplied by the record size 0x118 in 32 bits and added to the field's address, a grid offset is scaled and added to
+// the grid's address. That is reproduced: the addresses are computed the same way, a building's record counted from
+// where the building table is now (games/zeus/limit_tables.h) and read or written through At, a grid, which never
+// moves, through AtFixed (core/hook/site.h). Words are read with the original's width and sign. eax is returned as the
+// original leaves all of it; ecx, edx and the flags are not reproduced (no call site reads them after the call).
 #include "games/zeus/reimpl/figure_services.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/reimpl/building_day.h"
 #include "games/zeus/reimpl/routing_path.h"
 #include "games/zeus/reimpl/storage_goods.h"
@@ -27,6 +29,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -44,13 +47,27 @@ u16 Word(u32 address)
 {
     return *At<volatile u16>(address);
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u16 FixedWord(u32 address)
+{
+    return *AtFixed<volatile u16>(address);
+}
 s32 SignedWord(u32 address) // sign-extended to 32 bits
 {
     return static_cast<s16>(Word(address));
 }
+s32 FixedSignedWord(u32 address)
+{
+    return static_cast<s16>(*AtFixed<volatile u16>(address));
+}
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
+}
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
 }
 void SetByte(u32 address, u8 v)
 {
@@ -60,9 +77,17 @@ void SetWord(u32 address, u16 v)
 {
     *At<volatile u16>(address) = v;
 }
+void SetFixedWord(u32 address, u16 v)
+{
+    *AtFixed<volatile u16>(address) = v;
+}
 void SetDword(u32 address, u32 v)
 {
     *At<volatile u32>(address) = v;
+}
+void SetFixedDword(u32 address, u32 v)
+{
+    *AtFixed<volatile u32>(address) = v;
 }
 
 constexpr s32 S(u32 v)
@@ -75,14 +100,14 @@ constexpr u32 Rec(u32 building)
 {
     return building * 35u * 8u;
 }
-constexpr u32 Field(u32 building, DWORD field)
+u32 Field(u32 building, DWORD field)
 {
-    return Rec(building) + kBuildings + field;
+    return Rec(building) + kBuildingTable + field;
 }
 // A word of a building's stock by slot, the way the original addresses it: [(slot + building * 140) * 2 + base].
-constexpr u32 StockWord(u32 building, u32 slot, DWORD field)
+u32 StockWord(u32 building, u32 slot, DWORD field)
 {
-    return (slot + building * 35u * 4u) * 2u + kBuildings + field;
+    return (slot + building * 35u * 4u) * 2u + kBuildingTable + field;
 }
 // A word of a grid: [offset * 2 + grid].
 constexpr u32 GridWord(DWORD grid, u32 offset)
@@ -164,7 +189,7 @@ int CoverAny(int x, int y, DWORD field)
             ebp += cols;                              // 0x4a6187
             SetDword(kWalkX, cols + edi);             // 0x4a6189 .. 0x4a618c
             for (;;) {
-                const s32 id = SignedWord(at); // 0x4a6192
+                const s32 id = FixedSignedWord(at); // 0x4a6192
                 if (id <= 0) {                 // 0x4a6195 (signed)
                     Branch(12);
                 }
@@ -302,7 +327,7 @@ int CoverPeople(int x, int y, DWORD field)
             ebx += cols;                           // 0x4a6647
             SetDword(kWalkX, cols + edi);          // 0x4a664c
             for (;;) {
-                const s32 id = SignedWord(at); // 0x4a6652
+                const s32 id = FixedSignedWord(at); // 0x4a6652
                 if (id <= 0) {                 // 0x4a6656 (signed)
                     Branch(12);
                 }
@@ -437,7 +462,7 @@ int __cdecl FigureServiceCover4e(int x, int y, int flag)
         else {
             Branch(11);
             for (;;) {
-                const s32 id = SignedWord(GridWord(kBuildingGrid, ecx)); // 0x4a6860
+                const s32 id = FixedSignedWord(GridWord(kBuildingGrid, ecx)); // 0x4a6860
                 if (id <= 0) {                                           // 0x4a6868 (signed)
                     Branch(12);
                 }
@@ -556,16 +581,16 @@ int __cdecl FigureServiceReduceRisks(int x, int y)
         else {
             Branch(11);
             for (;;) {
-                const s32 id = SignedWord(GridWord(kBuildingGrid, eax)); // 0x4a5e34
+                const s32 id = FixedSignedWord(GridWord(kBuildingGrid, eax)); // 0x4a5e34
                 if (id <= 0) {                                           // 0x4a5e3c (signed)
                     Branch(12);
-                    if ((Dword(eax * 4u + kTerrainGrid) & 0x4000u) == 0) { // 0x4a5ee6
+                    if ((FixedDword(eax * 4u + kTerrainGrid) & 0x4000u) == 0) { // 0x4a5ee6
                         Branch(26);
                     }
                     else {
                         Branch(27);
                         const u32 at = GridWord(kDamageGrid, eax);     // 0x4a5f05
-                        const s32 damage = SignedWord(at);             // 0x4a5eeb
+                        const s32 damage = FixedSignedWord(at);             // 0x4a5eeb
                         if (damage <= S(Dword(kHighestRisk46))) {      // 0x4a5ef3
                             Branch(28);
                         }
@@ -574,13 +599,13 @@ int __cdecl FigureServiceReduceRisks(int x, int y)
                             SetDword(kHighestRisk46, static_cast<u32>(damage)); // 0x4a5efb
                         }
                         const u32 less = static_cast<u32>(cost(0x79, 9));              // 0x4a5f01 .. 0x4a5f0c
-                        SetWord(at, static_cast<u16>(Word(at) - static_cast<u16>(less))); // 0x4a5f11
-                        if (static_cast<s16>(Word(at)) >= 0) {                         // 0x4a5f17
+                        SetFixedWord(at, static_cast<u16>(FixedWord(at) - static_cast<u16>(less))); // 0x4a5f11
+                        if (static_cast<s16>(FixedWord(at)) >= 0) {                         // 0x4a5f17
                             Branch(30);
                         }
                         else {
                             Branch(31);
-                            SetWord(at, 0); // 0x4a5f1c
+                            SetFixedWord(at, 0); // 0x4a5f1c
                         }
                         eax = Dword(kWalkOffset); // 0x4a5f1f
                     }
@@ -720,7 +745,7 @@ int __cdecl FigureServiceReduceF4(int x, int y, int amount)
         else {
             Branch(11);
             for (;;) {
-                const s32 id = SignedWord(GridWord(kBuildingGrid, ecx)); // 0x4a6001
+                const s32 id = FixedSignedWord(GridWord(kBuildingGrid, ecx)); // 0x4a6001
                 if (id == 0) {                                           // 0x4a6009
                     Branch(12);
                 }
@@ -959,7 +984,7 @@ int __cdecl FigureMarketDistribute(int market, int x, int y)
         else {
             Branch(11);
             for (;;) {
-                const s32 id = SignedWord(GridWord(kBuildingGrid, edx)); // 0x40d206
+                const s32 id = FixedSignedWord(GridWord(kBuildingGrid, edx)); // 0x40d206
                 bool house = false;
                 u32 b = 0;
                 s16 people = 0;
@@ -1233,7 +1258,8 @@ int __cdecl FigureMarketDistribute(int market, int x, int y)
                             }
                         }
                         if (ask) {
-                            want = static_cast<u32>(model(S(level), S(Dword(entry + 0x2c)))); // 0x40d42e .. 0x40d437
+                            // 0x40d42e .. 0x40d437
+                            want = static_cast<u32>(model(S(level), S(FixedDword(entry + 0x2c))));
                             if (Byte(Field(b, kBuildingByte3)) <= 1) {                        // 0x40d445 (unsigned)
                                 Branch(62);
                             }
@@ -1264,8 +1290,9 @@ int __cdecl FigureMarketDistribute(int market, int x, int y)
                             }
                         }
                         if (hand) {
-                            SetWord(StockWord(mk, Dword(entry + 0x1c), kBuildingWords9e), 0xa); // 0x40d468 .. 0x40d47e
-                            const u32 slot = Dword(entry + 0x10);                               // 0x40d488
+                            // 0x40d468 .. 0x40d47e
+                            SetWord(StockWord(mk, FixedDword(entry + 0x1c), kBuildingWords9e), 0xa);
+                            const u32 slot = FixedDword(entry + 0x10);                               // 0x40d488
                             if (static_cast<s16>(Word(StockWord(mk, slot, kBuildingStock56))) <= 0) { // 0x40d48d
                                 Branch(70);
                             }
@@ -1299,7 +1326,8 @@ int __cdecl FigureMarketDistribute(int market, int x, int y)
                                         n = cap; // 0x40d4d3
                                     }
                                 }
-                                const u32 to = StockWord(b, Dword(entry + 0x10), kBuildingStock54); // 0x40d4d5 .. 0x40d4e4
+                                // 0x40d4d5 .. 0x40d4e4
+                                const u32 to = StockWord(b, FixedDword(entry + 0x10), kBuildingStock54);
                                 u16 held = Word(to);                                                // 0x40d4e7
                                 n -= static_cast<u32>(static_cast<s32>(static_cast<s16>(held)));    // 0x40d4ef .. 0x40d4f2
                                 if (S(n) <= 0) { // 0x40d4f4
@@ -1332,7 +1360,8 @@ int __cdecl FigureMarketDistribute(int market, int x, int y)
                                     }
                                     held = static_cast<u16>(held + static_cast<u16>(moved)); // 0x40d529
                                     SetWord(to, held);                                       // 0x40d52e
-                                    const u32 from = StockWord(mk, Dword(entry + 0x10), kBuildingStock56); // 0x40d536
+                                    // 0x40d536
+                                    const u32 from = StockWord(mk, FixedDword(entry + 0x10), kBuildingStock56);
                                     SetWord(from, static_cast<u16>(Word(from) -
                                                                    static_cast<u16>(static_cast<u32>(unit) * moved))); // 0x40d53b
                                 }
@@ -1385,14 +1414,14 @@ int __cdecl FigureTrailMark(int group, int index)
     Branch(1);
     const u32 shift = (static_cast<u32>(group) + static_cast<u32>(group)) & 31u; // 0x4a310d (the low 5 bits)
     const u32 at = static_cast<u32>(index) * 4u + kTrailMarks;                   // 0x4a3110
-    const u32 mark = Dword(at);
+    const u32 mark = FixedDword(at);
     if (((mark >> shift) & 3u) >= 3u) { // 0x4a3119 .. 0x4a311e (unsigned)
         Branch(2);
         return S(mark);
     }
     Branch(3);
     const u32 bits = 7u << shift;                 // 0x4a312e .. 0x4a3133
-    SetDword(at, (~(3u << shift) & mark) | bits); // 0x4a3123 .. 0x4a3137
+    SetFixedDword(at, (~(3u << shift) & mark) | bits); // 0x4a3123 .. 0x4a3137
     return S(bits);
 }
 
@@ -1413,45 +1442,51 @@ namespace {
 static_assert(kWalkY + 4 == kWalkX);
 static_assert(kHighestRisk46 + 4 == kHighestRisk48);
 
+// A field of every building.
+constexpr Region BuildingField(DWORD field, DWORD size)
+{
+    return Region(kBuildingTable.address + field, size, kBuildingTable.size, kBuildingTable.count);
+}
+
 // Each coverage function writes its byte of every building record the grid can name, and the walk's three dwords.
-const Region kCover6cWrites[] = {Region(kBuildings + kBuildingCover6c, 1, kBuildingSize, kBuildingCount),
+const Region kCover6cWrites[] = {BuildingField(kBuildingCover6c, 1),
                                  {kWalkY, 8},
                                  {kWalkOffset, 4}};
-const Region kCover6dWrites[] = {Region(kBuildings + kBuildingCover6d, 1, kBuildingSize, kBuildingCount),
+const Region kCover6dWrites[] = {BuildingField(kBuildingCover6d, 1),
                                  {kWalkY, 8},
                                  {kWalkOffset, 4}};
-const Region kCover6fWrites[] = {Region(kBuildings + kBuildingCover6f, 1, kBuildingSize, kBuildingCount),
+const Region kCover6fWrites[] = {BuildingField(kBuildingCover6f, 1),
                                  {kWalkY, 8},
                                  {kWalkOffset, 4}};
-const Region kCover71Writes[] = {Region(kBuildings + kBuildingCover71, 1, kBuildingSize, kBuildingCount),
+const Region kCover71Writes[] = {BuildingField(kBuildingCover71, 1),
                                  {kWalkY, 8},
                                  {kWalkOffset, 4}};
-const Region kCover77Writes[] = {Region(kBuildings + kBuildingCover77, 1, kBuildingSize, kBuildingCount),
+const Region kCover77Writes[] = {BuildingField(kBuildingCover77, 1),
                                  {kWalkY, 8},
                                  {kWalkOffset, 4}};
-const Region kCover78Writes[] = {Region(kBuildings + kBuildingCover78, 1, kBuildingSize, kBuildingCount),
+const Region kCover78Writes[] = {BuildingField(kBuildingCover78, 1),
                                  {kWalkY, 8},
                                  {kWalkOffset, 4}};
-const Region kCover4eWrites[] = {Region(kBuildings + kBuildingTaxCoverage, 1, kBuildingSize, kBuildingCount),
-                                 Region(kBuildings + kBuildingByte84, 1, kBuildingSize, kBuildingCount),
+const Region kCover4eWrites[] = {BuildingField(kBuildingTaxCoverage, 1),
+                                 BuildingField(kBuildingByte84, 1),
                                  {kHighestTaxValue, 4},
                                  {kWalkY, 8},
                                  {kWalkOffset, 4}};
 // Both risk words (next to each other), and the damage word of every tile.
 static_assert(kBuildingRisk46 + 2 == kBuildingRisk48);
-const Region kReduceRisksWrites[] = {Region(kBuildings + kBuildingRisk46, 4, kBuildingSize, kBuildingCount),
+const Region kReduceRisksWrites[] = {BuildingField(kBuildingRisk46, 4),
                                      {kDamageGrid, kTileGridSize * 2},
                                      {kHighestRisk46, 8},
                                      {kWalkY, 8},
                                      {kWalkOffset, 4}};
-const Region kReduceF4Writes[] = {Region(kBuildings + kBuildingValueF4, 4, kBuildingSize, kBuildingCount),
+const Region kReduceF4Writes[] = {BuildingField(kBuildingValueF4, 4),
                                   {kHighestF4, 4},
                                   {kWalkY, 8},
                                   {kWalkOffset, 4}};
 // The stock words: slots 0 to 15 of a house from +0x54 and of the market from +0x56 (the handout table's slots are 8
 // to 11 and 15, the food's 0 to 7), so +0x54 to +0x75 of a record; the market's five words from +0x9e.
-const Region kDistributeWrites[] = {Region(kBuildings + kBuildingStock54, 0x22, kBuildingSize, kBuildingCount),
-                                    Region(kBuildings + kBuildingWords9e, 10, kBuildingSize, kBuildingCount),
+const Region kDistributeWrites[] = {BuildingField(kBuildingStock54, 0x22),
+                                    BuildingField(kBuildingWords9e, 10),
                                     {kWalkY, 8},
                                     {kWalkOffset, 4}};
 // A dword a tile of the 228 x 228 grid (the index the caller gives is a figure's grid offset).

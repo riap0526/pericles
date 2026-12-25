@@ -1,6 +1,7 @@
 // Offline test of games/zeus/save_svx: see test_save_svx.h.
 #include "games/zeus/test_save_svx.h"
 
+#include "core/diag/guard.h"
 #include "core/save/replace.h"
 #include "core/save/svx.h"
 #include "core/ui/notice.h"
@@ -10,12 +11,15 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 extern "C" void zeus_load_blocks(int firstBlocksOnly);
 extern "C" void zeus_svx_after_blocks(void);
+extern std::string g_told; // test_larger_tables
 
 namespace {
 
@@ -26,6 +30,7 @@ namespace rp = core::save::replace;
 void (*g_check)(bool, const char *);
 
 const Var<char> kWarnings{0xf2a7c9};
+const Var<char> kAnySaves{0xf0e5c9}, kPlayer{0xf2a77c};
 const Var<int> kMission{0x902f78}, kHighestFigure{0xdbb83c}, kHighestBuildingEver{0x91ebf4};
 const char kDir[] = "test_save_svx_tmp\\";
 const char kMark[] = "PERICLES";
@@ -87,12 +92,13 @@ void Put32(std::vector<unsigned char> &v, size_t at, uint32_t x)
 }
 
 // --- the game, models
-// save_game_write: a save of version 321 with 139 blocks; only block 35 (the buildings the game has room for, stored
-// as they are, flag 0) has data. cut: the file ends early (the game does not check what it wrote).
+// save_game_write: a save of version 321 with 139 blocks; only block 9 (the scenario, of which only the mission's
+// number is filled in) and block 35 (the buildings the game has room for), stored as they are (flag 0), have data. cut: the file ends early (the game does not check what it wrote).
+constexpr size_t kScenarioSize = 2032;
 std::string g_saved;
 int g_savedParent = -1, g_saveResult = 0;
 char g_warningsWhileSaving = -1;
-bool g_cut = false;
+bool g_cut = false, g_faultAfterWrite = false;
 int __cdecl SaveWrite(const char *path, int parent)
 {
     g_saved = path;
@@ -104,30 +110,85 @@ int __cdecl SaveWrite(const char *path, int parent)
     std::vector<unsigned char> f(8 + 300 * 20, 0);
     Put32(f, 0, 321);
     Put32(f, 4, 139);
+    Put32(f, 8 + 20 * 9 + 8, kScenarioSize);
+    Put32(f, 8 + 20 * 9 + 12, 1);
+    f.resize(f.size() + kScenarioSize, 0);
+    Put32(f, 8 + 300 * 20 + 0x650, static_cast<uint32_t>(*kMission));
     Put32(f, 8 + 20 * 35 + 8, kBuildingTable.size);
     Put32(f, 8 + 20 * 35 + 12, kBuildingTable.count);
     f.insert(f.end(), Building(0), Building(0) + kBuildingTable.count * kBuildingTable.size);
     if (g_cut) {
         f.resize(f.size() - 100);
     }
+    // A colony's parent city: the first 500,000 bytes of parent.dat after the blocks (0x50e43d).
+    if (parent && *kMission - 1 >= 10) {
+        const std::vector<unsigned char> p = Get("parent.dat");
+        f.insert(f.end(), p.begin(), p.begin() + std::min<size_t>(p.size(), 500000));
+    }
     Put(path, f);
+    if (g_faultAfterWrite) {
+        *static_cast<volatile int *>(nullptr) = 1;
+    }
     return 0;
 }
 
+// A save of the game's own of exactly this many bytes: 139 empty blocks but block 35, raw.
+std::vector<unsigned char> SmallSave(size_t bytes, unsigned char fill)
+{
+    std::vector<unsigned char> f(8 + 300 * 20, 0);
+    Put32(f, 0, 321);
+    Put32(f, 4, 139);
+    const size_t n = bytes - f.size();
+    Put32(f, 8 + 20 * 35 + 8, 1);
+    Put32(f, 8 + 20 * 35 + 12, static_cast<uint32_t>(n));
+    f.resize(bytes, fill);
+    return f;
+}
+
+std::vector<unsigned char> Ours(const std::vector<unsigned char> &blocks, uint32_t flags)
+{
+    svx::Header h;
+    h.flags = flags;
+    const svx::Section s = svx::Pack(svx::Kind::Blocks, 0, 0, 0, blocks.data(), blocks.size(), nullptr);
+    return svx::Build("PERICLES", h, {s});
+}
+
 // save_game_load: reads the blocks as the game does (save_load clears the extra records first, 0x50d723), then
-// 0x50e66f, where save_svx puts the extra records in.
+// 0x50e66f, where save_svx puts the extra records in. Of a colony, asked with the parent city, the rest of the file (at
+// most 500,000 bytes) then becomes parent.dat (0x50e698).
 std::string g_loaded;
-int __cdecl SaveLoad(const char *path, int)
+bool g_parentDatLocked = false; // it cannot write parent.dat, and does not say so
+int __cdecl SaveLoad(const char *path, int parent)
 {
     g_loaded = path;
     const std::vector<unsigned char> f = Get(path);
-    if (f.size() < 8 + 300 * 20) {
+    size_t head = 8 + 300 * 20;
+    const size_t blocks = kBuildingTable.count * kBuildingTable.size;
+    if (f.size() < head) {
         return 1;
     }
+    if (f[8 + 20 * 9 + 12] != 0) {
+        head += kScenarioSize; // its scenario: the tests set the mission themselves
+    }
     zeus_load_blocks(0);
-    std::memcpy(Building(0), f.data() + 8 + 300 * 20, kBuildingTable.count * kBuildingTable.size);
+    std::memcpy(Building(0), f.data() + head, std::min(blocks, f.size() - head));
     zeus_svx_after_blocks();
+    if ((parent & 0xff) != 0 && *kMission - 1 >= 10 && !g_parentDatLocked) {
+        const size_t from = std::min(head + blocks, f.size());
+        Put("parent.dat", std::vector<unsigned char>(f.begin() + from, f.begin() + std::min(f.size(), from + 500000)));
+    }
     return 0;
+}
+
+// Our messages since the last call, with a '|' between two.
+std::string Told()
+{
+    return std::exchange(g_told, std::string());
+}
+bool ToldParentNotSaved()
+{
+    using namespace core::ui::notice;
+    return Told() == std::string(kParentNotSaved) + "|" + kParentStayHere;
 }
 
 int g_warning = -1, g_warnings = 0;
@@ -135,6 +196,12 @@ void __cdecl WarningShow(int id, int, int)
 {
     g_warning = id;
     ++g_warnings;
+}
+
+// adventure_final: the game found no "*.sav" in the player's folder.
+void __cdecl AdventureFinal()
+{
+    *kAnySaves = 0;
 }
 
 int g_routeGiven = 0;
@@ -168,6 +235,76 @@ bool IsLargerCity()
            At<unsigned short>(kBuildingListTable)[4000] == 4000 && Building(3999)[0] == 1;
 }
 
+// --- the parent city's file
+
+const char kGameHome[] = "parent.dat", kOurHome[] = "parent.svc";
+constexpr int kCityByte = 10; // the building whose first byte tells the cities apart (in the first 500,000 bytes)
+constexpr DWORD kAfterColony = 0x52d4a5, kAfterMission = 0x52d2e0; // where the game's two writes of it return to
+
+void ClearHomes()
+{
+    for (const char *name : {kGameHome, kOurHome}) {
+        for (const char *tail : {"", ".bak", ".part", ".tmp"}) {
+            const std::string p = std::string(name) + tail;
+            RemoveDirectoryA(p.c_str());
+            DeleteFileA(p.c_str());
+        }
+    }
+}
+
+bool NoHomeLeftovers()
+{
+    for (const char *name : {kGameHome, kOurHome}) {
+        for (const char *tail : {".part", ".tmp"}) {
+            if (rp::Exists(std::string(name) + tail)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void SetTime(const std::string &path, int secondsFromNow)
+{
+    FILETIME now{};
+    GetSystemTimeAsFileTime(&now);
+    ULARGE_INTEGER t{};
+    t.LowPart = now.dwLowDateTime;
+    t.HighPart = now.dwHighDateTime;
+    t.QuadPart += static_cast<LONGLONG>(secondsFromNow) * 10000000;
+    const FILETIME ft{t.LowPart, t.HighPart};
+    const HANDLE h = CreateFileA(path.c_str(), FILE_WRITE_ATTRIBUTES, 7, nullptr, OPEN_EXISTING, 0, nullptr);
+    SetFileTime(h, nullptr, nullptr, &ft);
+    CloseHandle(h);
+}
+
+// A city of the game's size, told from others by one byte, as the game's own save.
+std::vector<unsigned char> GameCity(unsigned char which)
+{
+    zeus_load_blocks(0);
+    *kHighestBuildingEver = 100;
+    Building(kCityByte)[0] = which;
+    const int mission = *kMission;
+    *kMission = 1;
+    SaveWrite("test_save_svx_tmp\\city.tmpsave", 0);
+    *kMission = mission;
+    const std::vector<unsigned char> v = Get("test_save_svx_tmp\\city.tmpsave");
+    DeleteFileA("test_save_svx_tmp\\city.tmpsave");
+    return v;
+}
+
+using Game2_fn = int(__cdecl *)(const char *, int);
+
+// The parent city the game gets when it asks for it, by that byte (0: none came in).
+int HomeRead(Game2_fn load)
+{
+    zeus_load_blocks(0);
+    *kHighestBuildingEver = 100;
+    Building(kCityByte)[0] = 0;
+    g_loaded.clear();
+    return load(kGameHome, 0) == 0 ? Building(kCityByte)[0] : 0;
+}
+
 bool NoLeftovers(const std::string &name)
 {
     for (const char *tail : {".part", ".tmp", ".svx.part", ".svx.tmp"}) {
@@ -178,17 +315,462 @@ bool NoLeftovers(const std::string &name)
     return true;
 }
 
+// Every way the parent city's file is written and read: which file there is after it, and which city the game gets.
+void ParentCityFiles(Game2_fn save, Game2_fn load)
+{
+    const std::string dir = kDir, sav = dir + "h.sav", larger = dir + "h.svx";
+    const int mission = *kMission;
+    std::string why;
+    svx::File f;
+    auto city = [](unsigned char which) {
+        Fresh();
+        Building(kCityByte)[0] = which;
+    };
+    auto put = [&](const char *path, const std::vector<unsigned char> &bytes, int seconds) {
+        Put(path, bytes);
+        SetTime(path, seconds);
+    };
+    auto is = [](const char *path) { return svx::IsOurs(Get(path).data(), std::min<size_t>(Get(path).size(), 12), kMark); };
+    auto off = [&] { // our reader and writer off after a fault (that save is not written)
+        city(1);
+        *kMission = 1;
+        rp::SetFailForTest(rp::Step::Fault);
+        save((dir + "x.sav").c_str(), 1);
+        rp::SetFailForTest(rp::Step::None);
+    };
+    const std::vector<unsigned char> home20 = GameCity(20), home21 = GameCity(21), home22 = GameCity(22);
+    ClearHomes();
+    bool ok;
+    int r;
+
+    // A mission won: the parent city written.
+    *kMission = 1;
+    put(kGameHome, home20, -100);
+    city(30);
+    r = save(kGameHome, 0);
+    const std::vector<unsigned char> first = Get(kOurHome);
+    ok = r == 0 && is(kOurHome) && !rp::Exists(kGameHome) && Get("parent.dat.bak") == home20 && NoHomeLeftovers();
+    g_check(ok && HomeRead(load) == 30 && g_loaded == "parent.svc.part" && NoHomeLeftovers(),
+            "svx home: written as parent.svc; the game's parent.dat becomes parent.dat.bak; the game gets it back");
+    city(31);
+    r = save(kGameHome, 0);
+    g_check(r == 0 && Get("parent.svc.bak") == first && HomeRead(load) == 31 && !rp::Exists(kGameHome),
+            "svx home: written again: the one before is parent.svc.bak");
+
+    // Failing writes: the one there is stays, whichever it is.
+    for (const char *there : {kOurHome, kGameHome}) {
+        ClearHomes();
+        put(there, there == kOurHome ? first : home20, -100);
+        const std::vector<unsigned char> before = Get(there);
+        ok = true;
+        for (rp::Step step : {rp::Step::Part, rp::Step::Create, rp::Step::Write, rp::Step::Flush, rp::Step::ReadBack,
+                              rp::Step::Replace}) {
+            city(32);
+            rp::SetFailForTest(step);
+            r = save(kGameHome, 0);
+            rp::SetFailForTest(rp::Step::None);
+            // The one there is of an earlier mission: not read in this run (the city just won stays in memory).
+            ok = ok && r == 1 && Get(there) == before && NoHomeLeftovers() && HomeRead(load) == 0 && g_loaded.empty();
+            save_svx::SetOnForTest(); // the game started again
+            ok = ok && HomeRead(load) == (there == kOurHome ? 30 : 20);
+        }
+        g_check(ok, there == kOurHome ? "svx home: a write that fails at any step: parent.svc as it was, nothing left over"
+                                      : "svx home: a write that fails at any step: parent.dat as it was, nothing left over");
+    }
+
+    ClearHomes();
+    put(kOurHome, first, -100);
+    city(32);
+    g_faultAfterWrite = true;
+    r = save(kGameHome, 0);
+    g_faultAfterWrite = false;
+    save_svx::SetOnForTest();
+    g_check(r == 1 && Get(kOurHome) == first && NoHomeLeftovers() && HomeRead(load) == 30, // (the game started again)
+            "svx home: a fault while the game writes: parent.svc as it was, nothing left over");
+
+    // Which one is read.
+    struct Which {
+        const char *what;
+        const std::vector<unsigned char> *game;
+        int gameTime;
+        const std::vector<unsigned char> *ours;
+        int oursTime;
+        int expect;
+        const char *file;
+    };
+    city(33);
+    ClearHomes();
+    save(kGameHome, 0);
+    const std::vector<unsigned char> ours33 = Get(kOurHome);
+    const Which kWhich[] = {
+        {"svx home: only the game's parent.dat: it", &home20, 0, nullptr, 0, 20, "parent.dat"},
+        {"svx home: only parent.dat, in our format: it", &ours33, 0, nullptr, 0, 33, "parent.dat.part"},
+        {"svx home: only parent.svc: it", nullptr, 0, &ours33, 0, 33, "parent.svc.part"},
+        {"svx home: only parent.svc, holding the game's format: it", nullptr, 0, &home21, 0, 21, "parent.svc"},
+        {"svx home: both, of the same second: parent.svc", &home20, -50, &ours33, -50, 33, "parent.svc.part"},
+        {"svx home: both, parent.svc newer: it", &home20, -50, &ours33, -40, 33, "parent.svc.part"},
+        {"svx home: both, parent.dat newer: it", &home20, -40, &ours33, -50, 20, "parent.dat"},
+    };
+    for (const Which &w : kWhich) {
+        ClearHomes();
+        if (w.game) {
+            put(kGameHome, *w.game, w.gameTime);
+        }
+        if (w.ours) {
+            put(kOurHome, *w.ours, w.oursTime);
+        }
+        g_check(HomeRead(load) == w.expect && g_loaded == w.file && NoHomeLeftovers(), w.what);
+    }
+
+    // A colony saved and read as .svx.
+    *kMission = 12;
+    ClearHomes();
+    put(kOurHome, ours33, -50);
+    put(kGameHome, home20, -60);
+    city(40);
+    r = save(sav.c_str(), 1);
+    const std::vector<unsigned char> colony33 = Get(larger);
+    ClearHomes();
+    put(kGameHome, home22, 60); // of another adventure, and by its time newer than anything
+    r += load(sav.c_str(), 1);
+    ok = r == 0 && Building(kCityByte)[0] == 40 && Get(kOurHome) == ours33 && !rp::Exists(kGameHome) &&
+         Get("parent.dat.bak") == home22 && NoHomeLeftovers();
+    g_check(ok && HomeRead(load) == 33, "svx home: a colony's .svx carries parent.svc (not an older parent.dat); reading it "
+                                        "writes parent.svc, another adventure's parent.dat becomes .bak");
+    ClearHomes();
+    put(kOurHome, ours33, -60);
+    put(kGameHome, home20, -50);
+    city(41);
+    r = save(sav.c_str(), 1);
+    const std::vector<unsigned char> colony20 = Get(larger);
+    ClearHomes();
+    r += load(sav.c_str(), 1);
+    ok = r == 0 && Get(kOurHome) == home20 && !rp::Exists(kGameHome);
+    g_check(ok && HomeRead(load) == 20 && g_loaded == kOurHome,
+            "svx home: a colony with the game's parent.dat: carried whole; reading it writes parent.svc as it was");
+    // Its parent city cannot be written: nothing read, nothing changed.
+    ClearHomes();
+    put(kOurHome, home21, -50);
+    CreateDirectoryA("parent.svc.tmp", nullptr);
+    city(42);
+    g_loaded.clear();
+    Told();
+    r = load(sav.c_str(), 1);
+    RemoveDirectoryA("parent.svc.tmp");
+    ok = r == 1 && g_loaded.empty() && Building(kCityByte)[0] == 42 && Get(kOurHome) == home21 && !rp::Exists(larger + ".part");
+    g_check(ok && Told() == core::ui::notice::kSaveDiskFull && HomeRead(load) == 21,
+            "svx home: a colony's .svx whose parent city cannot be written: not read, the city and the files as they were");
+
+    // A colony's .sav: the game writes parent.dat itself.
+    std::vector<unsigned char> colonySav = GameCity(43);
+    colonySav.insert(colonySav.end(), home20.begin(), home20.end());
+    const std::vector<unsigned char> carried20(home20.begin(), home20.begin() + std::min<size_t>(home20.size(), 500000));
+    DeleteFileA(larger.c_str());
+    Put(sav, colonySav);
+    for (int second = 0; second < 2; ++second) { // ours older, and ours by its time newer (as of the same second)
+        ClearHomes();
+        put(kOurHome, ours33, second ? 60 : -50);
+        r = load(sav.c_str(), 1);
+        ok = r == 0 && Building(kCityByte)[0] == 43 && Get(kGameHome) == carried20 && !rp::Exists(kOurHome) &&
+             Get("parent.svc.bak") == ours33;
+        g_check(ok && HomeRead(load) == 20,
+                second ? "svx home: ... also when parent.svc is newer by its time"
+                       : "svx home: a colony's .sav: its parent city counts, another adventure's parent.svc becomes .bak");
+    }
+    ClearHomes();
+    put(kOurHome, ours33, 60);
+    CreateDirectoryA("parent.svc.bak", nullptr); // it cannot be renamed
+    r = load(sav.c_str(), 1);
+    ok = r == 0 && rp::Exists(kOurHome);
+    g_check(ok && HomeRead(load) == 20, "svx home: ... and when parent.svc cannot be renamed, it is not the one read");
+    // Loads after which parent.svc still counts.
+    ClearHomes();
+    put(kOurHome, ours33, -50);
+    ok = load((dir + "none.sav").c_str(), 1) != 0 && Get(kOurHome) == ours33;
+    ok = load(sav.c_str(), 0) == 0 && Get(kOurHome) == ours33 && ok;
+    *kMission = 2;
+    ok = load(sav.c_str(), 1) == 0 && Get(kOurHome) == ours33 && ok;
+    g_check(ok && HomeRead(load) == 33, "svx home: a .sav that is not there, read without its parent city, or not a colony's: parent.svc stays");
+
+    // The parent city written while the game's parent.dat cannot be renamed.
+    ClearHomes();
+    *kMission = 1;
+    put(kGameHome, home20, 60);
+    CreateDirectoryA("parent.dat.bak", nullptr);
+    city(34);
+    r = save(kGameHome, 0);
+    g_check(r == 0 && rp::Exists(kGameHome) && HomeRead(load) == 34,
+            "svx home: written while parent.dat cannot be renamed: parent.svc is the one read");
+
+    // A parent city that is not read: the game goes on with the colony and saves it as the parent city.
+    ClearHomes();
+    std::vector<unsigned char> bad = ours33;
+    bad[bad.size() - 5] ^= 1;
+    put(kOurHome, bad, -50);
+    *kMission = 12;
+    ok = HomeRead(load) == 0 && g_loaded.empty();
+    city(44);
+    Told();
+    g_saved.clear();
+    r = save_svx::SaveForTest(kGameHome, 0, kAfterColony);
+    ok = ok && Told() == core::ui::notice::kParentNotRead;
+    g_check(ok && r == 1 && g_saved.empty() && Get(kOurHome) == bad && !rp::Exists("parent.svc.bak"),
+            "svx home: damaged: not read, and the colony is not written over it");
+    put(kOurHome, ours33, -50);
+    ok = HomeRead(load) == 33;
+    r = save_svx::SaveForTest(kGameHome, 0, kAfterColony);
+    g_check(ok && r == 0 && Get("parent.svc.bak") == ours33 && HomeRead(load) == 33,
+            "svx home: read: written back after the colony");
+    put(kOurHome, bad, -50);
+    HomeRead(load);
+    *kMission = 1;
+    city(45);
+    r = save_svx::SaveForTest(kGameHome, 0, kAfterMission);
+    g_check(r == 0 && HomeRead(load) == 45, "svx home: not read once, then a mission of a new adventure won: written");
+
+    // The city in memory stays the colony in the missions after it too, until a save is read.
+    ClearHomes();
+    put(kOurHome, bad, -50);
+    *kMission = 12;
+    HomeRead(load); // the colony won: not read
+    ok = save_svx::SaveForTest(kGameHome, 0, kAfterColony) == 1;
+    ok = HomeRead(load) == 0 && ok; // the next mission of the parent city: not read either
+    *kMission = 3;
+    ok = save_svx::SaveForTest(kGameHome, 0, kAfterMission) == 1 && Get(kOurHome) == bad && ok;
+    g_check(ok, "svx home: not read: nor written over when the mission after the colony is won");
+    Put(dir + "m.sav", GameCity(49));
+    ok = load((dir + "m.sav").c_str(), 1) == 0;
+    ok = save_svx::SaveForTest(kGameHome, 0, kAfterMission) == 0 && ok;
+    g_check(ok && HomeRead(load) == 49, "svx home: ... but after another save is read, it is written again");
+
+    // The parent city not written: a colony founded after it does not take the older one along.
+    ClearHomes();
+    put(kOurHome, ours33, -50);
+    *kMission = 2;
+    city(50);
+    rp::SetFailForTest(rp::Step::Create);
+    Told();
+    r = save(kGameHome, 0);
+    rp::SetFailForTest(rp::Step::None);
+    ok = ToldParentNotSaved();
+    g_check(ok, "svx home: could not be written: two messages, save it under a new name and do not go on");
+    ok = HomeRead(load) == 0 && ToldParentNotSaved();
+    g_check(ok, "svx home: ... and the same two when it is asked for again with that city in memory");
+    *kMission = 12;
+    city(51);
+    ok = r == 1 && save(sav.c_str(), 1) == 0 && Told() == core::ui::notice::kParentNotRead;
+    const std::vector<unsigned char> alone = Get(larger);
+    ok = ok && svx::Parse(alone.data(), alone.size(), kMark, &f, &why) == svx::Check::Ok && !(f.header.flags & svx::kHasParent);
+    ok = ok && HomeRead(load) == 0 && save_svx::SaveForTest(kGameHome, 0, kAfterColony) == 1 && Get(kOurHome) == ours33;
+    g_check(ok, "svx home: could not be written: a colony is saved without the older one, and won it is not written over it");
+    save_svx::SetOnForTest();
+    DeleteFileA(sav.c_str());
+    ok = load(sav.c_str(), 1) == 0 && Building(kCityByte)[0] == 51 && HomeRead(load) == 0 && Get(kOurHome) == ours33;
+    g_check(ok, "svx home: a colony's .svx without a parent city: another adventure's is not read for it");
+    *kMission = 1;
+    city(52);
+    ok = save(kGameHome, 0) == 0;
+    g_check(ok && HomeRead(load) == 52, "svx home: ... and a new adventure's is written and read again");
+
+    // The game cannot write parent.dat while it reads a colony's .sav: it does not say so.
+    ClearHomes();
+    put(kOurHome, ours33, -50);
+    put(kGameHome, home22, -60);
+    DeleteFileA(larger.c_str());
+    Put(sav, colonySav);
+    *kMission = 12;
+    g_parentDatLocked = true;
+    ok = load(sav.c_str(), 1) == 0;
+    g_parentDatLocked = false;
+    ok = ok && Get(kOurHome) == ours33 && Get(kGameHome) == home22 && HomeRead(load) == 0 && g_loaded.empty();
+    g_check(ok, "svx home: a colony's .sav whose parent city the game could not write: no other one is read for it");
+    save_svx::SetOnForTest();
+
+    // Another program has parent.svc open: it is not given to the game unseen.
+    ClearHomes();
+    put(kOurHome, ours33, -50);
+    {
+        const HANDLE h = CreateFileA(kOurHome, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                     OPEN_EXISTING, 0, nullptr);
+        ok = HomeRead(load) == 0 && g_loaded.empty();
+        off();
+        ok = HomeRead(load) == 0 && g_loaded.empty() && ok;
+        save_svx::SetOnForTest();
+        CloseHandle(h);
+    }
+    g_check(ok && HomeRead(load) == 33, "svx home: open in another program: not read by the game, and read once it is free");
+
+    // Only the hook that keeps ours from the game is there.
+    save_svx::SetReadsForTest(false);
+    *kMission = 1;
+    ok = HomeRead(load) == 0 && g_loaded.empty();
+    Put(larger, colony33);
+    DeleteFileA(sav.c_str());
+    ok = load(larger.c_str(), 1) == 1 && g_loaded.empty() && Get(kOurHome) == ours33 && ok;
+    save_svx::SetReadsForTest(true);
+    g_check(ok, "svx home: a hook missing: ours are kept from the game, a colony's .svx leaves the parent city as it was");
+    Put(sav, colonySav);
+
+    // Our reader and writer off after a fault.
+    for (int withOld = 0; withOld < 2; ++withOld) {
+        ClearHomes();
+        put(kOurHome, ours33, -50);
+        if (withOld) {
+            put(kGameHome, home20, -60);
+        }
+        off();
+        *kMission = 12;
+        ok = HomeRead(load) == 0 && g_loaded.empty();
+        city(46);
+        g_saved.clear();
+        r = save_svx::SaveForTest(kGameHome, 0, kAfterColony);
+        save_svx::SetOnForTest();
+        g_check(ok && r == 1 && g_saved.empty() && HomeRead(load) == 33,
+                withOld ? "svx home: ... nor is an older parent.dat read instead"
+                        : "svx home: off after a fault: parent.svc is kept from the game and the colony not written over it");
+    }
+    ClearHomes();
+    put(kOurHome, home21, -50); // the game's format
+    off();
+    ok = HomeRead(load) == 21 && g_loaded == kOurHome;
+    save_svx::SetOnForTest();
+    g_check(ok, "svx home: off after a fault: parent.svc in the game's own format is read by the game");
+    off();
+    *kMission = 12;
+    DeleteFileA(larger.c_str());
+    DeleteFileA((dir + "k.sav").c_str());
+    city(47);
+    g_saved.clear();
+    r = save((dir + "k.sav").c_str(), 1);
+    save_svx::SetOnForTest();
+    g_check(r == 1 && g_saved.empty() && !rp::Exists(dir + "k.sav"),
+            "svx home: ... but a colony is not saved by the game then: it would append parent.dat, which is not there");
+    ClearHomes();
+    const std::vector<unsigned char> small1 = SmallSave(300000, 1), small2 = SmallSave(300000, 2);
+    put(kOurHome, small1, -50);
+    put(kGameHome, small2, -60);
+    off();
+    *kMission = 12;
+    city(47);
+    g_saved.clear();
+    r = save((dir + "k.sav").c_str(), 1);
+    save_svx::SetOnForTest();
+    g_check(r == 1 && g_saved.empty() && !rp::Exists(dir + "k.sav"),
+            "svx home: ... nor when an older parent.dat is there: the game would append that one");
+    // The parent city in parent.dat, more than the game's own save of a colony can carry.
+    for (int size : {500000, 500001}) {
+        ClearHomes();
+        Put(kGameHome, SmallSave(size, 0x24));
+        off();
+        *kMission = 12;
+        city(47);
+        g_saved.clear();
+        r = save((dir + "k.sav").c_str(), 1);
+        save_svx::SetOnForTest();
+        ok = size == 500000 ? r == 0 && !g_saved.empty() : r == 1 && g_saved.empty();
+        g_check(ok, size == 500000 ? "svx home: off after a fault: a colony with a parent city of 500,000 bytes: saved by the game"
+                                   : "svx home: ... of 500,001 bytes: not saved (the game would cut it short)");
+        DeleteFileA((dir + "k.sav").c_str());
+    }
+    ClearHomes();
+    put(kOurHome, ours33, 60);
+    off();
+    *kMission = 12;
+    r = load(sav.c_str(), 1);
+    ok = r == 0 && Get(kGameHome) == carried20 && !rp::Exists(kOurHome) && HomeRead(load) == 20;
+    save_svx::SetOnForTest();
+    g_check(ok && HomeRead(load) == 20, "svx home: off after a fault: a colony's .sav: another adventure's parent.svc goes");
+    for (int cut = 0; cut < 2; ++cut) {
+        ClearHomes();
+        put(kOurHome, ours33, 60);
+        put(kGameHome, home20, -50);
+        off();
+        city(48);
+        g_cut = cut != 0;
+        g_saved.clear();
+        r = save_svx::SaveForTest(kGameHome, 0, kAfterMission);
+        g_cut = false;
+        save_svx::SetOnForTest();
+        if (cut) {
+            ok = r == 1 && Get(kOurHome) == ours33 && Get(kGameHome) == home20 && HomeRead(load) == 33;
+        }
+        else {
+            ok = r == 0 && !rp::Exists(kOurHome) && Get("parent.svc.bak") == ours33 && Get("parent.dat.bak") == home20 &&
+                 HomeRead(load) == 48;
+        }
+        g_check(ok && !g_saved.empty() && NoHomeLeftovers(),
+                cut ? "svx home: ... and when the game's file is cut short, the parent city there is stays"
+                    : "svx home: off after a fault: a mission won: the game's parent.dat counts, parent.svc becomes .bak");
+    }
+
+    ClearHomes();
+    for (const std::string &p : {sav, larger, dir + "x.sav", dir + "x.svx", dir + "m.sav"}) {
+        DeleteFileA(p.c_str());
+    }
+    *kMission = mission;
+}
+
+// file_exists, as the game's: whether the file opens. A path of 4 is not looked at: it is not there.
+int __cdecl FileExists(const char *path)
+{
+    if (path == reinterpret_cast<const char *>(4)) {
+        return 0;
+    }
+    const HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        return 0;
+    }
+    CloseHandle(h);
+    return 1;
+}
+
+// The save on the command line: what cmdline_parse takes with its two calls ours.
+void StartFile()
+{
+    const std::string dir = kDir;
+    const auto takes = [&](const char *name) { return save_svx::StartTakesForTest((dir + name).c_str()); };
+    Place(0x50a800, reinterpret_cast<void *>(&FileExists));
+    for (const char *name : {"s one.svx", "s two.sav", "s both.svx", "s both.sav", "s map.map", "s other.svc", "s.txt"}) {
+        Put(dir + name, {1});
+    }
+    g_check(takes("s one.svx") && takes("S ONE.SVX") && takes("s one.sav") && takes("S One.SAV"),
+            "svx start: a .svx is taken, and the .sav of which only the .svx is there; any case, spaces in the name");
+    g_check(takes("s two.sav") && !takes("s two.svx"), "svx start: only the .sav there: it is taken, its .svx is not");
+    g_check(takes("s both.sav") && takes("s both.svx"), "svx start: both there: either is taken");
+    g_check(!takes("s none.sav") && !takes("s none.svx") && !takes("s map.map") && !takes("s other.svc") &&
+                !takes("s other.sav") && !takes("s.txt") && !takes("s one") && !takes("s one.map"),
+            "svx start: none there, another kind of file, a name without its extension: not taken");
+    save_svx::SetLargerForTest(false);
+    g_check(takes("s one.svx") && takes("s one.sav"), "svx start: the same with the game's own counts");
+    save_svx::SetLargerForTest(true);
+
+    save_svx::SetReadsForTest(false);
+    g_check(takes("s two.sav") && takes("s both.sav") && !takes("s one.sav") && !takes("s one.svx") && !takes("s both.svx"),
+            "svx start: a hook that reading ours needs is missing: the .sav only, as the game");
+    save_svx::SetReadsForTest(true);
+    const bool bad = save_svx::StartTakesForTest(reinterpret_cast<const char *>(4));
+    g_check(!bad && takes("s two.sav") && !takes("s one.sav") && !takes("s one.svx") && !takes("s both.svx"),
+            "svx start: a fault while looking: not taken, and from then on the .sav only, as the game");
+    save_svx::SetOnForTest();
+    g_check(takes("s one.sav"), "svx start: ... until the game is started again");
+    for (const char *name : {"s one.svx", "s two.sav", "s both.svx", "s both.sav", "s map.map", "s other.svc", "s.txt"}) {
+        DeleteFileA((dir + name).c_str());
+    }
+}
+
 } // namespace
 
 void SvxFiles(void (*check)(bool ok, const char *what))
 {
     g_check = check;
+    core::diag::InstallExceptionLog(); // the guard catches the fault of the fallback's test, as in the DLL
     int n = 0;
     const Detour *list = larger_tables::Detours(&n);
-    const auto save = DetourOf<int(__cdecl *)(const char *, int)>(list, n, 0x50e2c0);
     const auto routeSlot = DetourOf<int(__cdecl *)(int, int *)>(list, n, 0x4cc650);
     const Detour *svxList = save_svx::Detours(&n);
+    const auto save = DetourOf<int(__cdecl *)(const char *, int)>(svxList, n, 0x50e2c0);
     const auto load = DetourOf<int(__cdecl *)(const char *, int)>(svxList, n, 0x50e610);
+    const auto adventureFinal = DetourOf<void(__cdecl *)()>(svxList, n, 0x4fdef0);
     Place(0x50e2c0, reinterpret_cast<void *>(&SaveWrite));
     Place(0x50e610, reinterpret_cast<void *>(&SaveLoad));
     Place(0x5231e0, reinterpret_cast<void *>(&WarningShow));
@@ -233,7 +815,7 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     std::memset(Building(4000), 0, kBuildingTable.size);
     Figure(2000)[0xe] = 0;
     Owner(1000) = 0;
-    g_check(larger_tables::Count().Any() == false && larger_tables::Decide(0) == larger_tables::Fit::Larger,
+    g_check(larger_tables::Count().Any() == false && larger_tables::Ever() == larger_tables::Fit::Larger,
             "svx: a city read from .svx stays larger with every extra record empty again");
 
     // The save window's line for it.
@@ -252,6 +834,50 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     save_svx::Classify(larger, &e);
     g_check(ok && !e.openable && e.note == core::ui::notice::kSaveDamaged,
             "svx: the save window's line: readable; the larger tables off; a size that does not match: damaged");
+    // Another program has it open: neither listed as damaged nor read, and told as such.
+    {
+        const HANDLE held = CreateFileA(larger.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        e.openable = true;
+        e.size += 1;
+        save_svx::Classify(larger, &e);
+        g_loaded.clear();
+        Told();
+        r = load(larger.c_str(), 0);
+        CloseHandle(held);
+        g_check(!e.openable && e.note == core::ui::notice::kSaveInUse && r == 1 && g_loaded.empty() &&
+                    Told() == core::ui::notice::kSaveInUse,
+                "svx: open in another program: the window's line and the message say so, not \"damaged\"");
+    }
+    // The file for the game's reader cannot be written.
+    CreateDirectoryA((larger + ".part").c_str(), nullptr);
+    g_loaded.clear();
+    r = load(larger.c_str(), 0);
+    RemoveDirectoryA((larger + ".part").c_str());
+    g_check(r == 1 && g_loaded.empty() && Told() == core::ui::notice::kSaveDiskFull,
+            "svx: a file the reading needs cannot be written: told that the disk may be full");
+    // More than the larger tables hold: only a newer version writes that.
+    {
+        const std::vector<unsigned char> was = Get(larger);
+        svx::File big;
+        svx::Parse(was.data(), was.size(), kMark, &big, &why);
+        svx::Header head = big.header;
+        head.highest[0] = kBuildingTable.Count();
+        const std::vector<unsigned char> blocks(big.sections[0].data, big.sections[0].data + big.sections[0].size);
+        Put(larger, svx::Build("PERICLES", head,
+                               {svx::Pack(svx::Kind::Blocks, 0, 0, 0, blocks.data(), blocks.size(), nullptr)}));
+        e.openable = true;
+        e.size = Get(larger).size();
+        save_svx::Classify(larger, &e);
+        r = load(larger.c_str(), 0);
+        ok = !e.openable && e.note == core::ui::notice::kSaveFromNewerVersion && r == 1 &&
+             Told() == core::ui::notice::kSaveFromNewerVersion;
+        save_svx::SetLargerForTest(false);
+        r = load(larger.c_str(), 0);
+        ok = ok && r == 1 && Told() == core::ui::notice::kSaveNeedsLargerLimits;
+        save_svx::SetLargerForTest(true);
+        Put(larger, was);
+        g_check(ok, "svx: numbers past the larger tables: from a newer version; without them: too large now");
+    }
 
     // Damaged: nothing read, the city as it was.
     const std::vector<unsigned char> good = Get(larger);
@@ -262,7 +888,8 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     Building(3999)[0] = 0x77;
     g_loaded.clear();
     r = load(sav.c_str(), 0);
-    g_check(r == 1 && g_loaded.empty() && Building(3999)[0] == 0x77 && Building(4000)[0] == 0,
+    g_check(r == 1 && g_loaded.empty() && Building(3999)[0] == 0x77 && Building(4000)[0] == 0 &&
+                Told() == core::ui::notice::kSaveDamaged,
             "svx: a damaged .svx is not read and the city stays as it was");
     Put(larger, good);
 
@@ -274,7 +901,8 @@ void SvxFiles(void (*check)(bool ok, const char *what))
         rp::SetFailForTest(rp::Step::None);
         const std::string what = std::string("svx: the write fails at ") + rp::StepName(step) +
                                  ": not saved, the old .svx as it was, nothing left over";
-        g_check(r == 1 && Get(larger) == good && NoLeftovers("c"), what.c_str());
+        g_check(r == 1 && Get(larger) == good && NoLeftovers("c") && Told() == core::ui::notice::kGameNotSaved,
+                what.c_str());
     }
     MakeLarger();
     g_cut = true;
@@ -314,13 +942,55 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     g_check(ok && g_loaded == larger + ".part" && IsLargerCity(),
             "svx: both there: the newer .sav read; the save window's choice of the .svx goes first");
 
-    // A small city saved under the name: its .svx goes.
+    // A small city saved under the name: a .svx too, not marked; the .sav of a fixed name goes.
     Fresh();
+    Put(sav, {1, 2, 3});
     r = save(sav.c_str(), 1);
-    g_check(r == 0 && g_saved == sav && g_savedParent == 1 && !rp::Exists(larger) && rp::Exists(sav),
-            "svx: a city of the game's size is saved by the game as before; the .svx of a fixed name goes");
+    file = Get(larger);
+    ok = r == 0 && g_saved == larger + ".part" && g_savedParent == 0 && !rp::Exists(sav) &&
+         svx::Parse(file.data(), file.size(), kMark, &f, &why) == svx::Check::Ok && f.header.flags == 0 &&
+         f.header.highest[0] == 0 && f.header.highest[1] == 0 && f.header.highest[2] == 0;
+    g_check(ok, "svx: a city of the game's size is saved as .svx too, not marked as larger; the .sav of a fixed name "
+                "goes");
+    // Reading it: the city is not larger after it.
+    MakeLarger(); // the city in memory had extra records: the load clears them
+    r = load(sav.c_str(), 0);
+    g_check(r == 0 && g_loaded == larger + ".part" && larger_tables::Ever() == larger_tables::Fit::Fits &&
+                Building(4000)[0] == 0,
+            "svx: a .svx not marked as larger reads back as a city of the game's size");
 
-    // A colony carries its parent city whole; reading it writes parent.dat back.
+    // Our writer off after a fault: the save that faults is not written; after it, a city of the game's size is the
+    // game's own .sav (the .svx of the name stays), a larger one is not saved.
+    {
+        const std::vector<unsigned char> before = Get(larger);
+        Fresh();
+        rp::SetFailForTest(rp::Step::Fault);
+        g_saved.clear();
+        r = save(sav.c_str(), 1);
+        rp::SetFailForTest(rp::Step::None);
+        ok = r == 1 && Get(larger) == before && !rp::Exists(sav) && NoLeftovers("c");
+        g_check(ok, "svx: a fault in our writer: that save is not written, the old file as it was");
+        r = save(sav.c_str(), 1);
+        ok = r == 0 && g_saved == sav && g_savedParent == 1 && rp::Exists(sav) && Get(larger) == before;
+        g_check(ok, "svx: after it, a city of the game's size is saved by the game as .sav; the .svx stays");
+        DeleteFileA(sav.c_str());
+        MakeLarger();
+        g_saved.clear();
+        r = save(sav.c_str(), 1);
+        g_check(r == 1 && g_saved.empty() && !rp::Exists(sav) && Get(larger) == before,
+                "svx: after it, a larger city is not saved at all (the game's own save would cut it short)");
+        Told();
+        g_loaded.clear();
+        r = load(larger.c_str(), 0);
+        g_check(r == 1 && g_loaded.empty() && Told() == core::ui::notice::kSaveRestart,
+                "svx: after it, a .svx is not read: told to restart the game");
+        save_svx::SetOnForTest();
+    }
+
+    ParentCityFiles(save, load);
+    StartFile();
+
+    // A colony carries its parent city whole; reading it writes it back, as parent.svc.
     *kMission = 12;
     const std::vector<unsigned char> parent(700000, 0x5a);
     Put("parent.dat", parent);
@@ -332,10 +1002,11 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     DeleteFileA("parent.dat");
     Fresh();
     r = load(sav.c_str(), 1);
-    g_check(ok && r == 0 && Get("parent.dat") == parent && IsLargerCity(),
-            "svx: a colony's .svx holds its parent city whole (700,000 bytes) and reading it writes parent.dat");
-    // parent.dat in this format: a colony of the game's size is saved as .svx too, and parent.dat's next write keeps
-    // a .bak.
+    g_check(ok && r == 0 && Get("parent.svc") == parent && IsLargerCity(),
+            "svx: a colony's .svx holds its parent city whole (700,000 bytes) and reading it writes parent.svc");
+    DeleteFileA("parent.svc");
+    // parent.dat in this format: a colony of the game's size is saved as .svx too, and the next write of the parent
+    // city goes to parent.svc.
     Fresh();
     Put("parent.dat", file);
     r = save(sav.c_str(), 1);
@@ -343,33 +1014,230 @@ void SvxFiles(void (*check)(bool ok, const char *what))
             "svx: a colony whose parent city is in this format is saved as .svx");
     MakeLarger();
     r = save("parent.dat", 0);
-    g_check(r == 0 && Get("parent.dat.bak") == file && svx::IsOurs(Get("parent.dat").data(), 12, kMark),
-            "svx: parent.dat keeps its name; the one it replaces is kept as parent.dat.bak");
-    for (const char *p : {"parent.dat", "parent.dat.bak"}) {
-        DeleteFileA(p);
+    g_check(r == 0 && Get("parent.dat.bak") == file && !rp::Exists("parent.dat") &&
+                svx::IsOurs(Get("parent.svc").data(), 12, kMark),
+            "svx: parent.dat in this format becomes parent.dat.bak when parent.svc is written");
+    // Our writer off after a fault, a colony whose parent city is ours: not saved (the game's own save would carry a
+    // parent city it cannot read).
+    {
+        Fresh();
+        const std::vector<unsigned char> before = Get(larger), parentBefore = Get("parent.svc");
+        rp::SetFailForTest(rp::Step::Fault);
+        r = save(sav.c_str(), 1);
+        rp::SetFailForTest(rp::Step::None);
+        g_saved.clear();
+        const int again = save(sav.c_str(), 1);
+        ok = r == 1 && again == 1 && g_saved.empty() && !rp::Exists(sav) && Get(larger) == before &&
+             Get("parent.svc") == parentBefore;
+        g_check(ok, "svx: after a fault, a colony whose parent city is in this format is not saved");
+        save_svx::SetOnForTest();
     }
+    // A hook the larger tables need is missing: no save at all, the game's writer not called.
+    {
+        MakeLarger();
+        const std::vector<unsigned char> before = Get(larger);
+        save_svx::SetWritableForTest(false);
+        g_saved.clear();
+        r = save(sav.c_str(), 1);
+        Fresh();
+        const int small = save(sav.c_str(), 1);
+        save_svx::SetWritableForTest(true);
+        g_check(r == 1 && small == 1 && g_saved.empty() && Get(larger) == before && !rp::Exists(sav),
+                "svx: a hook the larger tables need is missing: nothing is saved and the game's writer is not called");
+    }
+    ClearHomes();
     *kMission = mission;
 
-    // Without the larger tables: a .svx never reaches the game; a .sav is the game's as before (not swapped for the
-    // .svx of the same name).
+    // Without the larger tables: a .svx of a city that was larger never reaches the game; one of a city of the game's
+    // size is read; saves are .svx too.
+    MakeLarger();
+    save(sav.c_str(), 1);
     save_svx::SetLargerForTest(false);
     Fresh();
     Building(3999)[0] = 0x66;
     g_loaded.clear();
     r = load(larger.c_str(), 0);
     ok = r == 1 && g_loaded.empty() && Building(3999)[0] == 0x66 && rp::Exists(larger) && !rp::Exists(sav);
+    e.openable = true;
+    e.size = Get(larger).size();
+    save_svx::Classify(larger, &e);
+    g_check(ok && !e.openable && e.note == core::ui::notice::kSaveNeedsLargerLimits,
+            "svx: without the larger tables a .svx marked as larger is not read, and listed as needing them");
+    Fresh();
+    Building(3999)[0] = 0x22;
+    r = save(sav.c_str(), 1);
+    file = Get(larger);
+    ok = r == 0 && svx::Parse(file.data(), file.size(), kMark, &f, &why) == svx::Check::Ok && f.header.flags == 0;
+    Building(3999)[0] = 0x66;
     g_loaded.clear();
-    load(sav.c_str(), 0);
-    g_check(ok && g_loaded == sav, "svx: without the larger tables a .svx is not read; c.sav goes to the game as it is");
+    r = load(sav.c_str(), 0);
+    ok = ok && r == 0 && g_loaded == larger + ".part" && Building(3999)[0] == 0x22;
+    e.openable = true;
+    e.note.clear();
+    e.size = file.size();
+    save_svx::Classify(larger, &e);
+    g_check(ok && e.openable && e.note.empty(),
+            "svx: without the larger tables a city of the game's size is saved as .svx and read back");
     save_svx::SetLargerForTest(true);
+
+    // Back at the adventure's screen: the game found no "*.sav"; the player's .svx counts as a save.
+    {
+        kPlayer.ptr()[0] = 't';
+        kPlayer.ptr()[1] = 0;
+        const std::string folder = "save\\t\\";
+        CreateDirectoryA("save", nullptr);
+        CreateDirectoryA(folder.c_str(), nullptr);
+        Place(0x4fdef0, reinterpret_cast<void *>(&AdventureFinal));
+        adventureFinal();
+        ok = *kAnySaves == 0;
+        Put(folder + "x.svx.tmp", {1});
+        adventureFinal();
+        ok = ok && *kAnySaves == 0;
+        Put(folder + "x.svx", {1});
+        adventureFinal();
+        g_check(ok && *kAnySaves == 1, "svx: the adventure's screen counts a player's .svx (not a .svx.tmp) as a save");
+        // Deleting the player: our files go with the game's, then the folder.
+        Put(folder + "y-old1.svx", {1});
+        Put(folder + "z.svx.part", {1});
+        Put(folder + "keep.txt", {1});
+        const BOOL removed = save_svx::RemoveFolderForTest(folder.substr(0, folder.size() - 1).c_str());
+        ok = !removed && !rp::Exists(folder + "x.svx") && !rp::Exists(folder + "x.svx.tmp") &&
+             !rp::Exists(folder + "y-old1.svx") && !rp::Exists(folder + "z.svx.part") && rp::Exists(folder + "keep.txt");
+        DeleteFileA((folder + "keep.txt").c_str());
+        g_check(ok && save_svx::RemoveFolderForTest(folder.substr(0, folder.size() - 1).c_str()) &&
+                    !rp::Exists(folder + "keep.txt"),
+                "svx: deleting a player deletes our files in the folder (not others), then the folder");
+        RemoveDirectoryA(folder.c_str());
+        RemoveDirectoryA("save");
+        kPlayer.ptr()[0] = 0;
+    }
+
+    // The export: the bytes the game itself writes for the city, by the fallback's path (the game's own writer).
+    {
+        using X = core::options::save_host::Exportable;
+        std::vector<unsigned char> out;
+        // The game's own save of the same city: our writer off after a fault (that save not written, the next one the
+        // game's own).
+        auto gameSave = [&](std::vector<unsigned char> *bytes) {
+            DeleteFileA(sav.c_str());
+            rp::SetFailForTest(rp::Step::Fault);
+            save(sav.c_str(), 1);
+            rp::SetFailForTest(rp::Step::None);
+            const int r = save(sav.c_str(), 1);
+            save_svx::SetOnForTest();
+            *bytes = Get(sav);
+            DeleteFileA(sav.c_str());
+            return r == 0 && !bytes->empty();
+        };
+        *kMission = 1;
+        Fresh();
+        Building(3999)[0] = 0x31;
+        save(sav.c_str(), 1);
+        const std::vector<unsigned char> small = Get(larger);
+        std::vector<unsigned char> game;
+        ok = gameSave(&game);
+        g_check(ok && save_svx::ExportFromForTest(small, &out, &why) == X::Yes && out == game &&
+                    save_svx::ExportCheck(larger) == X::Yes,
+                "svx export: a city of the game's size: the game's own save of it, byte by byte");
+        std::vector<unsigned char> fromDisk;
+        g_check(save_svx::ExportBytes(larger, &fromDisk, &why) && fromDisk == game, "svx export: ... read from the file");
+        MakeLarger();
+        save(sav.c_str(), 1);
+        g_check(save_svx::ExportFromForTest(Get(larger), &out, &why) == X::WentPast &&
+                    save_svx::ExportCheck(larger) == X::WentPast,
+                "svx export: a city marked as past the game's counts: not exported");
+        // Not marked, but with records past the counts or a highest number past them (another writer): not exported.
+        {
+            svx::File pf;
+            svx::Parse(small.data(), small.size(), kMark, &pf, &why);
+            std::vector<unsigned char> blocks(pf.sections[0].data, pf.sections[0].data + pf.sections[0].size);
+            std::vector<unsigned char> rec(kBuildingTable.size, 1);
+            svx::Header h;
+            const std::vector<svx::Section> secs = {
+                svx::Pack(svx::Kind::Blocks, 0, 0, 0, blocks.data(), blocks.size(), nullptr),
+                svx::Pack(svx::Kind::Records, 35, kBuildingTable.size, kBuildingTable.count, rec.data(), rec.size(),
+                          nullptr)};
+            const X withRecords = save_svx::ExportFromForTest(svx::Build("PERICLES", h, secs), &out, &why);
+            h.highest[1] = kFigureTable.count;
+            const X highest = save_svx::ExportFromForTest(svx::Build("PERICLES", h, {secs[0]}), &out, &why);
+            std::vector<unsigned char> bad = small;
+            bad[bad.size() - 5] ^= 1;
+            g_check(withRecords == X::WentPast && highest == X::WentPast &&
+                        save_svx::ExportFromForTest(bad, &out, &why) == X::Damaged &&
+                        save_svx::ExportFromForTest(game, &out, &why) == X::Damaged,
+                    "svx export: records or a number past the counts: not; damaged, or not ours: not");
+        }
+
+        // A colony: its parent city after its blocks, as the game's own save of it.
+        *kMission = 12;
+        struct Case {
+            const char *what;
+            std::vector<unsigned char> parentFile; // parent.dat when the colony is saved as .svx
+            std::vector<unsigned char> gameParent; // ... when the game's own save is made (its blocks)
+            X expect;
+        };
+        const std::vector<unsigned char> home = SmallSave(300000, 0x21), edge = SmallSave(500000, 0x22),
+                                         over = SmallSave(500001, 0x23);
+        const Case cases[] = {
+            {"svx export: a colony, parent.dat the game's own: the game's own save of it", home, home, X::Yes},
+            {"svx export: a colony, parent.dat ours: its blocks after the colony's, as the game's own save", Ours(home, 0),
+             home, X::Yes},
+            {"svx export: a colony whose parent city's blocks are 500,000 bytes: exported", Ours(edge, 0), edge, X::Yes},
+            {"svx export: ... 500,001 bytes: not (the game's own save carries 500,000)", Ours(over, 0), over,
+             X::HomeTooLarge},
+            {"svx export: ... the game's own parent.dat of 500,001 bytes: not", over, over, X::HomeTooLarge},
+            {"svx export: a colony whose parent city went past the counts: not", Ours(home, svx::kStaysLarge), home,
+             X::HomeWentPast},
+            {"svx export: a colony whose parent city is damaged: not", std::vector<unsigned char>(1000, 0x5a), home,
+             X::Damaged},
+        };
+        for (const Case &c : cases) {
+            Fresh();
+            Building(3999)[0] = 0x32;
+            Put("parent.dat", c.parentFile);
+            save(sav.c_str(), 1);
+            const std::vector<unsigned char> colony = Get(larger);
+            Put("parent.dat", c.gameParent);
+            // The game's own save of a colony whose parent city it would cut short is not made.
+            const bool made = gameSave(&game) == (c.gameParent.size() <= 500000);
+            const X got = save_svx::ExportFromForTest(colony, &out, &why);
+            g_check(made && got == c.expect && (got != X::Yes || out == game), c.what);
+        }
+        ClearHomes();
+        // Without its parent city: the scenario's block says that it is a colony, stored as it is or packed.
+        save(sav.c_str(), 1);
+        const std::vector<unsigned char> alone = Get(larger);
+        out = {1};
+        g_check(save_svx::ExportFromForTest(alone, &out, &why) == X::HomeMissing && out == std::vector<unsigned char>{1} &&
+                    save_svx::ExportCheck(larger) == X::HomeMissing && !save_svx::ExportBytes(larger, &out, &why),
+                "svx export: a colony without its parent city: not (the original game would have none to go back to)");
+        auto packed = [&](int number) {
+            std::vector<unsigned char> scenario(kScenarioSize, 0);
+            Put32(scenario, 0x650, static_cast<uint32_t>(number));
+            const svx::Section s = svx::Pack(svx::Kind::Blocks, 0, 0, 0, scenario.data(), scenario.size(), &svx::Implode);
+            std::vector<unsigned char> b(8 + 300 * 20, 0);
+            Put32(b, 0, 321);
+            Put32(b, 4, 139);
+            Put32(b, 8 + 20 * 9, 1);
+            Put32(b, 8 + 20 * 9 + 8, kScenarioSize);
+            Put32(b, 8 + 20 * 9 + 12, 1);
+            b.resize(b.size() + 4);
+            Put32(b, b.size() - 4, static_cast<uint32_t>(s.stored.size()));
+            b.insert(b.end(), s.stored.begin(), s.stored.end());
+            return s.packing == svx::Packing::Implode ? save_svx::ExportFromForTest(Ours(b, 0), &out, &why) : X::Damaged;
+        };
+        g_check(packed(11) == X::HomeMissing && packed(10) == X::Yes && packed(0) == X::Yes,
+                "svx export: ... its mission's number read from the packed block: 11 a colony, 10 and 0 not");
+        *kMission = mission;
+    }
 
     // A route past the game's numbers makes the city larger.
     Fresh();
     g_routeGiven = 999;
     int route = 0;
-    ok = routeSlot(5, &route) == 1 && route == 999 && larger_tables::Decide(0) == larger_tables::Fit::Fits;
+    ok = routeSlot(5, &route) == 1 && route == 999 && larger_tables::Ever() == larger_tables::Fit::Fits;
     g_routeGiven = 1000;
-    g_check(ok && routeSlot(5, &route) == 1 && larger_tables::Decide(0) == larger_tables::Fit::Larger,
+    g_check(ok && routeSlot(5, &route) == 1 && larger_tables::Ever() == larger_tables::Fit::Larger,
             "svx: a route number past the game's makes the city larger, even when it is given back at once");
 
     for (const char *name : {"c.sav", "c.svx"}) {

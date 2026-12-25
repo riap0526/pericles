@@ -7,10 +7,11 @@
 // original's road access function 0x4a3b40.
 //
 // Every game variable is reached through At with the game's addresses; the building's type is read through the
-// building table's current place (it may have moved). The tile arithmetic is kept in 32 bits and no tile is checked
-// against the grids' ends, as in the original (a tile below 0 is read where the original reads it). The three dwords
-// the searches leave in memory are written when and in the order the original writes them. eax is returned whole,
-// as the original leaves it; ecx, edx and the flags are not reproduced.
+// building table's current place (it may have moved), the grids by an unchecked tile at the address itself
+// (core/hook/site.h AtFixed). The tile arithmetic is kept in 32 bits and no tile is checked against the grids' ends,
+// as in the original (a tile below 0 is read where the original reads it). The three dwords the searches leave in
+// memory are written when and in the order the original writes them. eax is returned whole, as the original leaves
+// it; ecx, edx and the flags are not reproduced.
 #include "games/zeus/reimpl/tile_search.h"
 
 #include "core/hook/site.h"
@@ -27,6 +28,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -36,17 +38,27 @@ using u32 = std::uint32_t;
 using s16 = std::int16_t;
 using s32 = std::int32_t;
 
-u8 Byte(u32 address)
+// At an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u8 FixedByte(u32 address)
 {
-    return *At<volatile u8>(address);
+    return *AtFixed<volatile u8>(address);
 }
 u16 Word(u32 address)
 {
     return *At<volatile u16>(address);
 }
+u16 FixedWord(u32 address)
+{
+    return *AtFixed<volatile u16>(address);
+}
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
+}
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
 }
 void SetDword(u32 address, u32 v)
 {
@@ -107,7 +119,7 @@ int __cdecl FindBestTile(int x, int y, int kind)
     s32 best = kNothingYet; // ebp
     u32 at = table;
     for (u32 i = 0;;) {
-        u32 d = Dword(at); // 0x4a45b7
+        u32 d = FixedDword(at); // 0x4a45b7
         if (d == 0) {      // 0x4a45bb
             Branch(0);
             break;
@@ -115,7 +127,7 @@ int __cdecl FindBestTile(int x, int y, int kind)
         Branch(1);
         bool look = true;
         const u32 t = d + o;                                     // edx
-        const s32 id = static_cast<s16>(Word(t * 2u + kBuildingGrid)); // 0x4a45c4
+        const s32 id = static_cast<s16>(FixedWord(t * 2u + kBuildingGrid)); // 0x4a45c4
         if (id == 0) {                                           // 0x4a45ce
             Branch(2);
         }
@@ -149,7 +161,7 @@ int __cdecl FindBestTile(int x, int y, int kind)
         }
         if (look) {
             const u32 tile = d + o;
-            const u32 terrain = Dword(tile * 4u + kTerrainGrid); // 0x4a4609
+            const u32 terrain = FixedDword(tile * 4u + kTerrainGrid); // 0x4a4609
             if ((terrain & 0x40u) == 0) {                        // 0x4a4612
                 Branch(10);
             }
@@ -160,12 +172,12 @@ int __cdecl FindBestTile(int x, int y, int kind)
                 }
                 else {
                     Branch(13);
-                    if (S(Dword(tile * 4u + kRoutingDistanceGrid)) <= 0) { // 0x4a4621
+                    if (S(FixedDword(tile * 4u + kRoutingDistanceGrid)) <= 0) { // 0x4a4621
                         Branch(14);
                     }
                     else {
                         Branch(15);
-                        const u32 label = Byte(tile + kRegionLabels); // 0x4a4627
+                        const u32 label = FixedByte(tile + kRegionLabels); // 0x4a4627
                         s32 place = kNoPreference;
                         for (u32 j = 0;;) {
                             if (Dword(kPreferredRegions + j * kPreferredStride) == label) { // 0x4a463a
@@ -220,14 +232,14 @@ int __cdecl FindBestTile(int x, int y, int kind)
     u32 row = U(y);         // [esp + 0x14] = ecx, which holds y here
     at = table;
     for (u32 i = 0;;) {
-        const u32 d = Dword(at); // 0x4a46f3
+        const u32 d = FixedDword(at); // 0x4a46f3
         if (d == 0) {            // 0x4a46f7
             Branch(26);
             break;
         }
         Branch(27);
         const u32 t = d + o;                                       // edi
-        const s32 distance = S(Dword(t * 4u + kRoutingDistanceGrid)); // 0x4a46fc
+        const s32 distance = S(FixedDword(t * 4u + kRoutingDistanceGrid)); // 0x4a46fc
         if (distance <= 0) {                                       // 0x4a4705
             Branch(28);
         }
@@ -334,7 +346,7 @@ int __cdecl RingBestTile(int x, int y, int size, int r)
             for (;;) {
                 const u32 cell = tile; // ebp
                 u32 t = tile;          // eax
-                const s32 id = static_cast<s16>(Word(t * 2u + kBuildingGrid)); // 0x4a3896
+                const s32 id = static_cast<s16>(FixedWord(t * 2u + kBuildingGrid)); // 0x4a3896
                 if (id == 0) {                                                 // 0x4a38a6
                     Branch(12);
                 }
@@ -356,12 +368,12 @@ int __cdecl RingBestTile(int x, int y, int size, int r)
                         }
                     }
                 }
-                if ((Dword(t * 4u + kTerrainGrid) & 0x44u) != 0x40u) { // 0x4a38cf .. 0x4a38dc
+                if ((FixedDword(t * 4u + kTerrainGrid) & 0x44u) != 0x40u) { // 0x4a38cf .. 0x4a38dc
                     Branch(18);
                 }
                 else {
                     Branch(19);
-                    const u32 label = Byte(t + kRegionLabels); // 0x4a38e5
+                    const u32 label = FixedByte(t + kRegionLabels); // 0x4a38e5
                     s32 place = kNoPreference;
                     for (u32 j = 0;;) {
                         if (Dword(kPreferredRegions + j * kPreferredStride) == label) { // 0x4a38f4

@@ -7,16 +7,19 @@
 // table cases (missile_target_by_priority's tail of the distance in y), the shared part is reached here by goto, so
 // that it has one set of marks as in the original.
 //
-// Every game variable is reached through At, with the game's addresses, and the original's arithmetic on record
-// numbers is kept in 32 bits (a number outside an array reads or writes what the original reads or writes there; no
-// range check is added). Each write has the original's width and order. eax is returned as the original leaves it,
-// all 32 bits; ecx, edx and the flags are not reproduced (the call sites that could be followed do not read them).
-// The searches write their own argument slots in the original; no caller reads them after the call, so they are not reproduced. The functions of
-// the game that are still the original's are called through their addresses, and the replaced ones through the
-// addresses of their registrations.
+// Every game variable is reached through At or, where the original indexes a table that never moves with a number it
+// does not check, AtFixed (core/hook/site.h). A record of a table that can move is counted from where the table is now
+// (games/zeus/limit_tables.h). The original's arithmetic on record numbers is kept in 32 bits (a number outside an
+// array reads or writes what the original reads or writes there; no range check is added). Each write has the
+// original's width and order. eax is returned as the original leaves it, all 32 bits; ecx, edx and the flags are not
+// reproduced (the call sites that could be followed do not read them). The searches write their own argument slots in
+// the original; no caller reads them after the call, so they are not reproduced. The functions of the game that are
+// still the original's are called through their addresses, and the replaced ones through the addresses of their
+// registrations.
 #include "games/zeus/reimpl/figure_targets.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/reimpl/building_day.h"
 #include "games/zeus/reimpl/building_queries.h"
 
@@ -26,6 +29,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -40,6 +44,12 @@ u8 Byte(u32 address)
 {
     return *At<volatile u8>(address);
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u8 FixedByte(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
 u16 Word(u32 address)
 {
     return *At<volatile u16>(address);
@@ -48,9 +58,17 @@ s32 SignedWord(u32 address) // sign-extended to 32 bits
 {
     return static_cast<s16>(Word(address));
 }
+s32 FixedSignedWord(u32 address)
+{
+    return static_cast<s16>(*AtFixed<volatile u16>(address));
+}
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
+}
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
 }
 void SetByte(u32 address, u8 v)
 {
@@ -117,7 +135,7 @@ int __cdecl TowerSentryPickTarget(int figure)
         return 0;
     }
     Branch(1);
-    const u32 f = FigureRec(U(figure)) + kFigureRecords; // 0x4d0090 .. 0x4d009c
+    const u32 f = FigureRec(U(figure)) + kFigureTable; // 0x4d0090 .. 0x4d009c
     const u8 action = Byte(f + kFigureRecAction);        // 0x4d009f
     if (action == 5) {                                   // 0x4d00a5, 0x4d00a7
         Branch(2);
@@ -160,25 +178,26 @@ int __cdecl TowerSentryPickTarget(int figure)
     return 1;
 }
 
-// 0x501940 (figure, distance). Figures 1 .. 1999 in order (the loop's test is at its bottom). The company filter
-// (the searcher's company's +0x8c, not range-checked) is skipped for kind 0x3f. The kind less 0x28 (unsigned,
-// 0 .. 0x1c) goes through the bytes at 0x501c30 and the table at 0x501c18. Each case writes |dx| to 0xf1395c and
-// |dy| to 0xf13958 (the last figure looked at, not the one taken); can_launch_missile is called before a figure is
+// 0x501940 (figure, distance). The figures from 1 to the table's last in order (the loop's test is at its bottom). The
+// company filter (the searcher's company's +0x8c, not range-checked) is skipped for kind 0x3f. The kind less 0x28
+// (unsigned, 0 .. 0x1c) goes through the bytes at 0x501c30 and the table at 0x501c18. Each case writes |dx| to 0xf1395c
+// and |dy| to 0xf13958 (the last figure looked at, not the one taken); can_launch_missile is called before a figure is
 // taken, also for one it then turns down.
 int __cdecl MissileTargetByPriority(int figure, int distance)
 {
     const FigureStatFn stat = core::site::Function<FigureStatFn>(kFigureStatSite);
     const LaunchFn launch = core::reimpl::Function<LaunchFn>(kCanLaunchMissile);
-    const u32 s = FigureRec(U(figure)) + kFigureRecords; // 0x501943 .. 0x501957
+    const u32 s = FigureRec(U(figure)) + kFigureTable; // 0x501943 .. 0x501957
     SetDword(kTargetDistance, U(distance));             // 0x50195a
     const s32 y = SignedWord(s + kFigureRecTileY);       // 0x501968
     const s32 company = SignedWord(s + kFigureRecFormation); // 0x50196f
     const s32 x = SignedWord(s + kFigureRecTileX);       // 0x501976
     u32 best = 0;
     s32 bestPriority = 0;
+    const u32 count = kFigureTable.Count(); // the end 0x501bcc has, as many records as there are now
     for (u32 i = 1;;) {
         {
-            const u32 f = FigureRec(i) + kFigureRecords;
+            const u32 f = FigureRec(i) + kFigureTable;
             s32 fx = 0, fy = 0, dx = 0, dy = 0, d = 0, priority = 0;
             if (Byte(f + kFigureRecState) != 1) { // 0x50199a, 0x50199e
                 Branch(0);
@@ -202,7 +221,7 @@ int __cdecl MissileTargetByPriority(int figure, int distance)
                 }
                 else {
                     Branch(7);
-                    const s32 only = S(Dword(FormationRec(U(company)) + kFormations + kFormationTarget)); // 0x5019c7
+                    const s32 only = S(Dword(FormationRec(U(company)) + kArmyTable + kFormationTarget)); // 0x5019c7
                     if (only <= 0) {                                                                   // 0x5019ce, 0x5019d0
                         Branch(8);
                     }
@@ -473,7 +492,7 @@ int __cdecl MissileTargetByPriority(int figure, int distance)
         }
     next: // 0x501bc1
         ++i;
-        if (i < kFigureCount) { // 0x501bcc, 0x501bd6
+        if (i < count) { // 0x501bcc, 0x501bd6
             Branch(76);
             continue;
         }
@@ -485,7 +504,7 @@ int __cdecl MissileTargetByPriority(int figure, int distance)
         return 0;
     }
     Branch(79);
-    const u32 b = FigureRec(best) + kFigureRecords;  // 0x501bee .. 0x501bf6
+    const u32 b = FigureRec(best) + kFigureTable;  // 0x501bee .. 0x501bf6
     const s32 bx = SignedWord(b + kFigureRecTileX); // 0x501bf9
     const s32 by = SignedWord(b + kFigureRecTileY); // 0x501c00
     SetDword(kWalkY, U(by));                        // 0x501c07
@@ -493,20 +512,22 @@ int __cdecl MissileTargetByPriority(int figure, int distance)
     return S(best);
 }
 
-// 0x5017a0 (x, y, distance, figure). Figures 1 .. 1999 in order (the test at the loop's bottom). The searcher is not
-// left out. |dx| and |dy| are written to 0xf1395c and 0xf13958 before the company and distance tests; the distance
-// is doubled after the test against the argument; can_launch_missile is asked only by a searcher of kind 0xb.
+// 0x5017a0 (x, y, distance, figure). The figures from 1 to the table's last in order (the test at the loop's bottom).
+// The searcher is not left out. |dx| and |dy| are written to 0xf1395c and 0xf13958 before the company and distance
+// tests; the distance is doubled after the test against the argument; can_launch_missile is asked only by a searcher of
+// kind 0xb.
 int __cdecl SoldierNearestEnemy(int x, int y, int distance, int figure)
 {
     const FigureStatFn stat = core::site::Function<FigureStatFn>(kFigureStatSite);
     const LaunchFn launch = core::reimpl::Function<LaunchFn>(kCanLaunchMissile);
-    const u32 s = FigureRec(U(figure)) + kFigureRecords; // 0x5017a3 .. 0x5017bb
+    const u32 s = FigureRec(U(figure)) + kFigureTable; // 0x5017a3 .. 0x5017bb
     u32 best = 0;                                        // 0x5017b3
     SetDword(kTargetDistance, 10000);                    // 0x5017be
     const s32 company = SignedWord(s + kFigureRecFormation); // 0x5017d0
+    const u32 count = kFigureTable.Count(); // the end 0x501918 has, as many records as there are now
     for (u32 i = 1;;) {
         {
-            const u32 f = FigureRec(i) + kFigureRecords;
+            const u32 f = FigureRec(i) + kFigureTable;
             if (Byte(f + kFigureRecState) != 1) { // 0x5017e0, 0x5017e4
                 Branch(0);
                 goto next;
@@ -634,7 +655,7 @@ int __cdecl SoldierNearestEnemy(int x, int y, int distance, int figure)
                 Branch(37);
                 d = dx;
             }
-            const s32 only = S(Dword(FormationRec(U(company)) + kFormations + kFormationTarget)); // 0x5018a8 .. 0x5018b4
+            const s32 only = S(Dword(FormationRec(U(company)) + kArmyTable + kFormationTarget)); // 0x5018a8 .. 0x5018b4
             if (only <= 0) {                                                                   // 0x5018bb, 0x5018bd
                 Branch(38);
             }
@@ -680,7 +701,7 @@ int __cdecl SoldierNearestEnemy(int x, int y, int distance, int figure)
         }
     next: // 0x50190d
         ++i;
-        if (i < kFigureCount) { // 0x501918, 0x501922
+        if (i < count) { // 0x501918, 0x501922
             Branch(52);
             continue;
         }
@@ -700,13 +721,13 @@ int __cdecl CanLaunchMissile(int x1, int y1, int x2, int y2)
     const StepFn delta = core::reimpl::Function<StepFn>(kCrossCountryDelta);
     const StepFn advanceY = core::reimpl::Function<StepFn>(kCrossCountryAdvanceY);
     const StepFn advanceX = core::reimpl::Function<StepFn>(kCrossCountryAdvanceX);
-    const u32 f = kFigureRecords;
+    const u32 f = kFigureTable;
     const u32 start = Dword(kMapStartOffset);                                     // 0x4d9b8a
     SetWord(f + kFigureRecCrossX, static_cast<u16>(U(x1) * 15u));                 // 0x4d9b96
     SetWord(f + kFigureRecCrossY, static_cast<u16>(U(y1) * 15u));                 // 0x4d9ba6
     s32 wait = 0;                                                                 // 0x4d9b91
     const u32 first = start + U(y1) * 228u + U(x1);                               // 0x4d9bad .. 0x4d9bb9
-    if ((Dword(kTerrainGrid + first * 4u) & 0xc000u) == 0) {                      // 0x4d9bbb, 0x4d9bc6
+    if ((FixedDword(kTerrainGrid + first * 4u) & 0xc000u) == 0) {                      // 0x4d9bbb, 0x4d9bc6
         Branch(0);
     }
     else {
@@ -768,7 +789,7 @@ int __cdecl CanLaunchMissile(int x1, int y1, int x2, int y2)
         else {
             Branch(13);
             const u32 tile = Dword(kMapStartOffset) + U(static_cast<s16>(tx)) + U(static_cast<s16>(ty)) * 228u; // 0x4d9cc7 .. 0x4d9cde
-            const u32 terrain = Dword(kTerrainGrid + tile * 4u);                                               // 0x4d9ce1
+            const u32 terrain = FixedDword(kTerrainGrid + tile * 4u); // 0x4d9ce1
             if ((terrain & 0xc001u) != 0) {                                                                    // 0x4d9ce8, 0x4d9ced
                 Branch(14);
                 return 0;
@@ -779,7 +800,7 @@ int __cdecl CanLaunchMissile(int x1, int y1, int x2, int y2)
             }
             else {
                 Branch(17);
-                if ((Byte(kBitfieldsGrid + tile) & 0xfu) != 0) { // 0x4d9cf3, 0x4d9cfa
+                if ((FixedByte(kBitfieldsGrid + tile) & 0xfu) != 0) { // 0x4d9cf3, 0x4d9cfa
                     Branch(18);
                     return 0;
                 }
@@ -801,7 +822,7 @@ int __cdecl CanLaunchMissile(int x1, int y1, int x2, int y2)
 int __cdecl CrossCountryDelta(int figure)
 {
     const u32 rec = FigureRec(U(figure)); // 0x4d98e0 .. 0x4d98ec
-    const u32 f = rec + kFigureRecords;
+    const u32 f = rec + kFigureTable;
     const u8 major = Byte(f + kFigureRecCrossMajor); // 0x4d98ef
     const u16 e = Word(f + kFigureRecCrossError);   // 0x4d98f8
     if (major != 1) {                               // 0x4d98f5, 0x4d98ff
@@ -838,7 +859,7 @@ int __cdecl CrossCountryDelta(int figure)
 int __cdecl CrossCountryAdvanceY(int figure)
 {
     const u32 rec = FigureRec(U(figure)); // 0x4d9b00 .. 0x4d9b0c
-    const u32 f = rec + kFigureRecords;
+    const u32 f = rec + kFigureTable;
     const s16 c = static_cast<s16>(Word(f + kFigureRecCrossY));    // 0x4d9b0f
     const s16 t = static_cast<s16>(Word(f + kFigureRecCrossDestY)); // 0x4d9b16
     if (c < t) {                                                   // 0x4d9b1d, 0x4d9b20
@@ -861,7 +882,7 @@ int __cdecl CrossCountryAdvanceY(int figure)
 int __cdecl CrossCountryAdvanceX(int figure)
 {
     const u32 rec = FigureRec(U(figure)); // 0x4d9b40 .. 0x4d9b4c
-    const u32 f = rec + kFigureRecords;
+    const u32 f = rec + kFigureTable;
     const s16 c = static_cast<s16>(Word(f + kFigureRecCrossX));    // 0x4d9b4f
     const s16 t = static_cast<s16>(Word(f + kFigureRecCrossDestX)); // 0x4d9b56
     if (c < t) {                                                   // 0x4d9b5d, 0x4d9b60
@@ -884,7 +905,7 @@ int __cdecl CrossCountryAdvanceX(int figure)
 int __cdecl FigureBusyOrFlag10(int figure)
 {
     const u32 rec = FigureRec(U(figure)); // 0x4fdb70 .. 0x4fdb7c
-    const u32 f = rec + kFigureRecords;
+    const u32 f = rec + kFigureTable;
     const u8 action = Byte(f + kFigureRecAction); // 0x4fdb7f
     if (action == 0xe) {                          // 0x4fdb85, 0x4fdb88
         Branch(0);
@@ -908,7 +929,7 @@ int __cdecl FigureBusyOrFlag10(int figure)
 int __cdecl FigureIsPoseidon(int figure)
 {
     const u32 rec = FigureRec(U(figure)); // 0x4f1720 .. 0x4f172c
-    const u32 f = rec + kFigureRecords;
+    const u32 f = rec + kFigureTable;
     if (Byte(f + kFigureRecType) != 0x43) { // 0x4f172f, 0x4f1736
         Branch(0);
         return S(rec & ~0xffu);
@@ -927,7 +948,7 @@ int __cdecl FigureIsPoseidon(int figure)
 int __thiscall GodHostileInPerson(void *self, int figure)
 {
     static_cast<void>(self);
-    const u32 god = Byte(FigureRec(U(figure)) + kFigureRecords + kFigureRecByte0b); // 0x4ede40 .. 0x4ede4e
+    const u32 god = Byte(FigureRec(U(figure)) + kFigureTable + kFigureRecByte0b); // 0x4ede40 .. 0x4ede4e
     const u32 g = kGods + god * kGodSize;                                           // 0x4ede55 .. 0x4ede5d
     if (Byte(g) != 1) {                                                             // 0x4ede60, 0x4ede66
         Branch(0);
@@ -948,15 +969,15 @@ int __thiscall GodHostileInPerson(void *self, int figure)
 int __thiscall FindKind3bNear(void *self, int figure, int rings)
 {
     static_cast<void>(self);
-    const u32 tile = Dword(FigureRec(U(figure)) + kFigureRecords + kFigureRecGridOffset); // 0x4f7e70 .. 0x4f7e80
-    s32 g = SignedWord(kFigureGrid + tile * 2u);                                         // 0x4f7e87
+    const u32 tile = Dword(FigureRec(U(figure)) + kFigureTable + kFigureRecGridOffset); // 0x4f7e70 .. 0x4f7e80
+    s32 g = FixedSignedWord(kFigureGrid + tile * 2u);                                         // 0x4f7e87
     if (g == 0) {                                                                         // 0x4f7e8f, 0x4f7e91
         Branch(0);
     }
     else {
         Branch(1);
         for (;;) {
-            const u32 f = FigureRec(U(g)) + kFigureRecords;
+            const u32 f = FigureRec(U(g)) + kFigureTable;
             if (Byte(f + kFigureRecState) == 0) { // 0x4f7e9e .. 0x4f7ea6
                 Branch(2);
             }
@@ -989,8 +1010,8 @@ int __thiscall FindKind3bNear(void *self, int figure, int rings)
     }
     Branch(11);
     for (s32 r = 0;;) {
-        const s32 end = SignedWord(kRingStarts + U(r) * 2u + 2u); // 0x4f7ede
-        s32 j = SignedWord(kRingStarts + U(r) * 2u);              // 0x4f7ee2
+        const s32 end = FixedSignedWord(kRingStarts + U(r) * 2u + 2u); // 0x4f7ede
+        s32 j = FixedSignedWord(kRingStarts + U(r) * 2u);              // 0x4f7ee2
         if (j >= end) {                                           // 0x4f7ee6, 0x4f7ee8
             Branch(12);
         }
@@ -998,14 +1019,14 @@ int __thiscall FindKind3bNear(void *self, int figure, int rings)
             Branch(13);
             for (;;) {
                 const u32 at = U(SignedWord(kRingOffsets + U(j) * 2u)) + tile; // 0x4f7ef1, 0x4f7ef4
-                s32 e = SignedWord(kFigureGrid + at * 2u);                    // 0x4f7ef6
+                s32 e = FixedSignedWord(kFigureGrid + at * 2u);                    // 0x4f7ef6
                 if (e == 0) {                                                 // 0x4f7efe, 0x4f7f00
                     Branch(14);
                 }
                 else {
                     Branch(15);
                     for (;;) {
-                        const u32 f = FigureRec(U(e)) + kFigureRecords;
+                        const u32 f = FigureRec(U(e)) + kFigureTable;
                         if (Byte(f + kFigureRecState) == 0) { // 0x4f7f0d, 0x4f7f14
                             Branch(16);
                         }
@@ -1051,30 +1072,32 @@ int __thiscall FindKind3bNear(void *self, int figure, int rings)
     }
 }
 
-// 0x4f8370 (figure, kind). The cursor is a dword compared signed with 0 and 2000; the search starts after it and
-// stops at figure 1999 (it does not wrap). The kind is compared as a whole dword with the zero-extended byte.
+// 0x4f8370 (figure, kind). The cursor is a dword compared signed with 0 and the number of records (2000, or as many as
+// there are now); the search starts after it and stops at the last one (it does not wrap). The kind is compared as a
+// whole dword with the zero-extended byte.
 int __thiscall NextOwnedOfKind(void *self, int figure, int kind)
 {
     static_cast<void>(self);
-    const s32 cursor = S(Dword(FigureRec(U(figure)) + kFigureRecords + kFigureRecCursor)); // 0x4f8373 .. 0x4f837f
+    const s32 cursor = S(Dword(FigureRec(U(figure)) + kFigureTable + kFigureRecCursor)); // 0x4f8373 .. 0x4f837f
     if (cursor < 0) {                                                                     // 0x4f8386, 0x4f8388
         Branch(0);
         return 0;
     }
     Branch(1);
-    if (cursor >= 2000) { // 0x4f838a, 0x4f838f
+    const s32 count = S(kFigureTable.Count());
+    if (cursor >= count) { // 0x4f838a, 0x4f838f
         Branch(2);
         return 0;
     }
     Branch(3);
     s32 i = cursor + 1; // 0x4f8391
-    if (i >= 2000) {    // 0x4f8392, 0x4f8397
+    if (i >= count) {   // 0x4f8392, 0x4f8397
         Branch(4);
         return 0;
     }
     Branch(5);
     for (;;) {
-        const u32 f = FigureRec(U(i)) + kFigureRecords;
+        const u32 f = FigureRec(U(i)) + kFigureTable;
         if (Byte(f + kFigureRecState) != 1) { // 0x4f83ae, 0x4f83b1
             Branch(6);
         }
@@ -1099,7 +1122,7 @@ int __thiscall NextOwnedOfKind(void *self, int figure, int kind)
             }
         }
         ++i;
-        if (i < 2000) { // 0x4f83c9 .. 0x4f83d6
+        if (i < count) { // 0x4f83c9 .. 0x4f83d6
             Branch(14);
             continue;
         }
@@ -1119,7 +1142,7 @@ int __cdecl ApolloCanFightMonster(int god, int monster)
     }
     Branch(1);
     r = U(god) * 97u;                                            // 0x4d4925 .. 0x4d492b
-    if (Byte(r * 4u + kFigureRecords + kFigureRecByte0b) != 3) { // 0x4d4935
+    if (Byte(r * 4u + kFigureTable + kFigureRecByte0b) != 3) { // 0x4d4935
         Branch(2);
         return S(r & ~0xffu);
     }
@@ -1144,8 +1167,8 @@ int __cdecl ApolloCanFightMonster(int god, int monster)
 int __cdecl FigureMayAttackMythic(int attacker, int target)
 {
     const u32 upper = U(attacker) & ~0xffu; // eax holds the attacker's number until a callee is called
-    const u32 attackerKind = FigureRec(U(attacker)) + kFigureRecords + kFigureRecType;
-    const u8 kind = Byte(FigureRec(U(target)) + kFigureRecords + kFigureRecType); // 0x4d53de
+    const u32 attackerKind = FigureRec(U(attacker)) + kFigureTable + kFigureRecType;
+    const u8 kind = Byte(FigureRec(U(target)) + kFigureTable + kFigureRecType); // 0x4d53de
     if (kind == 0x43) {                                                           // 0x4d53ec
         Branch(0);
         if (Byte(attackerKind) == 0x43) { // 0x4d53fe
@@ -1275,7 +1298,7 @@ namespace {
 // A field of every figure.
 constexpr Region FigureField(DWORD field, DWORD size)
 {
-    return Region(kFigureRecords + field, size, kFigureSize, kFigureCount);
+    return Region(kFigureTable.address + field, size, kFigureTable.size, kFigureTable.count);
 }
 
 // The figures' +0x52 .. +0x57.
@@ -1288,24 +1311,24 @@ const Region kAdvanceXWrites[] = {FigureField(kFigureRecCrossX, 2)};
 // +0x4c) and cross_country_init (+0x4e .. +0x58) write them on figure 0 only, but the three steps called through Ours
 // declare those fields of every figure, and the core takes a registration only when its declared memory holds that
 // of every Ours callee.
-const Region kLaunchWrites[] = {{kFigureRecords + kFigureRecByte11, 1},
-                                {kFigureRecords + kFigureRecTileX, 4},
+const Region kLaunchWrites[] = {{kFigureTable.address + kFigureRecByte11, 1},
+                                {kFigureTable.address + kFigureRecTileX, 4},
                                 FigureField(kFigureRecCrossX, 15)};
 // The distance found, the tile found (0xf13940 .. 0xf13947), |dy| and |dx| (0xf13958 .. 0xf1395f), the byte +0x6a of
 // every company (figure_stat), and what can_launch_missile declares.
 const Region kPriorityWrites[] = {{kTargetDistance, 4},
                                   {kWalkY, 8},
                                   {kDistanceY, 8},
-                                  Region(kFormations + kFormationByte6a, 1, kFormationSize, kFormationCount),
-                                  {kFigureRecords + kFigureRecByte11, 1},
-                                  {kFigureRecords + kFigureRecTileX, 4},
+                                  Region(kArmyTable.address + kFormationByte6a, 1, kArmyTable.size, kArmyTable.count),
+                                  {kFigureTable.address + kFigureRecByte11, 1},
+                                  {kFigureTable.address + kFigureRecTileX, 4},
                                   FigureField(kFigureRecCrossX, 15)};
 // As missile_target_by_priority without the tile found.
 const Region kNearestWrites[] = {{kTargetDistance, 4},
                                  {kDistanceY, 8},
-                                 Region(kFormations + kFormationByte6a, 1, kFormationSize, kFormationCount),
-                                 {kFigureRecords + kFigureRecByte11, 1},
-                                 {kFigureRecords + kFigureRecTileX, 4},
+                                 Region(kArmyTable.address + kFormationByte6a, 1, kArmyTable.size, kArmyTable.count),
+                                 {kFigureTable.address + kFigureRecByte11, 1},
+                                 {kFigureTable.address + kFigureRecTileX, 4},
                                  FigureField(kFigureRecCrossX, 15)};
 // The figures' +0x24 .. +0x27, +0x38 and +0x80, and what missile_target_by_priority writes (figure 0's +0x11, +0x14
 // .. +0x17, every figure's +0x4a .. +0x58).
@@ -1315,13 +1338,13 @@ const Region kSentryWrites[] = {FigureField(kFigureRecDestX, 4),
                                 {kTargetDistance, 4},
                                 {kWalkY, 8},
                                 {kDistanceY, 8},
-                                Region(kFormations + kFormationByte6a, 1, kFormationSize, kFormationCount),
-                                {kFigureRecords + kFigureRecByte11, 1},
-                                {kFigureRecords + kFigureRecTileX, 4},
+                                Region(kArmyTable.address + kFormationByte6a, 1, kArmyTable.size, kArmyTable.count),
+                                {kFigureTable.address + kFigureRecByte11, 1},
+                                {kFigureTable.address + kFigureRecTileX, 4},
                                 FigureField(kFigureRecCrossX, 15)};
 
 // The byte +0x6a of every company (figure_stat); the other callees write nothing.
-const Region kFightWrites[] = {Region(kFormations + kFormationByte6a, 1, kFormationSize, kFormationCount)};
+const Region kFightWrites[] = {Region(kArmyTable.address + kFormationByte6a, 1, kArmyTable.size, kArmyTable.count)};
 
 const Callee kApolloCallees[] = {Twice(kFigureStatSite), Twice(kGodSanctuaryGetSite), Twice(kGodSanctuaryActiveSite)};
 const Callee kMythicCallees[] = {Twice(kGodsMayFightSite), Twice(kHeroMonsterCheckSite), Twice(kFigureStatSite)};

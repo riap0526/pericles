@@ -14,6 +14,7 @@
 #include "games/zeus/reimpl/building_queries.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 
 #include <cstdint>
 
@@ -63,7 +64,7 @@ int __cdecl BuildingMain(int building)
     u32 eax = static_cast<u32>(building); // 0x49b920
     u32 edx = 0;                          // 0x49b924: the steps
     for (;;) {
-        const s32 prev = SignedWord(RecordOffset(eax) + kBuildings + kBuildingPrevPart); // 0x49b926 .. 0x49b932
+        const s32 prev = SignedWord(RecordOffset(eax) + kBuildingTable + kBuildingPrevPart); // 0x49b926 .. 0x49b932
         if (prev <= 0) { // 0x49b93d (signed, the 16 bits)
             Branch(0);
             break;
@@ -96,7 +97,7 @@ int __cdecl BuildingMain(int building)
 int __cdecl BuildingStorageAmount(int building, int resource)
 {
     u32 ecx = RecordOffset(static_cast<u32>(building));      // 0x48afa7 .. 0x48afb3
-    const s32 type = SignedWord(ecx + kBuildings + kBuildingType); // 0x48afb6
+    const s32 type = SignedWord(ecx + kBuildingTable + kBuildingType); // 0x48afb6
     u32 edi;
     if (type == 0x3a) { // 0x48afc0
         Branch(0);
@@ -128,14 +129,14 @@ int __cdecl BuildingStorageAmount(int building, int resource)
     Branch(6); // the loop is entered
     const u32 ebx = static_cast<u32>(resource); // 0x48afde
     for (;;) {
-        const s32 next = SignedWord(ecx + kBuildings + kBuildingNextPart); // 0x48afe2
+        const s32 next = SignedWord(ecx + kBuildingTable + kBuildingNextPart); // 0x48afe2
         if (next <= 0) { // 0x48afeb (signed)
             Branch(7);
             return 0; // 0x48b021
         }
         Branch(8);
         ecx = RecordOffset(static_cast<u32>(next));                // 0x48afed .. 0x48aff9
-        const u16 good = Word(ecx + kBuildings + kBuildingResource); // 0x48affc
+        const u16 good = Word(ecx + kBuildingTable + kBuildingResource); // 0x48affc
         if (good == 0) { // 0x48b006
             Branch(9);
         }
@@ -146,7 +147,7 @@ int __cdecl BuildingStorageAmount(int building, int resource)
             }
             else {
                 Branch(12);
-                eax += static_cast<u32>(SignedWord(ecx + kBuildings + kBuildingLoads)); // 0x48b00f, 0x48b016
+                eax += static_cast<u32>(SignedWord(ecx + kBuildingTable + kBuildingLoads)); // 0x48b00f, 0x48b016
             }
         }
         ++esi;               // 0x48b018
@@ -162,7 +163,7 @@ int __cdecl BuildingStorageAmount(int building, int resource)
 // 0x4e8d50. eax holds the sign-extended type when al is set, so its high 24 bits are the type's.
 int __cdecl BuildingIsSanctuary(int building)
 {
-    const s32 type = SignedWord(RecordOffset(static_cast<u32>(building)) + kBuildings + kBuildingType); // 0x4e8d60
+    const s32 type = SignedWord(RecordOffset(static_cast<u32>(building)) + kBuildingTable + kBuildingType); // 0x4e8d60
     const u32 high = static_cast<u32>(type) & 0xffffff00u;
     if (type < 0x54) { // 0x4e8d6b (signed)
         Branch(0);
@@ -177,12 +178,28 @@ int __cdecl BuildingIsSanctuary(int building)
     return static_cast<int>(high | 1u); // 0x4e8d72: al alone
 }
 
+// 0x40bcf0: the argument alone, all 32 bits of it.
+int __cdecl BuildingTypeIsAgora(int type)
+{
+    if (type == 0x3f) { // 0x40bcf7
+        Branch(0);
+        return 1; // 0x40bd01
+    }
+    Branch(1);
+    if (type == 0x40) { // 0x40bcfc
+        Branch(2);
+        return 1; // 0x40bd01
+    }
+    Branch(3);
+    return 0; // 0x40bcfe
+}
+
 // 0x40bcc0: the type word is 0x40. eax is the argument times 35 (the index before the last * 8 of the address), its
 // low byte replaced by the result (made in cl and copied to al).
 int __cdecl BuildingIsGrandAgora(int building)
 {
     const u32 eax = Times35(static_cast<u32>(building));       // 0x40bcc4 .. 0x40bccf
-    if (Word(eax * 8u + kBuildings + kBuildingType) != 0x40) { // 0x40bcd2
+    if (Word(eax * 8u + kBuildingTable + kBuildingType) != 0x40) { // 0x40bcd2
         Branch(0);
         return static_cast<int>(eax & 0xffffff00u); // 0x40bcdb: the result 0
     }
@@ -194,7 +211,7 @@ int __cdecl BuildingIsGrandAgora(int building)
 int __cdecl BuildingIsCommonAgora(int building)
 {
     const u32 eax = Times35(static_cast<u32>(building));       // 0x40bc94 .. 0x40bc9f
-    if (Word(eax * 8u + kBuildings + kBuildingType) != 0x3f) { // 0x40bca2
+    if (Word(eax * 8u + kBuildingTable + kBuildingType) != 0x3f) { // 0x40bca2
         Branch(0);
         return static_cast<int>(eax & 0xffffff00u); // 0x40bcab: the result 0
     }
@@ -216,6 +233,8 @@ const Replaced kBuildingStorageAmount{"building_storage_amount", 0x48afa0,
                                       Pure(&BuildingStorageAmount), Branches(15)};
 const Replaced kBuildingIsSanctuary{"building_is_sanctuary", 0x4e8d50, {0x8b, 0x4c, 0x24, 0x04, 0x8d, 0x04, 0xcd, 0x00},
                                     Cdecl(1), Pure(&BuildingIsSanctuary), Branches(4)};
+const Replaced kBuildingTypeIsAgora{"building_type_is_agora", 0x40bcf0, {0x8b, 0x44, 0x24, 0x04, 0x83, 0xf8, 0x3f, 0x74},
+                                    Cdecl(1), Pure(&BuildingTypeIsAgora), Branches(4)};
 const Replaced kBuildingIsGrandAgora{"building_is_grand_agora", 0x40bcc0,
                                      {0x8b, 0x4c, 0x24, 0x04, 0x8d, 0x04, 0xcd, 0x00}, Cdecl(1),
                                      Pure(&BuildingIsGrandAgora), Branches(2)};

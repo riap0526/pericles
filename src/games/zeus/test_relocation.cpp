@@ -3,13 +3,15 @@
 //   test_relocation.exe                 the mechanism on a small made-up image: every check that must move nothing,
 //                                       the move itself, the old place made unreadable, the baseline that only
 //                                       reserves, and site.h's Map, Unmap, Expected, CopyFromGame and UnmapPointer;
+//                                       a new place too near the old one, to the byte;
 //                                       LimitTable (core/hook/limit_table.h) in four layouts, and the game's tables
 //                                       (games/zeus/limit_tables.h) against the list's
 //   test_relocation.exe --exe <Zeus.exe> the game layer's list on your own Zeus.exe 2.1.4.0 (read only; its image is
 //                                       copied into memory of this program): every field and data word holds what the
 //                                       list says, then the move runs on the copy and every field, kept field and
 //                                       data word is checked afterwards, and the game's own int_to_text prints
-//                                       numbers around ten million (its 10000000 looks like a building's address)
+//                                       numbers around ten million (its 10000000 looks like a building's address);
+//                                       a monster's random building (test_random_building.cpp) in both layouts
 #include "core/hook/limit_table.h"
 #include "core/hook/relocate.h"
 #include "core/hook/site.h"
@@ -19,6 +21,7 @@
 #include "games/zeus/relocation.h"
 #include "games/zeus/test_larger_tables.h"
 #include "games/zeus/test_limit_shift.h"
+#include "games/zeus/test_random_building.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -78,7 +81,9 @@ constexpr DWORD kBase = 0x400000, kSize = 0x20000;
 constexpr DWORD kCodeLow = 0x401000, kCodeHigh = 0x403000;
 constexpr DWORD kA = 0x408100, kAEnd = 0x40a100, kB = 0x40a100, kBEnd = 0x40c000, kC = 0x408000;
 
-const rl::Table kTablesT[] = {{"A", kA, kAEnd}, {"B", kB, kBEnd}};
+// (entries of one byte: with the free space Image() keeps on either side of the copy, the span is never too near it,
+// wherever the system puts it; OldPlace has others)
+const rl::Table kTablesT[] = {{"A", kA, kAEnd, 1}, {"B", kB, kBEnd, 1}};
 const cs::MovedField kFieldsT[] = {{0x401010, 0}, {0x401020, 0}, {0x401031, 1}};
 const rl::Kept kKeptT[] = {{0x401100, kA + 4, kA + 4}};
 const rl::DataWord kDataT[] = {{0x410000, kA}};
@@ -88,7 +93,9 @@ BYTE *g_image = nullptr;
 void Image()
 {
     if (!g_image) {
-        g_image = static_cast<BYTE *>(VirtualAlloc(nullptr, kSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+        // In the middle of 1 MB reserved: no span the system places comes within half of that.
+        BYTE *around = static_cast<BYTE *>(VirtualAlloc(nullptr, 0x100000, MEM_RESERVE, PAGE_NOACCESS));
+        g_image = around ? static_cast<BYTE *>(VirtualAlloc(around + 0x80000, kSize, MEM_COMMIT, PAGE_READWRITE)) : nullptr;
     }
     DWORD was = 0;
     VirtualProtect(g_image, kSize, PAGE_READWRITE, &was); // the last case left the code read-only or a page unreadable
@@ -121,10 +128,10 @@ void Switch()
         const wchar_t *value;
         int pad;
         rl::Mode want;
-    } cases[] = {{nullptr, 0, rl::Mode::kOff},           {L"moved", 0, rl::Mode::kMoved},
+    } cases[] = {{L"moved", 0, rl::Mode::kMoved},
                  {L"moved_guarded", 0, rl::Mode::kMovedGuarded}, {L"reserved", 0, rl::Mode::kReserved},
                  {L"moved_guarded", 375, rl::Mode::kMovedGuarded}, {L"reserved", 383, rl::Mode::kReserved},
-                 {L"move", 0, rl::Mode::kOff},           {L"", 375, rl::Mode::kOff},
+                 {L"move", 0, rl::Mode::kOff},           
                  {L"off", 380, rl::Mode::kOff},          {L"enlarged", 0, rl::Mode::kEnlarged},
                  {L"enlarged_guarded", 300, rl::Mode::kEnlargedGuarded},
                  {L"enlarged_layout", 0, rl::Mode::kEnlargedLayout},
@@ -132,17 +139,20 @@ void Switch()
                  {L"enlarged_reserved", 0, rl::Mode::kEnlargedReserved}, {L"enlarge", 0, rl::Mode::kOff}};
     bool ok = true;
     for (const Case &c : cases) {
-        if (c.value) {
-            std::wstring v = std::wstring(c.value) + std::wstring(c.pad, L' ');
-            SetEnvironmentVariableW(L"IMPRESSIONS_LIMIT_TABLES", v.c_str());
-        }
-        else {
-            SetEnvironmentVariableW(L"IMPRESSIONS_LIMIT_TABLES", nullptr);
-        }
-        ok = ok && rl::Requested() == c.want;
+        std::wstring v = std::wstring(c.value) + std::wstring(c.pad, L' ');
+        SetEnvironmentVariableW(L"IMPRESSIONS_LIMIT_TABLES", v.c_str());
+        // Whatever the game's default is: a variable that says something goes first.
+        ok = ok && rl::Requested(rl::Mode::kOff) == c.want && rl::Requested(rl::Mode::kEnlarged) == c.want;
+    }
+    Check(ok, "the switch: every mode, padded with spaces to a traced run's length too; others off");
+    ok = true;
+    for (const wchar_t *blank : {static_cast<const wchar_t *>(nullptr), L"", L"     "}) {
+        SetEnvironmentVariableW(L"IMPRESSIONS_LIMIT_TABLES", blank);
+        ok = ok && rl::Requested(rl::Mode::kOff) == rl::Mode::kOff &&
+             rl::Requested(rl::Mode::kEnlarged) == rl::Mode::kEnlarged;
     }
     SetEnvironmentVariableW(L"IMPRESSIONS_LIMIT_TABLES", nullptr);
-    Check(ok, "the switch: every mode, padded with spaces to a traced run's length too; others off");
+    Check(ok, "the switch: not set or blank: the game's own default");
 }
 
 void Mechanism()
@@ -387,6 +397,127 @@ void Larger()
           "larger: the larger layout's counts forgotten after the test");
 }
 
+// --- the new place's distance from the old one (relocate.h Table::entry): a span reserved where the test says
+BYTE *g_region = nullptr; // 8 MB reserved: the image in its middle, the span below or above it
+DWORD g_spanAt = 0;       // the game address of the span's first table page
+
+void *ReserveAt(DWORD bytes)
+{
+    BYTE *at = reinterpret_cast<BYTE *>(g_spanAt - 0x1000 + cs::g_imageShift); // a page of nothing before the tables
+    return at >= g_region && at + bytes <= g_region + 0x800000 ? at : nullptr;
+}
+
+// The last line of the log (this program's own, test_relocation.log).
+std::string LastLogLine()
+{
+    char path[MAX_PATH];
+    GetModuleFileNameA(nullptr, path, MAX_PATH);
+    std::string name = path;
+    name = name.substr(0, name.find_last_of("\\/") + 1) + "test_relocation.log";
+    HANDLE f = CreateFileA(name.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) {
+        return "";
+    }
+    std::string text(GetFileSize(f, nullptr), '\0');
+    DWORD got = 0;
+    ReadFile(f, text.data(), static_cast<DWORD>(text.size()), &got, nullptr);
+    CloseHandle(f);
+    text.resize(got);
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) {
+        text.pop_back();
+    }
+    return text.substr(text.find_last_of('\n') + 1);
+}
+
+void OldPlace()
+{
+    BYTE *const was = g_image;
+    g_region = static_cast<BYTE *>(VirtualAlloc(nullptr, 0x800000, MEM_RESERVE, PAGE_NOACCESS));
+    g_image = g_region ? static_cast<BYTE *>(VirtualAlloc(g_region + 0x400000, kSize, MEM_COMMIT, PAGE_READWRITE)) : nullptr;
+    if (!g_image) {
+        Check(false, "near: memory for the test");
+        g_image = was;
+        return;
+    }
+    rl::SetReserveForTest(&ReserveAt);
+    // The span lies a whole number of pages from the old place, so the one byte is in the tables: B's end for a span
+    // above, B's start for one below.
+    struct Case {
+        const char *what;
+        DWORD spanAt;
+        DWORD bFrom, bTo, entryA, entryB;
+        bool larger, moves;
+        DWORD rows = 31; // of the matrix B, when larger
+    } cases[] = {
+        // Above: A's new start 0x49c100, record -32768 (of 16 bytes) less 64 KB at 0x40c100.
+        {"near: above, record -32768 less 64 KB right after the old place: moved", 0x49c000, kB, 0x40c100, 0x10, 4, false, true},
+        {"near: above, one byte of the old place in reach: nothing moved", 0x49c000, kB, 0x40c101, 0x10, 4, false, false},
+        {"near: above, the same place, records of one byte more: nothing moved", 0x49c000, kB, 0x40c100, 0x11, 4, false,
+         false},
+        // Below: B's new start 0x3d8100, the end of record 32767 (of 4 bytes) and 64 KB at 0x408100, A's old start.
+        {"near: below, record 32767 and 64 KB end at the old place: moved", 0x3d6000, 0x40a100, kBEnd, 4, 4, false, true},
+        {"near: below, one byte of the old place in reach: nothing moved", 0x3d6000, 0x40a101, kBEnd, 4, 4, false, false},
+        {"near: below, the same place, records of one byte more: nothing moved", 0x3d6000, 0x40a100, kBEnd, 4, 5, false,
+         false},
+        // The larger layout below: B's first row is out of reach in both, its last one (30 rows of 0x180 on) in one.
+        {"near: larger, below, no row of the matrix in reach: moved", 0x3d1000, kB, kBEnd, 4, 4, true, true},
+        {"near: larger, below, only the matrix's last row in reach: nothing moved", 0x3d2000, kB, kBEnd, 4, 4, true,
+         false},
+        // B's new start 0x3d5100: its row 32 starts at 0x3d8100, whose reach ends at A's old start to the byte.
+        {"near: larger, below, the reach of the last of 33 rows ends at the old place: moved", 0x3d1000, kB, 0x40c200, 4,
+         4, true, true, 33},
+        {"near: larger, below, one row more: nothing moved", 0x3d1000, kB, 0x40c300, 4, 4, true, false, 34},
+    };
+    for (const Case &c : cases) {
+        Image();
+        g_spanAt = c.spanAt;
+        rl::Plan p = TestPlan();
+        const rl::Table tables[] = {{"A", kA, kAEnd, c.entryA}, {"B", c.bFrom, c.bTo, c.entryB}};
+        p.tables = tables;
+        const DWORD sizes[] = {kNewSizesT[0], c.rows * 0x180};
+        const rl::Rows rows[] = {{1, c.rows, 0x100, 0x180}};
+        const rl::Enlarge larger{sizes, kGrowthsT, 1, kGrownT, 1, nullptr, 0, rows, 1, kCountsT, 1};
+        p.enlarge = c.larger ? &larger : nullptr;
+        std::vector<BYTE> before(g_image, g_image + kSize);
+        const bool moved = rl::Run(p, c.larger ? rl::Mode::kEnlarged : rl::Mode::kMoved, true, true);
+        const std::string line = LastLogLine();
+        const bool untouched = cs::g_movedCount == 0 && !cs::g_largerLayout && !cs::g_largerMemory &&
+                               std::memcmp(before.data(), g_image, kSize) == 0 && Protection(kCodeLow) == PAGE_EXECUTE_READ;
+        const bool said = line.find("nothing moved: the new place") != std::string::npos &&
+                          line.find("too near the old one") != std::string::npos;
+        Check(c.moves ? moved && cs::Map(kA) == c.spanAt + 0x100 && !said : !moved && untouched && said, c.what);
+        rl::ResetForTest();
+        if (c.larger) { // its baseline takes the same place, or refuses it as the move does
+            Image();
+            rl::Run(p, rl::Mode::kEnlargedReserved, true, true);
+            Check(cs::g_largerMemory == c.moves && cs::g_movedCount == 0, "near: the baseline that only reserves: the same answer");
+            rl::ResetForTest();
+        }
+        if (c.moves) {
+            continue;
+        }
+        for (rl::Mode mode : {rl::Mode::kReserved, rl::Mode::kMovedGuarded, rl::Mode::kEnlargedLayout,
+                              rl::Mode::kEnlargedLayoutGuarded, rl::Mode::kEnlargedGuarded}) { // refused in every mode
+            if ((mode >= rl::Mode::kEnlargedReserved) != c.larger) {
+                continue;
+            }
+            Image();
+            before.assign(g_image, g_image + kSize);
+            const bool other = rl::Run(p, mode, true, true);
+            Check(!other && cs::g_movedCount == 0 && !cs::g_largerLayout && !cs::g_largerMemory &&
+                      std::memcmp(before.data(), g_image, kSize) == 0 &&
+                      LastLogLine().find("too near the old one") != std::string::npos,
+                  "near: the other modes: nothing moved either");
+            rl::ResetForTest();
+        }
+    }
+    rl::SetReserveForTest(nullptr);
+    VirtualFree(g_region, 0, MEM_RELEASE);
+    g_region = nullptr;
+    g_image = was;
+}
+
 // --- LimitTable: code that computes addresses from a record number
 // Two tables one after the other, 4 records of 16 bytes each; kTag is a word of a record.
 constexpr cs::LimitTable kFirst{0x412000, 0x10, 4}, kSecond{0x412040, 0x10, 4};
@@ -487,6 +618,8 @@ void LimitTables()
 }
 
 // --- the game layer's list on the real exe
+BYTE *g_exeImage = nullptr;
+
 bool LoadExe(const char *path)
 {
     HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -524,7 +657,23 @@ bool LoadExe(const char *path)
         }
     }
     cs::g_imageShift = reinterpret_cast<DWORD>(image) - base;
+    g_exeImage = image;
     return true;
+}
+
+// A place far from the copy of the exe's image, as the system gives the game one (there tens of MB lie between them; here
+// the first free memory is right behind the copy, in reach of the longest records). Freed by the next call.
+void *ReserveFar(DWORD bytes)
+{
+    static void *last = nullptr;
+    if (last) {
+        VirtualFree(last, 0, MEM_RELEASE);
+        last = nullptr;
+    }
+    for (DWORD at = reinterpret_cast<DWORD>(g_exeImage) + 0x4000000; !last && at < 0x70000000; at += 0x1000000) {
+        last = VirtualAlloc(reinterpret_cast<void *>(at & ~0xffffu), bytes, MEM_RESERVE, PAGE_NOACCESS);
+    }
+    return last;
 }
 
 // The game's int_to_text (0x508540, __cdecl: the number, where in the buffer to start, whether a positive number gets
@@ -588,6 +737,7 @@ void RealExe(const char *path)
     Check(data, "the list: the save table's six rows hold the tables' starts");
     std::printf("  %d tables, %d fields, %d kept, %d data words\n", p.tableCount, p.fieldCount, p.keptCount,
                 p.dataCount);
+    RandomBuilding(&Check, false);
 
     const bool moved = rl::Run(p, rl::Mode::kMoved, true, true);
     const DWORD d = cs::g_movedCount ? cs::g_moved[0].shift : 0;
@@ -740,6 +890,7 @@ void RealExeLarger(const char *path, rl::Mode mode)
     Check(Get(0x63c504) == start(kFigureRecords) && Get(0x63c50c) == 2000 && Get(0x63c590) == b && Get(0x63c598) == 4000,
           "larger, the exe: the save table names the new places and keeps the original's counts");
     if (counts) {
+        RandomBuilding(&Check, true);
         LargerTables(&Check);
         LimitShift(&Check);
     }
@@ -755,8 +906,10 @@ int main(int argc, char **argv)
     Switch();
     Mechanism();
     Larger();
+    OldPlace();
     LimitTables();
     if (argc == 3 && std::strcmp(argv[1], "--exe") == 0) {
+        rl::SetReserveForTest(&ReserveFar);
         RealExe(argv[2]);
         RealExeLarger(argv[2], rl::Mode::kEnlargedLayout);
         RealExeLarger(argv[2], rl::Mode::kEnlarged);

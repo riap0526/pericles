@@ -7,12 +7,14 @@
 // the original's own code never takes, or that a callee's answer rules out, has no mark (the comment there says why,
 // naming the callee); its code is kept as the original's.
 //
-// Every game variable is reached through At, with the game's addresses, and the original's arithmetic on record
-// numbers is kept in 32 bits (a number outside an array reads or writes what the original reads or writes there; no
-// range check is added). Each write has the original's width and order, reads and writes interleaved as there. eax is
-// returned as the original leaves it, all 32 bits; ecx, edx and the flags are not reproduced (no call site reads
-// them). The functions of the game that are still the original's are called through their addresses, and so are the
-// replaced ones (so that each runs as the switches say).
+// Every game variable is reached through At or, where the original indexes a table that never moves with a number it
+// does not check, AtFixed (core/hook/site.h). A record of a table that can move is counted from where the table is now
+// (games/zeus/limit_tables.h). The original's arithmetic on record numbers is kept in 32 bits (a number outside an
+// array reads or writes what the original reads or writes there; no range check is added). Each write has the
+// original's width and order, reads and writes interleaved as there. eax is returned as the original leaves it, all 32
+// bits; ecx, edx and the flags are not reproduced (no call site reads them). The functions of the game that are still
+// the original's are called through their addresses, and so are the replaced ones (so that each runs as the switches
+// say).
 //
 // What the original does that looks unintended is kept: the trader's "can buy" takes the size of a load from its loop
 // counter instead of the good (always 100); the share of workers is the cost over the workers for type 0x3d and the
@@ -21,6 +23,7 @@
 #include "games/zeus/reimpl/trade_helpers.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/reimpl/building_queries.h"
 #include "games/zeus/reimpl/storage_goods.h"
 
@@ -30,6 +33,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -43,6 +47,12 @@ u8 Byte(u32 address)
 {
     return *At<volatile u8>(address);
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u8 FixedByte(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
 u16 Word(u32 address)
 {
     return *At<volatile u16>(address);
@@ -51,13 +61,21 @@ s32 SignedWord(u32 address) // sign-extended to 32 bits
 {
     return static_cast<s16>(Word(address));
 }
+s32 FixedSignedWord(u32 address)
+{
+    return static_cast<s16>(*AtFixed<volatile u16>(address));
+}
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
 }
-void SetByte(u32 address, u8 v)
+u32 FixedDword(u32 address)
 {
-    *At<volatile u8>(address) = v;
+    return *AtFixed<volatile u32>(address);
+}
+void SetFixedByte(u32 address, u8 v)
+{
+    *AtFixed<volatile u8>(address) = v;
 }
 void SetDword(u32 address, u32 v)
 {
@@ -79,9 +97,9 @@ constexpr u32 Rec(u32 building)
     return building * 35u * 8u;
 }
 // figure * 0x184 (* 3, * 32, + the number, * 4).
-constexpr u32 FigureField(u32 figure, DWORD field)
+u32 FigureField(u32 figure, DWORD field)
 {
-    return figure * 97u * 4u + kFigureRecords + field;
+    return figure * 97u * 4u + kFigureTable + field;
 }
 // storage record * 0x10c (* 33, * 2 + the number, * 4).
 constexpr u32 StorageRec(u32 storage)
@@ -123,15 +141,15 @@ int __cdecl TraderQuotaReached(int building, int figure, int good, int mode, int
     (void)unused;
     const MainFn mainOf = core::reimpl::Function<MainFn>(kBuildingMain);
     u32 m = U(mainOf(building)); // 0x5b8e05
-    if (Word(Rec(m) + kBuildings + kBuildingType) != 0x3c) { // 0x5b8e1c, 0x5b8e24
+    if (Word(Rec(m) + kBuildingTable + kBuildingType) != 0x3c) { // 0x5b8e1c, 0x5b8e24
         Branch(0);
     }
     else {
         Branch(1);
-        m = U(SignedWord(Rec(m) + kBuildings + kBuildingNextPart)); // 0x5b8e26
+        m = U(SignedWord(Rec(m) + kBuildingTable + kBuildingNextPart)); // 0x5b8e26
     }
     const u32 rec = Rec(m);                                    // 0x5b8e2d .. 0x5b8e3c
-    const u16 type = Word(rec + kBuildings + kBuildingType);   // 0x5b8e3f
+    const u16 type = Word(rec + kBuildingTable + kBuildingType);   // 0x5b8e3f
     if (type == 0x3e) {                                        // 0x5b8e4a
         Branch(2);
     }
@@ -143,9 +161,9 @@ int __cdecl TraderQuotaReached(int building, int figure, int good, int mode, int
         }
         Branch(5);
     }
-    const u32 s = Byte(rec + kBuildings + kBuildingStorageRecord); // 0x5b8e58
+    const u32 s = Byte(rec + kBuildingTable + kBuildingStorageRecord); // 0x5b8e58
     const u32 g = U(good);
-    const s32 limit = SignedWord((g + s * 67u * 2u) * 2u + kStorages + kStorageGoodLimit); // 0x5b8e75
+    const s32 limit = FixedSignedWord((g + s * 67u * 2u) * 2u + kStorages + kStorageGoodLimit); // 0x5b8e75
     const u32 t = Byte(FigureField(U(figure), kFigureRecTrader));                          // 0x5b8e8a
     u32 unit = 100;                                                                       // 0x5b8e91
     if (g != 0x13) {                                                                      // 0x5b8e96
@@ -158,7 +176,7 @@ int __cdecl TraderQuotaReached(int building, int figure, int good, int mode, int
     const u32 eax = t * 11u; // 0x5b8ea4, 0x5b8ea7
     if (U(mode) == 7) {      // 0x5b8ea1, 0x5b8eaa
         Branch(9);
-        const s32 count = S(Byte(g + eax * 8u + kTraders + kTraderSoldGoods) * unit); // 0x5b8eae, 0x5b8eb5
+        const s32 count = S(FixedByte(g + eax * 8u + kTraders + kTraderSoldGoods) * unit); // 0x5b8eae, 0x5b8eb5
         if (limit <= count) {                                                       // 0x5b8eba
             Branch(10);
             return S((eax & ~0xffu) | 1u); // 0x5b8eda
@@ -167,7 +185,7 @@ int __cdecl TraderQuotaReached(int building, int figure, int good, int mode, int
         return S(eax & ~0xffu); // 0x5b8ebe
     }
     Branch(8);
-    const s32 count = S(Byte(g + eax * 8u + kTraders + kTraderBoughtGoods) * unit); // 0x5b8ec4, 0x5b8ecb
+    const s32 count = S(FixedByte(g + eax * 8u + kTraders + kTraderBoughtGoods) * unit); // 0x5b8ec4, 0x5b8ecb
     if (limit <= count) {                                                         // 0x5b8ed0
         Branch(12);
         return S((eax & ~0xffu) | 1u); // 0x5b8eda
@@ -177,14 +195,15 @@ int __cdecl TraderQuotaReached(int building, int figure, int good, int mode, int
 }
 
 // 0x5b8ee0 (figure, building, good, city). The four refusals set only al: the rest of eax is the storage record's
-// number times 67, or what the callee left; the last answer is the import test's eax with al set to whether it is not 0.
+// number times 67, or what the callee left; the last answer is the import test's eax with al set to whether it is not
+// 0.
 int __cdecl TraderCanSellTo(int figure, int building, int good, int city)
 {
     const u32 b = U(building);
     const u32 g = U(good);
-    const u32 s = Byte(Rec(b) + kBuildings + kBuildingStorageRecord); // 0x5b8ef8
+    const u32 s = Byte(Rec(b) + kBuildingTable + kBuildingStorageRecord); // 0x5b8ef8
     const u32 eax = s * 67u;                                          // 0x5b8eff .. 0x5b8f08
-    if (Byte(g + eax * 4u + kStorages + kStorageGoodStateWide) != 6) { // 0x5b8f0b, 0x5b8f13
+    if (FixedByte(g + eax * 4u + kStorages + kStorageGoodStateWide) != 6) { // 0x5b8f0b, 0x5b8f13
         Branch(0);
     }
     else {
@@ -244,15 +263,15 @@ int __cdecl CityCanImportGoods(int city, int good)
     Branch(5);
     const u32 c = U(city) * 143u * 4u + kEmpireCities; // 0x5b994f .. 0x5b995b
     const u32 g = U(good);
-    if (Byte(c + g + kEmpireCityImports) != 0) { // 0x5b9962, 0x5b9968
+    if (FixedByte(c + g + kEmpireCityImports) != 0) { // 0x5b9962, 0x5b9968
         Branch(6);
     }
     else {
         Branch(7);
         return 0; // 0x5b996a
     }
-    const u8 traded = Byte(c + g + kEmpireCityTraded); // 0x5b996d
-    const u8 quota = Byte(c + g + kEmpireCityQuota);   // 0x5b9975
+    const u8 traded = FixedByte(c + g + kEmpireCityTraded); // 0x5b996d
+    const u8 quota = FixedByte(c + g + kEmpireCityQuota);   // 0x5b9975
     return traded < quota ? 1 : 0;                     // 0x5b9979 .. 0x5b997e
 }
 
@@ -263,12 +282,12 @@ int __cdecl TraderCanBuyFrom(int figure, int building, int city)
     const CostFn cost = core::site::Function<CostFn>(kBuildingCostSite);
     const u32 b = U(building);
     const u32 rec = Rec(b);                                           // 0x5b961f .. 0x5b962d
-    const u32 s = Byte(rec + kBuildings + kBuildingStorageRecord);    // 0x5b9630
-    const u16 type0 = Word(rec + kBuildings + kBuildingType);         // 0x5b963a
+    const u32 s = Byte(rec + kBuildingTable + kBuildingStorageRecord);    // 0x5b9630
+    const u16 type0 = Word(rec + kBuildingTable + kBuildingType);         // 0x5b963a
     s32 share;
     if (type0 != 0x3d) { // 0x5b9641, 0x5b9645
         Branch(0);
-        if (Byte(rec + kBuildings + kBuildingByteDa) != 0) { // 0x5b9688, 0x5b9690
+        if (Byte(rec + kBuildingTable + kBuildingByteDa) != 0) { // 0x5b9688, 0x5b9690
             Branch(4);
             return 0; // 0x5b96f5
         }
@@ -279,14 +298,14 @@ int __cdecl TraderCanBuyFrom(int figure, int building, int city)
             return 0;
         }
         Branch(7);
-        const u32 workers = U(SignedWord(rec + kBuildings + kBuildingWord40)); // 0x5b96a6
+        const u32 workers = U(SignedWord(rec + kBuildingTable + kBuildingWord40)); // 0x5b96a6
         share = S(workers * 100u) / c;                                       // 0x5b96ad .. 0x5b96b7
     }
     else {
         Branch(1);
-        const u32 p = U(SignedWord(rec + kBuildings + kBuildingPrevPart)); // 0x5b9647
-        const s32 ptype = SignedWord(Rec(p) + kBuildings + kBuildingType); // 0x5b965f
-        const s32 den = SignedWord(Rec(p) + kBuildings + kBuildingWord40); // 0x5b9666
+        const u32 p = U(SignedWord(rec + kBuildingTable + kBuildingPrevPart)); // 0x5b9647
+        const s32 ptype = SignedWord(Rec(p) + kBuildingTable + kBuildingType); // 0x5b965f
+        const s32 den = SignedWord(Rec(p) + kBuildingTable + kBuildingWord40); // 0x5b9666
         const u32 c = U(cost(ptype, 5));                                   // 0x5b966e
         if (den == 0) {                                                    // 0x5b9676, 0x5b9678
             Branch(2);
@@ -301,7 +320,7 @@ int __cdecl TraderCanBuyFrom(int figure, int building, int city)
     }
     Branch(9);
     const u32 fa = FigureField(U(figure), 0);              // 0x5b96be .. 0x5b96d1
-    const u16 type = Word(rec + kBuildings + kBuildingType); // 0x5b96c2
+    const u16 type = Word(rec + kBuildingTable + kBuildingType); // 0x5b96c2
     if (Byte(fa + kFigureRecType) == 0x13) {                // 0x5b96d4, 0x5b96db
         Branch(11);
         if (type == 0x3e) { // 0x5b96e1
@@ -369,7 +388,7 @@ int __cdecl TraderCanBuyFrom(int figure, int building, int city)
     const AmountFn amount = core::reimpl::Function<AmountFn>(kBuildingStorageAmount);
     u32 x = b;                           // ebp
     for (u32 i = 0;;) {                  // ebx, 0x5b9731
-        x = U(SignedWord(Rec(x) + kBuildings + kBuildingNextPart)); // 0x5b9737 .. 0x5b9743
+        x = U(SignedWord(Rec(x) + kBuildingTable + kBuildingNextPart)); // 0x5b9737 .. 0x5b9743
         do {
             if (S(x) <= 0) { // 0x5b974b, 0x5b974d
                 Branch(26);
@@ -377,19 +396,19 @@ int __cdecl TraderCanBuyFrom(int figure, int building, int city)
             }
             Branch(27);
             const u32 xrec = Rec(x);                                        // 0x5b9753 .. 0x5b975f
-            if (SignedWord(xrec + kBuildings + kBuildingLoads) <= 0) {      // 0x5b9762, 0x5b976a
+            if (SignedWord(xrec + kBuildingTable + kBuildingLoads) <= 0) {      // 0x5b9762, 0x5b976a
                 Branch(28);
                 break;
             }
             Branch(29);
-            const s32 g1 = SignedWord(xrec + kBuildings + kBuildingResource); // 0x5b976c
+            const s32 g1 = SignedWord(xrec + kBuildingTable + kBuildingResource); // 0x5b976c
             if (exports(city, g1) == 0) {                                     // 0x5b9779, 0x5b9781, 0x5b9783
                 Branch(30);
                 break;
             }
             Branch(31);
-            const s32 g2 = SignedWord(xrec + kBuildings + kBuildingResource); // 0x5b9789
-            if (Byte(U(g2) + StorageRec(s) + kStorages + kStorageGoodStateWide) == 8) { // 0x5b979a, 0x5b97a2
+            const s32 g2 = SignedWord(xrec + kBuildingTable + kBuildingResource); // 0x5b9789
+            if (FixedByte(U(g2) + StorageRec(s) + kStorages + kStorageGoodStateWide) == 8) { // 0x5b979a, 0x5b97a2
                 Branch(32);
                 break;
             }
@@ -399,7 +418,7 @@ int __cdecl TraderCanBuyFrom(int figure, int building, int city)
                 break;
             }
             Branch(35);
-            const s32 g3 = SignedWord(xrec + kBuildings + kBuildingResource); // 0x5b97bb
+            const s32 g3 = SignedWord(xrec + kBuildingTable + kBuildingResource); // 0x5b97bb
             const u32 unit = Load(i); // 0x5b97c6 .. 0x5b97d7: from the counter, as the original does
             if (amount(building, g3) >= S(unit)) { // 0x5b97dd, 0x5b97e5, 0x5b97e7
                 Branch(37);
@@ -421,8 +440,8 @@ int __cdecl TraderCanBuyFrom(int figure, int building, int city)
 int __cdecl TraderBuyOneLoad(int building, int city)
 {
     const u32 rec = Rec(U(building));                              // 0x5b9818 .. 0x5b9826
-    const u16 type = Word(rec + kBuildings + kBuildingType);       // 0x5b9829
-    const u32 s = Byte(rec + kBuildings + kBuildingStorageRecord); // 0x5b9830
+    const u16 type = Word(rec + kBuildingTable + kBuildingType);       // 0x5b9829
+    const u32 s = Byte(rec + kBuildingTable + kBuildingStorageRecord); // 0x5b9830
     if (type == 0x3e) {                                            // 0x5b983a
         Branch(0);
     }
@@ -436,7 +455,7 @@ int __cdecl TraderBuyOneLoad(int building, int city)
             return 0; // 0x5b9845
         }
     }
-    if (Byte(rec + kBuildings + kBuildingState) == 1) { // 0x5b9849, 0x5b9850
+    if (Byte(rec + kBuildingTable + kBuildingState) == 1) { // 0x5b9849, 0x5b9850
         Branch(4);
     }
     else {
@@ -450,19 +469,19 @@ int __cdecl TraderBuyOneLoad(int building, int city)
     u32 r = 0;    // edi
     u32 unit = 0; // esi
     for (u32 i = 0;;) { // [esp + 0x14], 0x5b985b
-        const u8 v = static_cast<u8>(Byte(next) + 1u); // 0x5b986e, 0x5b9874
-        SetByte(next, v);                              // 0x5b9878
+        const u8 v = static_cast<u8>(FixedByte(next) + 1u); // 0x5b986e, 0x5b9874
+        SetFixedByte(next, v);                              // 0x5b9878
         if (v < 0x17) {                                // 0x5b987e, 0x5b9880
             Branch(6);
         }
         else {
             Branch(7);
-            SetByte(next, 1); // 0x5b9882
+            SetFixedByte(next, 1); // 0x5b9882
         }
-        r = Byte(next); // 0x5b988b
+        r = FixedByte(next); // 0x5b988b
         bool found = false;
         do {
-            if (Byte(r + srec + kStorages + kStorageGoodStateWide) != 7) { // 0x5b9893, 0x5b989b
+            if (FixedByte(r + srec + kStorages + kStorageGoodStateWide) != 7) { // 0x5b9893, 0x5b989b
                 Branch(8);
                 break;
             }
@@ -518,11 +537,11 @@ int __cdecl TraderCanSellInto(int figure, int building, int city)
     const SellToFn sellTo = core::reimpl::Function<SellToFn>(kTraderCanSellTo);
     const u32 b = U(building);                                   // edi
     const u32 rec = Rec(b);                                      // ebp, 0x5b9998 .. 0x5b99a4
-    const u16 type0 = Word(rec + kBuildings + kBuildingType);    // 0x5b99a7
+    const u16 type0 = Word(rec + kBuildingTable + kBuildingType);    // 0x5b99a7
     s32 share;
     if (type0 != 0x3d) { // 0x5b99ae, 0x5b99b2
         Branch(0);
-        if (Byte(rec + kBuildings + kBuildingByteDa) != 0) { // 0x5b99f5, 0x5b99fd
+        if (Byte(rec + kBuildingTable + kBuildingByteDa) != 0) { // 0x5b99f5, 0x5b99fd
             Branch(4);
             return 0; // 0x5b9a63
         }
@@ -533,14 +552,14 @@ int __cdecl TraderCanSellInto(int figure, int building, int city)
             return 0;
         }
         Branch(7);
-        const u32 workers = U(SignedWord(rec + kBuildings + kBuildingWord40)); // 0x5b9a13
+        const u32 workers = U(SignedWord(rec + kBuildingTable + kBuildingWord40)); // 0x5b9a13
         share = S(workers * 100u) / c;                                       // 0x5b9a1a .. 0x5b9a24
     }
     else {
         Branch(1);
-        const u32 p = U(SignedWord(rec + kBuildings + kBuildingPrevPart)); // 0x5b99b4
-        const s32 den = SignedWord(Rec(p) + kBuildings + kBuildingWord40); // 0x5b99cc
-        const s32 ptype = SignedWord(Rec(p) + kBuildings + kBuildingType); // 0x5b99d3
+        const u32 p = U(SignedWord(rec + kBuildingTable + kBuildingPrevPart)); // 0x5b99b4
+        const s32 den = SignedWord(Rec(p) + kBuildingTable + kBuildingWord40); // 0x5b99cc
+        const s32 ptype = SignedWord(Rec(p) + kBuildingTable + kBuildingType); // 0x5b99d3
         const u32 c = U(cost(ptype, 5));                                   // 0x5b99db
         if (den == 0) {                                                    // 0x5b99e3, 0x5b99e5
             Branch(2);
@@ -557,7 +576,7 @@ int __cdecl TraderCanSellInto(int figure, int building, int city)
     const u32 fa = FigureField(U(figure), 0); // 0x5b9a2b .. 0x5b9a37
     if (Byte(fa + kFigureRecType) == 0x13) {  // 0x5b9a3a, 0x5b9a41
         Branch(11);
-        const u16 type = Word(rec + kBuildings + kBuildingType); // 0x5b9a43
+        const u16 type = Word(rec + kBuildingTable + kBuildingType); // 0x5b9a43
         if (type == 0x3e) {                                      // 0x5b9a4e
             Branch(12);
         }
@@ -579,7 +598,7 @@ int __cdecl TraderCanSellInto(int figure, int building, int city)
     }
     else {
         Branch(10);
-        if (Word(rec + kBuildings + kBuildingType) != 0x3d) { // 0x5b9a67, 0x5b9a6f
+        if (Word(rec + kBuildingTable + kBuildingType) != 0x3d) { // 0x5b9a67, 0x5b9a6f
             Branch(18);
             return 0;
         }
@@ -591,7 +610,7 @@ int __cdecl TraderCanSellInto(int figure, int building, int city)
         Branch(21);
     }
     u32 count = 0;                                                  // the second argument's slot, 0x5b9a7d
-    const u32 s = Byte(rec + kBuildings + kBuildingStorageRecord);  // 0x5b9a85
+    const u32 s = Byte(rec + kBuildingTable + kBuildingStorageRecord);  // 0x5b9a85
     for (u32 g = 1;;) {                                             // esi, 0x5b9a8b; entered by the jump to 0x5b9a96
         if ((U(sellTo(figure, building, S(g), city)) & 0xffu) != 0) { // 0x5b9a9e, 0x5b9aa6, 0x5b9aa8
             Branch(23);
@@ -614,22 +633,22 @@ int __cdecl TraderCanSellInto(int figure, int building, int city)
     }
     Branch(27);
     const u32 at = StorageRec(s) + kStorages + kStorageImportGood; // esi, 0x5b9abc .. 0x5b9ad0
-    if ((U(sellTo(figure, building, S(U(Byte(at))), city)) & 0xffu) != 0) { // 0x5b9ad4 .. 0x5b9ae7
+    if ((U(sellTo(figure, building, S(U(FixedByte(at))), city)) & 0xffu) != 0) { // 0x5b9ad4 .. 0x5b9ae7
         Branch(29);
     }
     else {
         Branch(28);
         for (u32 k = 1;;) { // ebx, 0x5b9ae9
-            const u8 v = static_cast<u8>(Byte(at) + 1u); // 0x5b9aee, 0x5b9af4
-            SetByte(at, v);                              // 0x5b9af8
+            const u8 v = static_cast<u8>(FixedByte(at) + 1u); // 0x5b9aee, 0x5b9af4
+            SetFixedByte(at, v);                              // 0x5b9af8
             if (v < 0x17) {                              // 0x5b9afe, 0x5b9b00
                 Branch(30);
             }
             else {
                 Branch(31);
-                SetByte(at, 1); // 0x5b9b02
+                SetFixedByte(at, 1); // 0x5b9b02
             }
-            if ((U(sellTo(figure, building, S(U(Byte(at))), city)) & 0xffu) != 0) { // 0x5b9b14 .. 0x5b9b27
+            if ((U(sellTo(figure, building, S(U(FixedByte(at))), city)) & 0xffu) != 0) { // 0x5b9b14 .. 0x5b9b27
                 Branch(33);
                 break;
             }
@@ -650,7 +669,7 @@ int __cdecl TraderCanSellInto(int figure, int building, int city)
     // called at 0x5b9a9e, 0x5b9add and 0x5b9b1d, writes no memory, nor do its callees 0x4894e0, 0x48afa0, 0x5b8e00,
     // 0x49b920 and 0x5b9930). So the jumps at 0x5b9b44 and 0x5b9b49 are never taken, the one at 0x5b9b53 always is,
     // and the count is never 0 or less at 0x5b9b5e: those sides have no mark.
-    const s32 t = SignedWord(rec + kBuildings + kBuildingType);
+    const s32 t = SignedWord(rec + kBuildingTable + kBuildingType);
     u32 spaces;
     if (t == 0x3a) {
         spaces = 8;
@@ -677,7 +696,7 @@ int __cdecl TraderCanSellInto(int figure, int building, int city)
     Branch(39); // the loop is entered
     u32 x = b;
     for (u32 i = 0;;) { // ebp, 0x5b9b5a
-        x = U(SignedWord(Rec(x) + kBuildings + kBuildingNextPart)); // 0x5b9b64 .. 0x5b9b70
+        x = U(SignedWord(Rec(x) + kBuildingTable + kBuildingNextPart)); // 0x5b9b64 .. 0x5b9b70
         do {
             if (S(x) <= 0) { // 0x5b9b78, 0x5b9b7a
                 Branch(40);
@@ -685,7 +704,7 @@ int __cdecl TraderCanSellInto(int figure, int building, int city)
             }
             Branch(41);
             const u32 xrec = Rec(x);                                                   // 0x5b9b7c .. 0x5b9b88
-            const s16 loads = static_cast<s16>(Word(xrec + kBuildings + kBuildingLoads)); // 0x5b9b8b
+            const s16 loads = static_cast<s16>(Word(xrec + kBuildingTable + kBuildingLoads)); // 0x5b9b8b
             if (loads >= 0x190) {                                                      // 0x5b9b92, 0x5b9b97
                 Branch(42);
                 break;
@@ -696,7 +715,7 @@ int __cdecl TraderCanSellInto(int figure, int building, int city)
                 return 1; // 0x5b9bc8
             }
             Branch(45);
-            const s32 g = SignedWord(xrec + kBuildings + kBuildingResource);       // 0x5b9b9e
+            const s32 g = SignedWord(xrec + kBuildingTable + kBuildingResource);       // 0x5b9b9e
             if ((U(sellTo(figure, S(x), g, city)) & 0xffu) != 0) {                 // 0x5b9bad .. 0x5b9bb7
                 Branch(47);
                 return 1; // 0x5b9bc8
@@ -718,8 +737,8 @@ int __cdecl TraderCanSellInto(int figure, int building, int city)
 int __cdecl TraderSellOneLoad(int building, int city)
 {
     const u32 rec = Rec(U(building));                              // 0x5b9bda .. 0x5b9be6
-    const u16 type = Word(rec + kBuildings + kBuildingType);       // 0x5b9be9
-    const u32 s = Byte(rec + kBuildings + kBuildingStorageRecord); // 0x5b9bf0
+    const u16 type = Word(rec + kBuildingTable + kBuildingType);       // 0x5b9be9
+    const u32 s = Byte(rec + kBuildingTable + kBuildingStorageRecord); // 0x5b9bf0
     if (type == 0x3e) {                                            // 0x5b9bf6, 0x5b9bfa
         Branch(0);
     }
@@ -731,7 +750,7 @@ int __cdecl TraderSellOneLoad(int building, int city)
         }
         Branch(3);
     }
-    if (Byte(rec + kBuildings + kBuildingState) != 1) { // 0x5b9c06, 0x5b9c0d
+    if (Byte(rec + kBuildingTable + kBuildingState) != 1) { // 0x5b9c06, 0x5b9c0d
         Branch(4);
         return 0;
     }
@@ -744,9 +763,9 @@ int __cdecl TraderSellOneLoad(int building, int city)
     const u32 second = srec + kStorages + kStorageImportGood2;
     u32 n = 1; // edi, 0x5b9c15
     for (;;) {
-        const u32 g = Byte(first); // 0x5b9c25, 0x5b9c27
+        const u32 g = FixedByte(first); // 0x5b9c25, 0x5b9c27
         bool hit = false;
-        if (Byte(g + srec + kStorages + kStorageGoodStateWide) != 5) { // 0x5b9c2d, 0x5b9c35
+        if (FixedByte(g + srec + kStorages + kStorageGoodStateWide) != 5) { // 0x5b9c2d, 0x5b9c35
             Branch(6);
         }
         else {
@@ -762,14 +781,14 @@ int __cdecl TraderSellOneLoad(int building, int city)
         if (hit) {
             break;
         }
-        const u8 v = static_cast<u8>(Byte(first) + 1u); // 0x5b9c49, 0x5b9c4f
-        SetByte(first, v);                              // 0x5b9c53
+        const u8 v = static_cast<u8>(FixedByte(first) + 1u); // 0x5b9c49, 0x5b9c4f
+        SetFixedByte(first, v);                              // 0x5b9c53
         if (v < 0x17) {                                 // 0x5b9c59, 0x5b9c5b
             Branch(10);
         }
         else {
             Branch(11);
-            SetByte(first, 1); // 0x5b9c5d
+            SetFixedByte(first, 1); // 0x5b9c5d
         }
         ++n;               // 0x5b9c64
         if (S(n) < 0x17) { // 0x5b9c65, 0x5b9c68
@@ -785,16 +804,16 @@ int __cdecl TraderSellOneLoad(int building, int city)
         return 0;
     }
     Branch(14);
-    u32 r = Byte(first); // 0x5b9c7a, 0x5b9c80, 0x5b9c82
+    u32 r = FixedByte(first); // 0x5b9c7a, 0x5b9c80, 0x5b9c82
     {
         const u8 v = static_cast<u8>(r + 1u); // 0x5b9c88
-        SetByte(first, v);                    // 0x5b9c8c
+        SetFixedByte(first, v);                    // 0x5b9c8c
         if (v < 0x17) {                       // 0x5b9c8a, 0x5b9c92
             Branch(15);
         }
         else {
             Branch(16);
-            SetByte(first, 1); // 0x5b9c94
+            SetFixedByte(first, 1); // 0x5b9c94
         }
     }
     bool paid13 = false;
@@ -821,18 +840,18 @@ int __cdecl TraderSellOneLoad(int building, int city)
     }
     if (!paid && !paid13) {
         for (u32 k = 1;;) { // ebx, 0x5b9ced
-            const u8 v = static_cast<u8>(Byte(second) + 1u); // 0x5b9cf2, 0x5b9cf8
-            SetByte(second, v);                              // 0x5b9cfc
+            const u8 v = static_cast<u8>(FixedByte(second) + 1u); // 0x5b9cf2, 0x5b9cf8
+            SetFixedByte(second, v);                              // 0x5b9cfc
             if (v < 0x17) {                                  // 0x5b9d02, 0x5b9d04
                 Branch(23);
             }
             else {
                 Branch(24);
-                SetByte(second, 1); // 0x5b9d06
+                SetFixedByte(second, 1); // 0x5b9d06
             }
-            const u32 g = Byte(second); // 0x5b9d0d, 0x5b9d0f
+            const u32 g = FixedByte(second); // 0x5b9d0d, 0x5b9d0f
             do {
-                if (Byte(g + srec + kStorages + kStorageGoodStateWide) != 5) { // 0x5b9d15, 0x5b9d1d
+                if (FixedByte(g + srec + kStorages + kStorageGoodStateWide) != 5) { // 0x5b9d15, 0x5b9d1d
                     Branch(25);
                     break;
                 }
@@ -842,15 +861,15 @@ int __cdecl TraderSellOneLoad(int building, int city)
                     break;
                 }
                 Branch(28);
-                r = Byte(second); // 0x5b9d31, 0x5b9d37, 0x5b9d39
+                r = FixedByte(second); // 0x5b9d31, 0x5b9d37, 0x5b9d39
                 const u8 w = static_cast<u8>(r + 1u); // 0x5b9d3f
-                SetByte(second, w);                   // 0x5b9d43
+                SetFixedByte(second, w);                   // 0x5b9d43
                 if (w < 0x17) {                       // 0x5b9d41, 0x5b9d49
                     Branch(29);
                 }
                 else {
                     Branch(30);
-                    SetByte(second, 1); // 0x5b9d4b
+                    SetFixedByte(second, 1); // 0x5b9d4b
                 }
                 if (r != 0x13) { // 0x5b9d52, 0x5b9d55
                     Branch(31);
@@ -896,7 +915,7 @@ int __cdecl FinancePayImport(int unused, int good)
 {
     (void)unused;
     const u32 money = Dword(kTreasury);                // 0x5b9da4
-    const u32 price = Dword(U(good) * 4u + kGoodsPrice); // 0x5b9daa
+    const u32 price = FixedDword(U(good) * 4u + kGoodsPrice); // 0x5b9daa
     SetDword(kTreasury, money - price);                // 0x5b9db3
     SetDword(kImportExpense, Dword(kImportExpense) + price); // 0x5b9db9 .. 0x5b9dc1
     return S(price);
@@ -908,8 +927,8 @@ int __cdecl TraderRecordSold(int figure, int good)
     const u32 t = TraderRec(Byte(FigureField(U(figure), kFigureRecTrader))); // 0x5b9e4e .. 0x5b9e5b
     SetDword(t + kTraders + kTraderSold, Dword(t + kTraders + kTraderSold) + 1u); // 0x5b9e5e .. 0x5b9e65
     const u32 at = t + U(good) + kTraders + kTraderSoldGoods;
-    SetByte(at, static_cast<u8>(Byte(at) + 1u)); // 0x5b9e6f .. 0x5b9e78
-    const u32 price = Dword(U(good) * 4u + kGoodsPrice); // 0x5b9e7f
+    SetFixedByte(at, static_cast<u8>(FixedByte(at) + 1u)); // 0x5b9e6f .. 0x5b9e78
+    const u32 price = FixedDword(U(good) * 4u + kGoodsPrice); // 0x5b9e7f
     SetDword(t + kTraders + kTraderSoldValue, Dword(t + kTraders + kTraderSoldValue) + price); // 0x5b9e86
     return S(t);
 }
@@ -920,8 +939,8 @@ int __cdecl TraderRecordBought(int figure, int good)
     const u32 t = TraderRec(Byte(FigureField(U(figure), kFigureRecTrader))); // 0x5b9e9e .. 0x5b9eab
     SetDword(t + kTraders + kTraderBought, Dword(t + kTraders + kTraderBought) + 1u); // 0x5b9eae .. 0x5b9eb5
     const u32 at = t + U(good) + kTraders + kTraderBoughtGoods;
-    SetByte(at, static_cast<u8>(Byte(at) + 1u)); // 0x5b9ebf .. 0x5b9ec8
-    const u32 price = Dword(U(good) * 4u + kGoodsPrice); // 0x5b9ecf
+    SetFixedByte(at, static_cast<u8>(FixedByte(at) + 1u)); // 0x5b9ebf .. 0x5b9ec8
+    const u32 price = FixedDword(U(good) * 4u + kGoodsPrice); // 0x5b9ecf
     SetDword(t + kTraders + kTraderBoughtValue, Dword(t + kTraders + kTraderBoughtValue) + price); // 0x5b9ed6
     return S(t);
 }
@@ -1004,21 +1023,21 @@ int __cdecl CaravanRecheckStorage(int figure, int unused1, int unused2, int city
     const s32 target = SignedWord(fa + kFigureRecBuilding5e); // ebx, 0x5b9048
     const u32 b = U(target);
     const u32 rec = Rec(b); // ebp, 0x5b9057 .. 0x5b9063
-    if (Byte(rec + kBuildings + kBuildingState) == 1) { // 0x5b9066, 0x5b906d
+    if (Byte(rec + kBuildingTable + kBuildingState) == 1) { // 0x5b9066, 0x5b906d
         Branch(16);
     }
     else {
         Branch(17);
         return 0; // 0x5b9072
     }
-    if (Byte(rec + kBuildings + kBuildingHasRoad) != 0) { // 0x5b9079, 0x5b9081
+    if (Byte(rec + kBuildingTable + kBuildingHasRoad) != 0) { // 0x5b9079, 0x5b9081
         Branch(18);
     }
     else {
         Branch(19);
         return 0; // 0x5b9086
     }
-    if (SignedWord(rec + kBuildings + kBuildingWord20) > 0) { // 0x5b908d, 0x5b9095
+    if (SignedWord(rec + kBuildingTable + kBuildingWord20) > 0) { // 0x5b908d, 0x5b9095
         Branch(20);
     }
     else {
@@ -1026,11 +1045,11 @@ int __cdecl CaravanRecheckStorage(int figure, int unused1, int unused2, int city
         return 0; // 0x5b909a
     }
     const CostFn cost = core::site::Function<CostFn>(kBuildingCostSite);
-    const u16 type0 = Word(rec + kBuildings + kBuildingType); // 0x5b90a1
+    const u16 type0 = Word(rec + kBuildingTable + kBuildingType); // 0x5b90a1
     s32 share;
     if (type0 != 0x3d) { // 0x5b90a8, 0x5b90ac
         Branch(22);
-        if (Byte(rec + kBuildings + kBuildingByteDa) != 0) { // 0x5b90ef, 0x5b90f7
+        if (Byte(rec + kBuildingTable + kBuildingByteDa) != 0) { // 0x5b90ef, 0x5b90f7
             Branch(26);
             return 0; // 0x5b9128
         }
@@ -1041,14 +1060,14 @@ int __cdecl CaravanRecheckStorage(int figure, int unused1, int unused2, int city
             return 0;
         }
         Branch(29);
-        const u32 workers = U(SignedWord(rec + kBuildings + kBuildingWord40)); // 0x5b910d
+        const u32 workers = U(SignedWord(rec + kBuildingTable + kBuildingWord40)); // 0x5b910d
         share = S(workers * 100u) / c;                                       // 0x5b9114 .. 0x5b911e
     }
     else {
         Branch(23);
-        const u32 p = U(SignedWord(rec + kBuildings + kBuildingPrevPart)); // 0x5b90ae
-        const s32 den = SignedWord(Rec(p) + kBuildings + kBuildingWord40); // 0x5b90c6
-        const s32 ptype = SignedWord(Rec(p) + kBuildings + kBuildingType); // 0x5b90cd
+        const u32 p = U(SignedWord(rec + kBuildingTable + kBuildingPrevPart)); // 0x5b90ae
+        const s32 den = SignedWord(Rec(p) + kBuildingTable + kBuildingWord40); // 0x5b90c6
+        const s32 ptype = SignedWord(Rec(p) + kBuildingTable + kBuildingType); // 0x5b90cd
         const u32 c = U(cost(ptype, 5));                                   // 0x5b90d5
         if (den == 0) {                                                    // 0x5b90dd, 0x5b90df
             Branch(24);
@@ -1082,7 +1101,7 @@ int __cdecl CaravanRecheckStorage(int figure, int unused1, int unused2, int city
     }
     const SellToFn sellTo = core::reimpl::Function<SellToFn>(kTraderCanSellTo);
     u32 count = 0;                                                 // [esp + 0x10], 0x5b916b
-    const u32 s = Byte(rec + kBuildings + kBuildingStorageRecord); // 0x5b9173
+    const u32 s = Byte(rec + kBuildingTable + kBuildingStorageRecord); // 0x5b9173
     for (u32 g = 1;;) {                                            // esi, 0x5b9179
         if ((U(sellTo(figure, target, S(g), city)) & 0xffu) != 0) { // 0x5b9192, 0x5b919a, 0x5b919c
             Branch(37);
@@ -1112,7 +1131,7 @@ int __cdecl CaravanRecheckStorage(int figure, int unused1, int unused2, int city
     // (0x4894e0, 0x49b920 and 0x5b9930 under 0x5b8ee0; 0x42c9f0 and 0x42c9c0 under 0x5b92e0). So the jumps at
     // 0x5b91b2, 0x5b91b7, 0x5b92a0 and 0x5b92a5 are never taken and those at 0x5b91c1 and 0x5b92af always are: those
     // sides have no mark (their code is kept as the original's).
-    const s32 t = SignedWord(rec + kBuildings + kBuildingType); // 0x5b91a8
+    const s32 t = SignedWord(rec + kBuildingTable + kBuildingType); // 0x5b91a8
     u32 spaces;
     if (t == 0x3a) { // 0x5b91af, 0x5b91b2
         spaces = 8; // 0x5b91c3
@@ -1140,7 +1159,7 @@ int __cdecl CaravanRecheckStorage(int figure, int unused1, int unused2, int city
         u32 x = b;  // edi
         const u32 at = StorageRec(s) + kStorages + kStorageImportGood;
         for (u32 left = spaces;;) { // [esp + 0x18]
-            x = U(SignedWord(Rec(x) + kBuildings + kBuildingNextPart)); // 0x5b91d4 .. 0x5b91e6
+            x = U(SignedWord(Rec(x) + kBuildingTable + kBuildingNextPart)); // 0x5b91d4 .. 0x5b91e6
             do {
                 if (importable == 0) { // 0x5b91e0, 0x5b91e4, 0x5b91ee
                     Branch(44);
@@ -1152,22 +1171,22 @@ int __cdecl CaravanRecheckStorage(int figure, int unused1, int unused2, int city
                     break;
                 }
                 Branch(47);
-                if (Byte(StorageRec(s) + kStorages + kStorageEmptyAll) != 0) { // 0x5b9205, 0x5b920b, 0x5b920d
+                if (FixedByte(StorageRec(s) + kStorages + kStorageEmptyAll) != 0) { // 0x5b9205, 0x5b920b, 0x5b920d
                     Branch(48);
                     break;
                 }
                 Branch(49);
                 for (u32 k = 1;;) { // ebx, 0x5b920f
-                    const u8 v = static_cast<u8>(Byte(at) + 1u); // 0x5b9214, 0x5b921a
-                    SetByte(at, v);                              // 0x5b921e
+                    const u8 v = static_cast<u8>(FixedByte(at) + 1u); // 0x5b9214, 0x5b921a
+                    SetFixedByte(at, v);                              // 0x5b921e
                     if (v < 0x17) {                              // 0x5b9224, 0x5b9226
                         Branch(50);
                     }
                     else {
                         Branch(51);
-                        SetByte(at, 1); // 0x5b9228
+                        SetFixedByte(at, 1); // 0x5b9228
                     }
-                    if ((U(sellTo(figure, S(x), S(U(Byte(at))), city)) & 0xffu) != 0) { // 0x5b923a .. 0x5b924d
+                    if ((U(sellTo(figure, S(x), S(U(FixedByte(at))), city)) & 0xffu) != 0) { // 0x5b923a .. 0x5b924d
                         Branch(53);
                         break;
                     }
@@ -1190,10 +1209,10 @@ int __cdecl CaravanRecheckStorage(int figure, int unused1, int unused2, int city
             break;
         }
     }
-    if (Byte(rec + kBuildings + kBuildingHasRoad) == 1) { // 0x5b9268, 0x5b926f
+    if (Byte(rec + kBuildingTable + kBuildingHasRoad) == 1) { // 0x5b9268, 0x5b926f
         Branch(58);
-        const s32 rx = SignedWord(rec + kBuildings + kBuildingRoadX); // 0x5b9271
-        const s32 ry = SignedWord(rec + kBuildings + kBuildingRoadY); // 0x5b9278
+        const s32 rx = SignedWord(rec + kBuildingTable + kBuildingRoadX); // 0x5b9271
+        const s32 ry = SignedWord(rec + kBuildingTable + kBuildingRoadY); // 0x5b9278
         SetDword(kWalkX, U(rx));                                    // 0x5b927f
         SetDword(kWalkY, U(ry));                                    // 0x5b9284
         return target;                                              // 0x5b928a
@@ -1201,7 +1220,7 @@ int __cdecl CaravanRecheckStorage(int figure, int unused1, int unused2, int city
     Branch(59);
     // The type is 0x3d or 0x3e here too (see at 0x5b91a8 above): the jumps at 0x5b92a0 and 0x5b92a5 are never taken and
     // the one at 0x5b92af always is; those sides have no mark.
-    const s32 t2 = SignedWord(rec + kBuildings + kBuildingType); // 0x5b9296
+    const s32 t2 = SignedWord(rec + kBuildingTable + kBuildingType); // 0x5b9296
     int size;
     if (t2 == 0x3a) { // 0x5b929d, 0x5b92a0
         size = 3; // 0x5b92b1
@@ -1223,8 +1242,8 @@ int __cdecl CaravanRecheckStorage(int figure, int unused1, int unused2, int city
         }
     }
     const RoadFn road = core::site::Function<RoadFn>(kRoadAccessSite);
-    const s32 y = SignedWord(rec + kBuildings + kBuildingY); // 0x5b92b6
-    const s32 x = SignedWord(rec + kBuildings + kBuildingX); // 0x5b92bf
+    const s32 y = SignedWord(rec + kBuildingTable + kBuildingY); // 0x5b92b6
+    const s32 x = SignedWord(rec + kBuildingTable + kBuildingX); // 0x5b92bf
     const int found = road(x, y, size);                      // 0x5b92c7
     if (found != 0) {                                        // 0x5b92cf, 0x5b92d1
         Branch(63);
@@ -1323,16 +1342,16 @@ int __cdecl ShipRecheckStorage(int figure, int unused1, int unused2, int city, i
     }
     const s32 target = SignedWord(fa + kFigureRecBuilding5e);                  // 0x5ba485
     const u32 brec = Rec(U(target));                                           // ebx, 0x5ba490 .. 0x5ba49c
-    const s32 dock = SignedWord(brec + kBuildings + kBuildingNextPart);        // esi, 0x5ba49f
+    const s32 dock = SignedWord(brec + kBuildingTable + kBuildingNextPart);        // esi, 0x5ba49f
     const u32 drec = Rec(U(dock));                                             // edi, 0x5ba4a6 .. 0x5ba4b2
-    if (Byte(drec + kBuildings + kBuildingState) == 1) { // 0x5ba4b5, 0x5ba4bc
+    if (Byte(drec + kBuildingTable + kBuildingState) == 1) { // 0x5ba4b5, 0x5ba4bc
         Branch(18);
     }
     else {
         Branch(19);
         return 0; // 0x5ba4c1
     }
-    if (Word(brec + kBuildings + kBuildingWord40) != 0) { // 0x5ba4c8, 0x5ba4d0
+    if (Word(brec + kBuildingTable + kBuildingWord40) != 0) { // 0x5ba4c8, 0x5ba4d0
         Branch(20);
     }
     else {
@@ -1385,7 +1404,7 @@ int __cdecl ShipRecheckStorage(int figure, int unused1, int unused2, int city, i
     // memory, and neither do the functions they call (0x4894e0, 0x49b920 and 0x5b9930 under 0x5b8ee0; 0x42c9f0 and
     // 0x42c9c0 under 0x5b92e0). So the jumps at 0x5ba553 and 0x5ba558 are never taken and the one at 0x5ba562 always
     // is: those sides have no mark (their code is kept as the original's).
-    const s32 t = SignedWord(drec + kBuildings + kBuildingType); // 0x5ba549
+    const s32 t = SignedWord(drec + kBuildingTable + kBuildingType); // 0x5ba549
     u32 spaces;
     if (t == 0x3a) { // 0x5ba550, 0x5ba553
         spaces = 8; // 0x5ba564
@@ -1412,7 +1431,7 @@ int __cdecl ShipRecheckStorage(int figure, int unused1, int unused2, int city, i
     if (S(spaces) > 0) {
         Branch(33); // the walk is entered
         for (u32 left = spaces;;) { // ebp
-            x = U(SignedWord(Rec(x) + kBuildings + kBuildingNextPart)); // 0x5ba56f .. 0x5ba57b
+            x = U(SignedWord(Rec(x) + kBuildingTable + kBuildingNextPart)); // 0x5ba56f .. 0x5ba57b
             do {
                 if (importable == 0) { // 0x5ba583, 0x5ba587, 0x5ba589
                     Branch(34);
@@ -1465,9 +1484,9 @@ int __cdecl ShipRecheckStorage(int figure, int unused1, int unused2, int city, i
         Branch(47);
         return 0; // 0x5ba5da
     }
-    const u8 facing = Byte(brec + kBuildings + kBuildingFacing); // 0x5ba5e1
-    const s32 bx = SignedWord(brec + kBuildings + kBuildingX);
-    const s32 by = SignedWord(brec + kBuildings + kBuildingY);
+    const u8 facing = Byte(brec + kBuildingTable + kBuildingFacing); // 0x5ba5e1
+    const s32 bx = SignedWord(brec + kBuildingTable + kBuildingX);
+    const s32 by = SignedWord(brec + kBuildingTable + kBuildingY);
     if (facing == 0) { // 0x5ba5e7, 0x5ba5e9
         Branch(49);
         SetDword(kWalkX, U(bx) + 1u); // 0x5ba5eb, 0x5ba5f9, 0x5ba5fd
@@ -1507,6 +1526,12 @@ using core::reimpl::Twice;
 
 namespace {
 
+// A field of every building.
+constexpr Region EveryBuilding(DWORD field, DWORD size)
+{
+    return Region(kBuildingTable.address + field, size, kBuildingTable.size, kBuildingTable.count);
+}
+
 // The trader can buy writes nothing; nor do its callees (building_cost and city_can_export_goods, still the
 // original's, read their tables; the two replaced ones are pure). It is registered as stateful all the same, because
 // core/reimpl lets a pure registration call only pure replaced functions, not an original run in both sides. A
@@ -1518,8 +1543,8 @@ const Region kBuyFromWrites[] = {{kStorageGoodToGet, 4}};
 const Region kBuyOneWrites[] = {Region(kStorages + kStorageExportGood, 1, kStorageSize, kStorageCount),
                                 {kTreasury, 4},
                                 {kExportIncome, 4},
-                                Region(kBuildings + kBuildingResource, 2, kBuildingSize, kBuildingCount),
-                                Region(kBuildings + kBuildingLoads, 2, kBuildingSize, kBuildingCount),
+                                EveryBuilding(kBuildingResource, 2),
+                                EveryBuilding(kBuildingLoads, 2),
                                 {kCityStockOther, kCityStockGoods * 4},
                                 {kCityStockStorehouse, 2 * kCityStockGoods * 4},
                                 {kTileImageCache, kTileImageCacheSize}};
@@ -1530,8 +1555,8 @@ const Region kSellIntoWrites[] = {Region(kStorages + kStorageImportGood, 1, kSto
 const Region kSellOneWrites[] = {Region(kStorages + kStorageImportGood, 2, kStorageSize, kStorageCount),
                                  {kTreasury, 4},
                                  {kImportExpense, 4},
-                                 Region(kBuildings + kBuildingResource, 2, kBuildingSize, kBuildingCount),
-                                 Region(kBuildings + kBuildingLoads, 2, kBuildingSize, kBuildingCount),
+                                 EveryBuilding(kBuildingResource, 2),
+                                 EveryBuilding(kBuildingLoads, 2),
                                  {kCityStockOther, kCityStockGoods * 4},
                                  {kCityStockStorehouse, 2 * kCityStockGoods * 4},
                                  {kTileImageCache, kTileImageCacheSize}};

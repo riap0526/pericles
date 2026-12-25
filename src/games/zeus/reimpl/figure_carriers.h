@@ -17,7 +17,7 @@
 
 namespace zeus::reimpl {
 
-// The fields of a figure record these functions read or write (from kFigureRecords; the others are in
+// The fields of a figure record these functions read or write (from kFigureTable; the others are in
 // agora_vendor.h, trade_helpers.h and figure_errands.h).
 constexpr DWORD kFigureRecNextOnTile = 0x08; // word, signed: the next figure on the same tile (0 or less: none)
 constexpr DWORD kFigureRecSavedAction = 0x10; // byte: the animal's action kept while a herder works on it

@@ -24,7 +24,7 @@ void Attach()
     std::wstring settings = core_files_folder();
     settings += core_game()->ini_file ? core_game()->ini_file : L"";
     static const core::reimpl::Replaced *const kList[] = {ZEUS_REPLACED_FUNCTIONS};
-    static const core::reimpl::Replaced *const kLarger[] = {ZEUS_LARGER_FUNCTIONS nullptr}; // the last is no entry
+    static const core::reimpl::Replaced *const kLarger[] = {ZEUS_LARGER_LIST nullptr}; // the last is no entry
     core::reimpl::Attach(core::reimpl::Game{"zeus", kList, static_cast<int>(sizeof kList / sizeof kList[0]), low, size,
                                             &zeus::timing::GameTicks,
                                             [](const char *text) { core::ui::notice::Post(text, true); }, settings,

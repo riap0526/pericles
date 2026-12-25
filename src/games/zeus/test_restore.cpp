@@ -243,6 +243,8 @@
 #include "games/zeus/smoke.h"
 #include "games/zeus/state_check.h"
 #include "games/zeus/timing.h"
+#include "games/zeus/save_preview.h"
+#include "games/zeus/save_svx.h"
 #include "games/zeus/uptime.h"
 #include "games/zeus/save_window.h"
 #include "games/zeus/trace.h"
@@ -7895,6 +7897,224 @@ void SaveWindowConfirm()
     Check(At<int>(aBuildToolS) == 7, "save window: Save: the building tool left as it was");
 }
 
+// A save our reader refuses (the real hook of save_game_load on a file of ours): the fakes of the game's two callers go
+// on to the city whatever it returns, as the game's do. The put-back, the last name, where the reason is told.
+constexpr DWORD aSidebarDialogS = 0xfa0428, aRedrawS = 0xf2a6ce, aTutorialGroupS = 0x65e68c,
+                aTutorialNumberS = 0x1609e2c, aAdventureKindS = 0x6aa4cc;
+const char *g_loadPathS = "";
+int g_gameLoadsS = 0, g_screenAtBoxS = -1;
+
+int __cdecl FakeGameLoadS(const char *, int)
+{
+    ++g_gameLoadsS;
+    return 0;
+}
+
+int LoadThroughHook(const char *path)
+{
+    int count = 0;
+    const zeus::Detour *d = zeus::save_svx::Detours(&count);
+    for (int i = 0; i < count; ++i) {
+        if (d[i].site->address == 0x50e610) {
+            return reinterpret_cast<int(__cdecl *)(const char *, int)>(d[i].detour)(path, 1);
+        }
+    }
+    return -1;
+}
+
+void GoesOnToTheCity()
+{
+    At<int>(aTutorialGroupS) = -1;
+    At<int>(aTutorialNumberS) = -1;
+    At<int>(aAdventureKindS) = 2;
+    At<unsigned char>(aGameScreen) = 1;
+    At<char>(aSidebarDialogS) = 0;
+    At<char>(aRedrawS) = 0;
+}
+
+void __cdecl FakeConfirmLoadS()
+{
+    LoadThroughHook(g_loadPathS);
+    GoesOnToTheCity();
+    std::snprintf(Buffer(aLastNameS), 65, "%s", Buffer(aFileNameS));
+}
+
+void __cdecl FakeResumeS()
+{
+    LoadThroughHook(g_loadPathS);
+    GoesOnToTheCity();
+}
+
+int __cdecl FakeOkBoxS(const char *title, const char *text, int buttons)
+{
+    g_screenAtBoxS = At<unsigned char>(aGameScreen);
+    return buttons == 0 ? FakeModal(title, text, buttons) : -1;
+}
+
+// The box fails after it has set its own screen, as 0x5a0980 does first.
+int __cdecl FaultingOkBoxS(const char *, const char *, int)
+{
+    ++g_modalCalls;
+    At<unsigned char>(aGameScreen) = 0x54;
+    At<char>(aRedrawS) = 0;
+    return *reinterpret_cast<volatile int *>(4);
+}
+
+void AtScreen(unsigned char screen)
+{
+    At<unsigned char>(aGameScreen) = screen;
+    At<char>(aSidebarDialogS) = 3;
+    At<char>(aRedrawS) = 0;
+    At<int>(aTutorialGroupS) = 0;
+    At<int>(aTutorialNumberS) = 5;
+    At<int>(aAdventureKindS) = 1;
+    std::snprintf(Buffer(aLastNameS), 65, "older");
+}
+
+bool AsItWas(unsigned char screen)
+{
+    return At<unsigned char>(aGameScreen) == screen && At<char>(aSidebarDialogS) == 3 && At<char>(aRedrawS) == 1 &&
+           At<int>(aTutorialGroupS) == 0 && At<int>(aTutorialNumberS) == 5 && At<int>(aAdventureKindS) == 1 &&
+           std::string(Buffer(aLastNameS)) == "older";
+}
+
+bool InTheCity(const char *last)
+{
+    return At<unsigned char>(aGameScreen) == 1 && At<char>(aSidebarDialogS) == 0 && At<int>(aTutorialGroupS) == -1 &&
+           std::string(Buffer(aLastNameS)) == last;
+}
+
+void SaveRefused()
+{
+    namespace co = core::options;
+    const char *const kRefusedFile = "test_restore_refused.svx", *const kGoodFile = "test_restore_good.sav";
+    const char *const kWhy = core::ui::notice::kSaveDamaged;
+    SetupGameMenu();
+    zeus::keys::GameTextForTest(); // the box's title is a text of the game's
+    Thunk(0x401860, reinterpret_cast<void *>(&FakeConfirmLoadS));
+    Thunk(0x4fe0c0, reinterpret_cast<void *>(&FakeResumeS));
+    Thunk(0x50e610, reinterpret_cast<void *>(&FakeGameLoadS));
+    Thunk(0x5a0980, reinterpret_cast<void *>(&FakeOkBoxS));
+    if (FILE *f = std::fopen(kRefusedFile, "wb")) { // ours by its start, and nothing after it
+        std::fwrite("\0\0\0\0", 1, 4, f);
+        std::fwrite(zeus::save_preview::kLargerMark, 1, 8, f);
+        std::fclose(f);
+    }
+    if (FILE *f = std::fopen(kGoodFile, "wb")) {
+        std::fwrite("game", 1, 4, f);
+        std::fclose(f);
+    }
+    std::string why;
+    auto load = [&](const char *path, unsigned char screen) {
+        AtScreen(screen);
+        g_loadPathS = path;
+        g_gameLoadsS = core::output::g_captionNotices = g_modalCalls = 0;
+        return zeus::save_window::ConfirmForTest(co::SaveMode::Load, "wanted");
+    };
+
+    bool done = load(kRefusedFile, 0x30);
+    Check(!done && AsItWas(0x30) && g_gameLoadsS == 0,
+          "refused at the adventure's screen: still there, the last name and the tutorial's place as they were");
+    Check(core::output::g_captionNotices == 0 && zeus::save_window::RefusedForTest(&why) && why == kWhy,
+          "refused at the adventure's screen: the reason for the window, no notice");
+    Check(!zeus::save_window::RefusedForTest(&why) && why.empty(), "... told once");
+    done = load(kGoodFile, 0x30);
+    Check(done && InTheCity("wanted") && g_gameLoadsS == 1 && core::output::g_captionNotices == 0 &&
+              !zeus::save_window::RefusedForTest(&why),
+          "a good save right after a refused one: read, in the city, nothing told");
+    for (unsigned char screen : {0x01, 0x12}) {
+        done = load(kRefusedFile, screen);
+        Check(!done && AsItWas(screen) && core::output::g_captionNotices == 1 && !zeus::save_window::RefusedForTest(&why),
+              screen == 1 ? "refused in the city: a notice, the window does not open again, the city as it was"
+                          : "refused in the city with the sidebar's list open: the same");
+    }
+
+    // A read nobody holds the reason of (the replay of a mission, the start's own): a notice, as before.
+    core::output::g_captionNotices = 0;
+    Check(LoadThroughHook(kRefusedFile) == 1 && core::output::g_captionNotices == 1, "a read by any other caller: a notice");
+    // Held, but no read came (the game found no file): nothing refused, and the next caller's read is not held.
+    zeus::save_svx::RefusedSave r;
+    zeus::save_svx::HoldRefusal();
+    Check(!zeus::save_svx::TakeRefusal(&r), "held with no read: not refused");
+    Check(LoadThroughHook(kRefusedFile) == 1 && core::output::g_captionNotices == 2, "... and the next read is not held");
+
+    // Resume Adventure.
+    AtScreen(0x30);
+    g_loadPathS = kRefusedFile;
+    core::output::g_captionNotices = 0;
+    zeus::save_window::ResumeForTest();
+    Check(AsItWas(0x30) && g_modalCalls == 1 && Trimmed(g_modalText) == kWhy && Trimmed(g_modalTitle) == "the game's text" &&
+              core::output::g_captionNotices == 0,
+          "Resume Adventure refused: still at the adventure's screen, the reason in the game's box, no notice");
+    Check(g_screenAtBoxS == 0x30, "Resume Adventure refused: back at the screen before the box opens");
+    AtScreen(0x30);
+    g_loadPathS = kGoodFile;
+    zeus::save_window::ResumeForTest();
+    Check(InTheCity("older") && g_modalCalls == 1, "Resume Adventure read: in the city, no box");
+    // The save the game was started with: read by game_frame from the command line's own buffer.
+    char *const startFile = Buffer(0x160ab24);
+    volatile int &frames = At<int>(0xf2aac0);
+    auto start = [&](const char *path) {
+        AtScreen(0x0d);
+        At<char>(0xf2a6dd) = 0x0d;
+        std::snprintf(startFile, 260, "%s", path);
+        core::output::g_captionNotices = g_modalCalls = 0;
+        g_modalTitle.clear();
+        g_modalText.clear();
+        LoadThroughHook(startFile);
+        GoesOnToTheCity();
+        frames = 1;
+    };
+    start(kRefusedFile);
+    Check(At<unsigned char>(aGameScreen) == 1 && core::output::g_captionNotices == 0, "started with a refused save: no notice");
+    zeus::save_window::OnLoop();
+    Check(At<unsigned char>(aGameScreen) == 0 && At<char>(aRedrawS) == 1 && g_modalCalls == 0,
+          "... at the main menu before the next pass, no box yet");
+    frames = 3;
+    zeus::save_window::OnLoop();
+    Check(g_modalCalls == 0, "... the menu drawn first");
+    frames = 4;
+    zeus::save_window::OnLoop();
+    Check(g_modalCalls == 1 && Trimmed(g_modalText) == kWhy && g_screenAtBoxS == 0 && At<unsigned char>(aGameScreen) == 0,
+          "... then the reason in the game's box, over the main menu");
+    frames = 20;
+    zeus::save_window::OnLoop();
+    Check(g_modalCalls == 1, "... once");
+    start(kGoodFile);
+    zeus::save_window::OnLoop();
+    frames = 20;
+    zeus::save_window::OnLoop();
+    Check(At<unsigned char>(aGameScreen) == 1 && g_modalCalls == 0, "started with a good save: in the city, no box");
+    startFile[0] = 0;
+    core::output::g_captionNotices = 0;
+    Check(LoadThroughHook(kRefusedFile) == 1 && core::output::g_captionNotices == 1, "a later read by the game itself: a notice");
+    zeus::save_window::OnLoop();
+    Check(At<unsigned char>(aGameScreen) == 1, "... and no main menu for it");
+    g_modalCalls = 1;
+
+    // An error in the box: still at the menu; from then on a refused one goes to the city, as the game does, with the
+    // notice there.
+    Thunk(0x5a0980, reinterpret_cast<void *>(&FaultingOkBoxS));
+    g_loadPathS = kRefusedFile;
+    AtScreen(0x30);
+    core::output::g_captionNotices = 0;
+    zeus::save_window::ResumeForTest();
+    Check(AsItWas(0x30) && g_modalCalls == 2 && core::output::g_captionNotices == 0,
+          "Resume Adventure refused, an error in the box: still at the adventure's screen");
+    AtScreen(0x30);
+    zeus::save_window::ResumeForTest();
+    Check(InTheCity("older") && g_modalCalls == 2 && core::output::g_captionNotices == 1,
+          "... and the next one refused: no box, to the city with the notice");
+    Check(zeus::game_menu::Available(), "... the pause menu and Esc still on");
+    start(kRefusedFile);
+    zeus::save_window::OnLoop();
+    frames = 20;
+    zeus::save_window::OnLoop();
+    Check(At<unsigned char>(aGameScreen) == 0 && g_modalCalls == 0, "started with a refused save, the box off: the main menu");
+    DeleteFileA(kRefusedFile);
+    DeleteFileA(kGoodFile);
+}
+
 // ---------------------------------------------------------------------------------------------
 // The held figure records freed when a city is loaded (games/zeus/people_room)
 
@@ -8055,6 +8275,7 @@ const Scenario kScenarios[] = {
     {"people_room_original", &PeopleRoomOriginal},
     {"people_room_fault", &PeopleRoomFault},
     {"save_window_confirm", &SaveWindowConfirm},
+    {"save_refused", &SaveRefused},
     {"pace_ok", &PaceOk},
     {"pace_fault", &PaceFault},
     {"extra_tick_fault", &ExtraTickFault},

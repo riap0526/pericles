@@ -44,6 +44,30 @@
 #include "games/zeus/reimpl/bounded_writes.h"
 #include "games/zeus/reimpl/figure_army_counts.h"
 #include "games/zeus/reimpl/table_lookups.h"
+#include "games/zeus/reimpl/building/circuit.h"
+#include "games/zeus/reimpl/building/market_shortages.h"
+#include "games/zeus/reimpl/building/monument_goods.h"
+#include "games/zeus/reimpl/city/labor_available.h"
+#include "games/zeus/reimpl/event/event_messages.h"
+#include "games/zeus/reimpl/event/event_timing.h"
+#include "games/zeus/reimpl/event/monument_goals.h"
+#include "games/zeus/reimpl/figure/agora_targets.h"
+#include "games/zeus/reimpl/figure/army_recount.h"
+#include "games/zeus/reimpl/figure/attack_target.h"
+#include "games/zeus/reimpl/figure/monster_fight.h"
+#include "games/zeus/reimpl/map/map_walks.h"
+#include "games/zeus/reimpl/map/resource_tiles.h"
+#include "games/zeus/reimpl/building/harvest.h"
+#include "games/zeus/reimpl/building/house_totals.h"
+#include "games/zeus/reimpl/building/model_queries.h"
+#include "games/zeus/reimpl/building/stock_totals.h"
+#include "games/zeus/reimpl/building/two_part.h"
+#include "games/zeus/reimpl/city/coverage_refresh.h"
+#include "games/zeus/reimpl/city/income_and_tax.h"
+#include "games/zeus/reimpl/event/city_favor.h"
+#include "games/zeus/reimpl/figure/army_morale.h"
+#include "games/zeus/reimpl/map/road_regions.h"
+#include "games/zeus/reimpl/event/god_sanctuary.h"
 #if defined(ZEUS_MATCHED)
 #include "games/zeus/reimpl/matched/matched.h"
 #endif
@@ -53,6 +77,7 @@
         &::zeus::reimpl::kCalcMissileDirection, &::zeus::reimpl::kBuildingUpdateHighestId,                             \
         &::zeus::reimpl::kHouseDecayTaxCoverage, &::zeus::reimpl::kBuildingMain,                                       \
         &::zeus::reimpl::kBuildingStorageAmount, &::zeus::reimpl::kBuildingIsSanctuary,                                \
+        &::zeus::reimpl::kBuildingTypeIsAgora, &::zeus::reimpl::kNbrSameHeight,                                       \
         &::zeus::reimpl::kBuildingIsGrandAgora, &::zeus::reimpl::kBuildingIsCommonAgora,                               \
         &::zeus::reimpl::kDesirabilityAddRect, &::zeus::reimpl::kMapRoutingGetPathOnWater,                             \
         &::zeus::reimpl::kMapRoutingGetPath, &::zeus::reimpl::kStorageRefusesGoods, &::zeus::reimpl::kCityStockAdd,    \
@@ -117,7 +142,7 @@
         &::zeus::reimpl::kTypeCategory, &::zeus::reimpl::kHouseLevelGapA, &::zeus::reimpl::kHouseLevelGapB,            \
         &::zeus::reimpl::kBuildingClass3Level, &::zeus::reimpl::kRouteFloodReachesA,                                   \
         &::zeus::reimpl::kRouteFloodCall, &::zeus::reimpl::kRouteFloodReachesB, &::zeus::reimpl::kRouteFloodReachesC, \
-        &::zeus::reimpl::kTileTwoBitField, \
+        &::zeus::reimpl::kTileTwoBitField, &::zeus::reimpl::kClearTwoCnt, \
         &::zeus::reimpl::kFigureAdvanceTick, \
         &::zeus::reimpl::kFigureTileHeightUpdate, &::zeus::reimpl::kFigureCorpseCountdown, \
         &::zeus::reimpl::kFormationResetAction, &::zeus::reimpl::kFigureInActiveFormation, \
@@ -200,7 +225,40 @@
         &::zeus::reimpl::kTextUpper, &::zeus::reimpl::kGotoTargetCtor, &::zeus::reimpl::kFigureChainLeader, \
         &::zeus::reimpl::kFigureCountType, &::zeus::reimpl::kFigureCountThree, &::zeus::reimpl::kMilitaryTotals, \
         &::zeus::reimpl::kFigureRingTarget, &::zeus::reimpl::kTradeFlagsPct, &::zeus::reimpl::kSlotRecordCopy, \
-        &::zeus::reimpl::kBldSlotTile
+        &::zeus::reimpl::kBldSlotTile, \
+        &::zeus::reimpl::kModelLayoutTable, \
+        &::zeus::reimpl::kModelTable5e4, &::zeus::reimpl::kBuildingPartCount, &::zeus::reimpl::kModelTableCcc, \
+        &::zeus::reimpl::kModelStageIndex, &::zeus::reimpl::kModelIsTopPart, &::zeus::reimpl::kModelWorkersCap, \
+        &::zeus::reimpl::kModelLayerShownA, &::zeus::reimpl::kModelLayerShownB, \
+        &::zeus::reimpl::kBuildingTypeFarmlike, &::zeus::reimpl::kGodSanctuaryType, \
+        &::zeus::reimpl::kHouseTaxMonth, &::zeus::reimpl::kTradeIncomeEstimate, &::zeus::reimpl::kCityIncomeEstimate, \
+        &::zeus::reimpl::kIncomeRatioFull, &::zeus::reimpl::kIncomeRatioPeople, &::zeus::reimpl::kIncomeRatiosRefresh, \
+        &::zeus::reimpl::kHousesMoodChange, &::zeus::reimpl::kHousesRoomRefresh, \
+        &::zeus::reimpl::kHousesCulturePoints, &::zeus::reimpl::kBuildingDbCounterStep, \
+        &::zeus::reimpl::kStoragesAccessTotals, &::zeus::reimpl::kFoodTotalsRefresh, &::zeus::reimpl::kCircuitWalk, \
+        &::zeus::reimpl::kCircuitCheck, &::zeus::reimpl::kHarvestMonthsRefresh, &::zeus::reimpl::kHarvestMarkFarms, \
+        &::zeus::reimpl::kBuilding50TileSpan, &::zeus::reimpl::kBuilding50RoadRefresh, \
+        &::zeus::reimpl::kBuilding50RoadFlag, &::zeus::reimpl::kRoadRegionsRebuild, \
+        &::zeus::reimpl::kCitiesFavorDrift, &::zeus::reimpl::kTierCityFavor, &::zeus::reimpl::kArmiesMoraleDay, \
+        &::zeus::reimpl::kCityCoverageRefresh, \
+        &::zeus::reimpl::kMarketMissingFoods, &::zeus::reimpl::kMarketMissingGoods, \
+        &::zeus::reimpl::kMarketMissingArmament, &::zeus::reimpl::kMarketArmamentSource, \
+        &::zeus::reimpl::kMonumentGoodsFlag, &::zeus::reimpl::kLaborAvailableRecalc, \
+        &::zeus::reimpl::kEventCityAttitude, &::zeus::reimpl::kEventCityAttitudeClass, \
+        &::zeus::reimpl::kEventFillMessage, &::zeus::reimpl::kEventMessageTitle, \
+        &::zeus::reimpl::kEventMessageFirst, &::zeus::reimpl::kEventSetDefaults, \
+        &::zeus::reimpl::kEventNextRequest, &::zeus::reimpl::kEventTravelMonths, \
+        &::zeus::reimpl::kEventMonthsToWarn, &::zeus::reimpl::kObjectiveMonumentsLocate, \
+        &::zeus::reimpl::kAdventureMonumentSlot, &::zeus::reimpl::kMonumentKindHasVariant, \
+        &::zeus::reimpl::kCommonAgoraTargetCtor, &::zeus::reimpl::kGrandAgoraTargetCtor, \
+        &::zeus::reimpl::kArmiesRecount, &::zeus::reimpl::kArmyMoraleLossOnDeath, \
+        &::zeus::reimpl::kArmyMoraleAdd, &::zeus::reimpl::kSoldierNextHouse, \
+        &::zeus::reimpl::kFigureStartAttackBuilding, &::zeus::reimpl::kFigureChainLeaderOf, \
+        &::zeus::reimpl::kMonsterStatsLoad, &::zeus::reimpl::kMonsterReleaseFighters, \
+        &::zeus::reimpl::kDesirabilityUpdateTerrain, &::zeus::reimpl::kFloodReach13d, \
+        &::zeus::reimpl::kNearestRingTile, &::zeus::reimpl::kTileNeighborsGrowthAtMost, \
+        &::zeus::reimpl::kResourceTileFindNearest, &::zeus::reimpl::kResourceTileFindNearestIn, \
+        &::zeus::reimpl::kResourceTileExists
 
 // The matched functions (matched/) are in this build only with ZEUS_MATCHED: ddraw.dll when the build option is on,
 // the offline comparison always.

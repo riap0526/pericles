@@ -7,15 +7,17 @@
 // five times in figure_tile_height_update, as five copies in the original's code: each copy here has marks of its
 // own.
 //
-// Every game variable is reached through At, with the game's addresses, and the original's arithmetic on record
-// numbers is kept in 32 bits (a number outside an array reads or writes what the original reads or writes there; no
-// range check is added). Each write has the original's width and order, reads and writes interleaved as there. eax is
-// returned as the original leaves it, all 32 bits; ecx, edx and the flags are not reproduced (the call sites that
-// could be followed do not read them). The function of the game that is still the original's is called through its
-// address.
+// Every game variable is reached through At or, where the original indexes a table that never moves with a number it
+// does not check, AtFixed (core/hook/site.h). A record of a table that can move is counted from where the table is now
+// (games/zeus/limit_tables.h). The original's arithmetic on record numbers is kept in 32 bits (a number outside an
+// array reads or writes what the original reads or writes there; no range check is added). Each write has the
+// original's width and order, reads and writes interleaved as there. eax is returned as the original leaves it, all 32
+// bits; ecx, edx and the flags are not reproduced (the call sites that could be followed do not read them). The
+// function of the game that is still the original's is called through its address.
 #include "games/zeus/reimpl/figure_moves.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/reimpl/building_day.h"
 #include "games/zeus/reimpl/building_queries.h"
 
@@ -25,6 +27,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -39,6 +42,12 @@ u8 Byte(u32 address)
 {
     return *At<volatile u8>(address);
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u8 FixedByte(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
 u16 Word(u32 address)
 {
     return *At<volatile u16>(address);
@@ -47,13 +56,25 @@ s32 SignedWord(u32 address) // sign-extended to 32 bits
 {
     return static_cast<s16>(Word(address));
 }
+s32 FixedSignedWord(u32 address)
+{
+    return static_cast<s16>(*AtFixed<volatile u16>(address));
+}
 s32 SignedByte(u32 address) // sign-extended to 32 bits
 {
     return static_cast<s8>(Byte(address));
 }
+s32 FixedSignedByte(u32 address)
+{
+    return static_cast<s8>(*AtFixed<volatile u8>(address));
+}
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
+}
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
 }
 void SetByte(u32 address, u8 v)
 {
@@ -108,7 +129,7 @@ using ScienceFn = int(__cdecl *)(int flag);
 int __cdecl FigureAdvanceTick(int figure)
 {
     const u32 rec = FigureRec(U(figure)); // 0x4d94f0 .. 0x4d94fc
-    const u32 f = rec + kFigureRecords;
+    const u32 f = rec + kFigureTable;
     const u32 x = f + kFigureRecCrossX, y = f + kFigureRecCrossY;
     const u32 d = U(SignedByte(f + kFigureRecByte11)); // 0x4d94ff
     if (d > 7u) {                                      // 0x4d9506, 0x4d9509
@@ -193,7 +214,7 @@ int __cdecl FigureAdvanceTick(int figure)
         SetByte(height, static_cast<u8>(Byte(height) - 1u)); // 0x4d95aa, 0x4d95ac
     }
     const u32 grid = Dword(f + kFigureRecGridOffset);                // 0x4d95b2
-    if ((Dword(kTerrainGrid + grid * 4u) & 0x10000400u) == 0) { // 0x4d95b8, 0x4d95c3
+    if ((FixedDword(kTerrainGrid + grid * 4u) & 0x10000400u) == 0) { // 0x4d95b8, 0x4d95c3
         Branch(18);
         return S(rec);
     }
@@ -236,21 +257,21 @@ u32 Delta(u32 d)
 u32 RouteDirection(u32 f, u16 step)
 {
     const s32 path = SignedWord(f + kFigureRecRoutePath);
-    return Byte(kRoutePaths + U(path) * kRoutePathSize + U(static_cast<s16>(step)));
+    return Byte(kRouteTable + U(path) * kRoutePathSize + U(static_cast<s16>(step)));
 }
 
 // 0x4d7616 .. 0x4d771d: a road tile with bit 8 and an animation: only on the maps science_names (0x4200f0) answers
 // for, and only on a building of type 0xc7. The current and next tiles' animations (15 .. 20) pick the heights.
 int HeightsOnRoadBit8(u32 f, u32 g)
 {
-    const s32 b = SignedWord(kBuildingGrid + g * 2u);                                // 0x4d7616
+    const s32 b = FixedSignedWord(kBuildingGrid + g * 2u);                                // 0x4d7616
     const u32 science = U(core::site::Function<ScienceFn>(kScienceNamesSite)(0)); // 0x4d761e .. 0x4d7625
     if ((science & 0xffu) == 0) {                                                    // 0x4d7628, 0x4d762a
         Branch(12);
         return S(science);
     }
     Branch(13);
-    if (Word(BuildingRec(U(b)) + kBuildings + kBuildingType) != 0xc7) { // 0x4d7630 .. 0x4d7646
+    if (Word(BuildingRec(U(b)) + kBuildingTable + kBuildingType) != 0xc7) { // 0x4d7630 .. 0x4d7646
         Branch(14);
         return S(U(b) * 7u);
     }
@@ -281,8 +302,8 @@ int HeightsOnRoadBit8(u32 f, u32 g)
     }
     const u32 g2 = Dword(f + kFigureRecGridOffset);      // 0x4d7696
     SetByte(f + kFigureRecByte77, 0x1e);                 // 0x4d76a1
-    const u32 next = Byte(kTileAnimGrid + Delta(d) + g2); // 0x4d76a8, 0x4d76af
-    const u32 cur = Byte(kTileAnimGrid + g);              // 0x4d76b8
+    const u32 next = FixedByte(kTileAnimGrid + Delta(d) + g2); // 0x4d76a8, 0x4d76af
+    const u32 cur = FixedByte(kTileAnimGrid + g);              // 0x4d76b8
     bool dl = false, cl = false;
     if (cur - 0xfu > 5u) { // 0x4d76c0 .. 0x4d76ca
         Branch(22);
@@ -356,7 +377,7 @@ int HeightsOffRoad(u32 f, u32 t, u32 eax)
         const s32 y = SignedWord(f + kFigureRecPrevTileY);             // 0x4d7865
         const u32 start = Dword(kMapStartOffset);                      // 0x4d786c
         const u32 g = Dword(f + kFigureRecGridOffset);                 // 0x4d7872
-        const s32 here = SignedByte(kTileHeightGrid + g);              // 0x4d787b
+        const s32 here = FixedSignedByte(kTileHeightGrid + g);              // 0x4d787b
         const s32 x = SignedWord(f + kFigureRecPrevTileX);             // 0x4d7885
         const u32 previous = start + U(x) + U(y) * 228u;               // 0x4d788c .. 0x4d789f
         u32 d;
@@ -383,9 +404,9 @@ int HeightsOffRoad(u32 f, u32 t, u32 eax)
                 }
             }
         }
-        const s32 prev = SignedByte(kTileHeightGrid + previous);            // 0x4d78df
+        const s32 prev = FixedSignedByte(kTileHeightGrid + previous);            // 0x4d78df
         const u32 delta = Delta(d);                                         // 0x4d78e6
-        const s32 ahead = SignedByte(kTileHeightGrid + g + delta * 2u);     // 0x4d78ed: two tiles on
+        const s32 ahead = FixedSignedByte(kTileHeightGrid + g + delta * 2u);     // 0x4d78ed: two tiles on
         if (Byte(f + kFigureRecByte77) != 0) {                              // 0x4d78f5 .. 0x4d78fd
             Branch(75);
             return ahead;
@@ -433,7 +454,7 @@ int HeightsOffRoad(u32 f, u32 t, u32 eax)
         const s32 y = SignedWord(f + kFigureRecPrevTileY);  // 0x4d7976
         const u32 start = Dword(kMapStartOffset);           // 0x4d797d
         const u32 g = Dword(f + kFigureRecGridOffset);      // 0x4d7983
-        const s32 here = SignedByte(kTileHeightGrid + g);   // 0x4d798c
+        const s32 here = FixedSignedByte(kTileHeightGrid + g);   // 0x4d798c
         const s32 x = SignedWord(f + kFigureRecPrevTileX);  // 0x4d7996
         const u32 previous = start + U(x) + U(y) * 228u;    // 0x4d799d .. 0x4d79b0
         u32 d;
@@ -460,8 +481,8 @@ int HeightsOffRoad(u32 f, u32 t, u32 eax)
                 }
             }
         }
-        const s32 prev = SignedByte(kTileHeightGrid + previous);    // 0x4d79ed
-        const s32 ahead = SignedByte(kTileHeightGrid + Delta(d) + g); // 0x4d79f9, 0x4d7a00: the next tile
+        const s32 prev = FixedSignedByte(kTileHeightGrid + previous);    // 0x4d79ed
+        const s32 ahead = FixedSignedByte(kTileHeightGrid + Delta(d) + g); // 0x4d79f9, 0x4d7a00: the next tile
         if (prev <= here) {                                         // 0x4d79f7, 0x4d7a08
             Branch(93);
         }
@@ -527,7 +548,7 @@ int HeightsOffRoad(u32 f, u32 t, u32 eax)
     }
     const u32 g = Dword(f + kFigureRecGridOffset);              // 0x4d7acf
     const u32 tile = Delta(d) + g;                              // 0x4d7ad8, 0x4d7adf
-    if ((Dword(kTerrainGrid + tile * 4u) & 0x8000u) == 0) { // 0x4d7ae1 .. 0x4d7aeb
+    if ((FixedDword(kTerrainGrid + tile * 4u) & 0x8000u) == 0) { // 0x4d7ae1 .. 0x4d7aeb
         Branch(107);
     }
     else {
@@ -546,7 +567,7 @@ int HeightsOffRoad(u32 f, u32 t, u32 eax)
 // figure's tile, and the heights by the tile's other bits.
 int __cdecl FigureTileHeightUpdate(int figure)
 {
-    const u32 f = FigureRec(U(figure)) + kFigureRecords; // 0x4d7580 .. 0x4d7592
+    const u32 f = FigureRec(U(figure)) + kFigureTable; // 0x4d7580 .. 0x4d7592
     const u32 kind = static_cast<u32>(Byte(f + kFigureRecType)) - 0x14u; // 0x4d7595, 0x4d759b
     if (kind > 0x2cu) {                                                  // 0x4d759e, 0x4d75a1
         Branch(0);
@@ -569,7 +590,7 @@ int __cdecl FigureTileHeightUpdate(int figure)
         }
     }
     const u32 g = Dword(f + kFigureRecGridOffset); // 0x4d75d3
-    const u32 t = Dword(kTerrainGrid + g * 4u);    // 0x4d75d9
+    const u32 t = FixedDword(kTerrainGrid + g * 4u);    // 0x4d75d9
     u32 eax = t & 0x40u;                           // 0x4d75e0, 0x4d75e2
     if (eax == 0) {                                // 0x4d75e5
         Branch(4);
@@ -589,7 +610,7 @@ int __cdecl FigureTileHeightUpdate(int figure)
     }
     else {
         Branch(9);
-        if (Byte(kTileAnimGrid + g) == 0) { // 0x4d7608 .. 0x4d7610
+        if (FixedByte(kTileAnimGrid + g) == 0) { // 0x4d7608 .. 0x4d7610
             Branch(10);
         }
         else {
@@ -608,7 +629,7 @@ int __cdecl FigureTileHeightUpdate(int figure)
         return HeightsOffRoad(f, t, eax);
     }
     Branch(36);
-    eax = Byte(kTileAnimGrid + g); // 0x4d7733: al over 0x40, so eax is the byte
+    eax = FixedByte(kTileAnimGrid + g); // 0x4d7733: al over 0x40, so eax is the byte
     if (eax == 0) {                // 0x4d7739, 0x4d773b
         Branch(37);
         return HeightsOffRoad(f, t, eax);
@@ -647,8 +668,8 @@ int __cdecl FigureTileHeightUpdate(int figure)
     const u32 g2 = Dword(f + kFigureRecGridOffset);      // 0x4d779d
     const u32 delta = Delta(d);                          // 0x4d77aa
     SetByte(f + kFigureRecByte77, 0x1e);                 // 0x4d77b1
-    const u32 next = Byte(kTileAnimGrid + delta + g2);   // 0x4d77b8
-    const u32 cur = Byte(kTileAnimGrid + g);             // 0x4d77c1
+    const u32 next = FixedByte(kTileAnimGrid + delta + g2);   // 0x4d77b8
+    const u32 cur = FixedByte(kTileAnimGrid + g);             // 0x4d77c1
     bool bl = false, cl = false, dl = false;
     if (cur - 1u > 0xbu) { // 0x4d77cd .. 0x4d77d1
         Branch(47);
@@ -735,7 +756,7 @@ int __cdecl FigureTileHeightUpdate(int figure)
 int __cdecl FigureCorpseCountdown(int figure)
 {
     const u32 rec = FigureRec(U(figure)); // 0x4d60b0 .. 0x4d60bc
-    const u32 wait = rec + kFigureRecords + kFigureRecWait;
+    const u32 wait = rec + kFigureTable + kFigureRecWait;
     if (static_cast<s16>(Word(wait)) >= 0) { // 0x4d60bf, 0x4d60c7
         Branch(0);
     }
@@ -750,7 +771,7 @@ int __cdecl FigureCorpseCountdown(int figure)
     }
     Branch(3);
     SetWord(wait, 0x7f);                                     // 0x4d60e4
-    SetByte(rec + kFigureRecords + kFigureRecState, 2);      // 0x4d60ed
+    SetByte(rec + kFigureTable + kFigureRecState, 2);      // 0x4d60ed
     return S(rec);
 }
 
@@ -758,7 +779,7 @@ int __cdecl FigureCorpseCountdown(int figure)
 int __cdecl FormationResetAction(int figure)
 {
     const u32 rec = FigureRec(U(figure)); // 0x4b17f0 .. 0x4b17fc
-    const u32 f = rec + kFigureRecords;
+    const u32 f = rec + kFigureTable;
     const u8 action = Byte(f + kFigureRecAction);         // 0x4b17ff
     const s32 company = SignedWord(f + kFigureRecFormation); // 0x4b1805
     if (action == 3) {                                      // 0x4b180c, 0x4b180f
@@ -771,7 +792,7 @@ int __cdecl FormationResetAction(int figure)
         return S(rec);
     }
     Branch(3);
-    if (Byte(FormationRec(U(company)) + kFormations + kFormationByte93) != 0) { // 0x4b1816 .. 0x4b1829
+    if (Byte(FormationRec(U(company)) + kArmyTable + kFormationByte93) != 0) { // 0x4b1816 .. 0x4b1829
         Branch(4);
         return S(rec);
     }
@@ -785,7 +806,7 @@ int __cdecl FormationResetAction(int figure)
 int __cdecl FigureInActiveFormation(int figure)
 {
     const u32 rec = FigureRec(U(figure)); // 0x4e17a0 .. 0x4e17ac
-    const u32 f = rec + kFigureRecords;
+    const u32 f = rec + kFigureTable;
     const u8 kind = Byte(f + kFigureRecType); // 0x4e17af
     if (kind < 0xb) {                         // 0x4e17b5, 0x4e17b8
         Branch(0);
@@ -795,7 +816,7 @@ int __cdecl FigureInActiveFormation(int figure)
     if (kind <= 0xd) { // 0x4e17ba, 0x4e17bd
         Branch(2);
         const u32 company = U(SignedWord(f + kFigureRecFormation)); // 0x4e17d1
-        if (static_cast<s16>(Word(FormationRec(company) + kFormations + kFormationWord82)) < 0) { // 0x4e17d8 .. 0x4e17e9
+        if (static_cast<s16>(Word(FormationRec(company) + kArmyTable + kFormationWord82)) < 0) { // 0x4e17d8 .. 0x4e17e9
             Branch(6);
             return S(company & ~0xffu);
         }
@@ -822,7 +843,7 @@ int __cdecl FigureInActiveFormation(int figure)
 int __cdecl CurrentHealthyAtPost()
 {
     const u32 current = Dword(kFigureCurrent); // 0x4cde80
-    const u32 f = FigureRec(current) + kFigureRecords;
+    const u32 f = FigureRec(current) + kFigureTable;
     const u8 kind = Byte(f + kFigureRecType); // 0x4cde90
     if (kind < 0x43) {                        // 0x4cde96, 0x4cde98
         Branch(0);
@@ -934,7 +955,7 @@ namespace {
 // A field of every figure.
 constexpr Region FigureField(DWORD field, DWORD size)
 {
-    return Region(kFigureRecords + field, size, kFigureSize, kFigureCount);
+    return Region(kFigureTable.address + field, size, kFigureTable.size, kFigureTable.count);
 }
 
 // The figures' +0x4a .. +0x4d (the two words of the position), +0x1d, +0x65, +0x77 and +0x78.

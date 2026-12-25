@@ -6,14 +6,16 @@
 // of its distinct targets. The two loops (five and six rounds) test their count at the bottom and have no path that
 // skips them, so they have no marks of their own besides those of their jumps.
 //
-// Every game variable is reached through At, with the game's addresses, and the original's arithmetic on record
-// numbers is kept in 32 bits (a number outside an array reads or writes what the original reads or writes there; no
-// range check is added). Each write has the original's width and order, reads and writes interleaved as there. eax is
-// returned as the original leaves it, all 32 bits; ecx, edx and the flags are not reproduced (no call site reads
-// them). The functions of the game that are still the original's are called through their addresses.
+// Every game variable is reached through At (core/hook/site.h). A record of a table that can move is counted from
+// where the table is now (games/zeus/limit_tables.h). The original's arithmetic on record numbers is kept in 32 bits
+// (a number outside an array reads or writes what the original reads or writes there; no range check is added). Each
+// write has the original's width and order, reads and writes interleaved as there. eax is returned as the original
+// leaves it, all 32 bits; ecx, edx and the flags are not reproduced (no call site reads them). The functions of the
+// game that are still the original's are called through their addresses.
 #include "games/zeus/reimpl/agora_vendor.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/reimpl/building_queries.h"
 
 #include <cstdint>
@@ -70,19 +72,19 @@ constexpr u32 Rec(u32 building)
 {
     return building * 35u * 8u;
 }
-constexpr u32 Field(u32 building, DWORD field)
+u32 Field(u32 building, DWORD field)
 {
-    return Rec(building) + kBuildings + field;
+    return Rec(building) + kBuildingTable + field;
 }
 // A word of a building's slots, the way the original addresses it: [(slot + building * 140) * 2 + 0x92e6ae].
-constexpr u32 SlotWord(u32 building, u32 slot)
+u32 SlotWord(u32 building, u32 slot)
 {
-    return (slot + building * 35u * 4u) * 2u + kBuildings + kBuildingStock56;
+    return (slot + building * 35u * 4u) * 2u + kBuildingTable + kBuildingStock56;
 }
 // figure * 0x184 as the original computes it (* 3, * 32, + the number, * 4), in 32 bits.
-constexpr u32 FigureField(u32 figure, DWORD field)
+u32 FigureField(u32 figure, DWORD field)
 {
-    return figure * 97u * 4u + kFigureRecords + field;
+    return figure * 97u * 4u + kFigureTable + field;
 }
 // A signed division by 100: the original's multiplication by 0x51eb851f with the sign's correction gives C's quotient
 // (rounded toward 0) for every 32-bit dividend.
@@ -419,7 +421,7 @@ int __cdecl VendorReleaseCarrier(int building)
 {
     const u32 b = U(building);
     const u32 rec = Rec(b);                        // 0x4cf27f .. 0x4cf28b: edx
-    u32 at = rec + kBuildings + kBuildingStock56;  // 0x4cf28e: ebx
+    u32 at = rec + kBuildingTable + kBuildingStock56;  // 0x4cf28e: ebx
     u32 slot = 0;                                  // 0x4cf278: esi
     for (;;) {
         const s32 id = SignedWord(at); // 0x4cf294
@@ -429,8 +431,9 @@ int __cdecl VendorReleaseCarrier(int building)
                 Branch(3);
                 SetByte(FigureField(U(id), kFigureRecState), 2);         // 0x4cf2c3
                 SetWord(SlotWord(b, slot), 0);                           // 0x4cf2dd
-                const u8 count = Byte(rec + kBuildings + kBuildingCarrierCount); // 0x4cf2e7
-                SetByte(rec + kBuildings + kBuildingCarrierCount, static_cast<u8>(count - 1u)); // 0x4cf2ed, 0x4cf2ef
+                const u8 count = Byte(rec + kBuildingTable + kBuildingCarrierCount); // 0x4cf2e7
+                // 0x4cf2ed, 0x4cf2ef
+                SetByte(rec + kBuildingTable + kBuildingCarrierCount, static_cast<u8>(count - 1u));
                 return S(((b * 35u) & ~0xffu) | 1u); // 0x4cf2d4, 0x4cf2f5
             }
             Branch(2);
@@ -462,13 +465,24 @@ using core::reimpl::Twice;
 
 namespace {
 
+// A field of every figure.
+constexpr Region EveryFigure(DWORD field, DWORD size)
+{
+    return Region(kFigureTable.address + field, size, kFigureTable.size, kFigureTable.count);
+}
+// A field of every building.
+constexpr Region EveryBuilding(DWORD field, DWORD size)
+{
+    return Region(kBuildingTable.address + field, size, kBuildingTable.size, kBuildingTable.count);
+}
+
 // +0x11, +0x24 .. +0x27, +0x38 and +0x5e of every figure; the two dwords the original's road access function 0x4a3b40
 // writes. 0xda2418 is declared with them although 0x4a3b40 does not write it (the game's other road access function
 // 0x4a3a70 does): a declared byte that stays as it was changes nothing in what is compared.
-const Region kGoToWrites[] = {Region(kFigureRecords + kFigureRecByte11, 1, kFigureSize, kFigureCount),
-                              Region(kFigureRecords + kFigureRecDestX, 4, kFigureSize, kFigureCount),
-                              Region(kFigureRecords + kFigureRecAction, 1, kFigureSize, kFigureCount),
-                              Region(kFigureRecords + kFigureRecBuilding5e, 2, kFigureSize, kFigureCount),
+const Region kGoToWrites[] = {EveryFigure(kFigureRecByte11, 1),
+                              EveryFigure(kFigureRecDestX, 4),
+                              EveryFigure(kFigureRecAction, 1),
+                              EveryFigure(kFigureRecBuilding5e, 2),
                               {kRoadAccessResult, 8},
                               {kWalkOffset, 4}};
 // The granary count writes nothing and its callee 0x40cac0 writes only its own stack (it reads the goods list and the
@@ -478,9 +492,9 @@ const Region kGoToWrites[] = {Region(kFigureRecords + kFigureRecByte11, 1, kFigu
 // these functions reaches it), so declaring it changes nothing in what the comparison sees.
 const Region kGranaryWrites[] = {{kStorageGoodToGet, 4}};
 // The state byte of every figure; the six words from +0x56 and the byte +0xa8 of every building.
-const Region kReleaseWrites[] = {Region(kFigureRecords + kFigureRecState, 1, kFigureSize, kFigureCount),
-                                 Region(kBuildings + kBuildingStock56, 12, kBuildingSize, kBuildingCount),
-                                 Region(kBuildings + kBuildingCarrierCount, 1, kBuildingSize, kBuildingCount)};
+const Region kReleaseWrites[] = {EveryFigure(kFigureRecState, 1),
+                                 EveryBuilding(kBuildingStock56, 12),
+                                 EveryBuilding(kBuildingCarrierCount, 1)};
 
 const Callee kGoToCallees[] = {Twice(kRoadAccessSite)};
 const Callee kStorageCallees[] = {Ours(kBuildingStorageAmount)};

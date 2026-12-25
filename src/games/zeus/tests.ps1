@@ -145,7 +145,33 @@
 #   test_adventure_queries games/zeus/reimpl/adventure_queries: the same for the queries of the adventure's
 #               gods, monsters and heroes, the heroes' halls, the building menu, orchards and a few others
 #               (no DLL)
-#   test_sg3   core/assets/sg3 on the player's own DATA\Zeus_Interface.sg3, if present (no DLL; nothing
+#   test_model_queries games/zeus/reimpl/building/model_queries and event/god_sanctuary: the same for the
+#               lookups of the buildings' models, the model objects' methods, the farm-like types and the god's
+#               sanctuary type (no DLL)
+#   test_income_and_tax games/zeus/reimpl/city/income_and_tax: the same for the month's tax, the trade's and the
+#               city's income and its two ratios (no DLL)
+#   test_house_totals games/zeus/reimpl/building/house_totals: the same for the houses' mood, room and culture
+#               points and a building's counter, also with the building table moved (no DLL)
+#   test_stock_totals games/zeus/reimpl/building/stock_totals: the same for the storage buildings' ledgers and
+#               the city's food (no DLL)
+#   test_circuit games/zeus/reimpl/building/circuit, harvest and two_part: the ring of buildings, the harvests' months
+#               and marks, the tiles and the road of the building in several parts, on a copy of the game's address
+#               range with fake callees: hand-written cases, random states against a second model (eax, memory, the
+#               callees' calls), only the declared bytes written, every branch mark reached (no DLL)
+#   test_coverage_refresh games/zeus/reimpl/map/road_regions, event/city_favor, figure/army_morale and
+#               city/coverage_refresh: the same for the road regions, the foreign cities' favor, the armies' morale
+#               and the shares of people with each service (no DLL)
+#   test_event_timing the same for an event's defaults, the next request, the months of the way from the event's city and until the warning (no DLL)
+#   test_event_messages the same for a city's attitude, the message an event fills in and the texts it takes (no DLL)
+#   test_monument_goals the same for the goals' sanctuaries and the adventure's list of them (no DLL)
+#   test_market_shortages the same for the goods a market's vendors are short of and a monument's flags of the goods it got (no DLL)
+#   test_agora_targets the same for the two agoras' targets for a walker (no DLL)
+#   test_resource_tiles the same for the nearest tile with a resource by the way to it (no DLL)
+#   test_map_walks the same for the terrain's desirability, a route flood and the nearest tile of a ring (no DLL)
+#   test_army_recount the same for the recount of the companies and their spirit when a man is lost (no DLL)
+#   test_attack_and_fight the same for the building a soldier attacks next, the monsters' numbers and the end of a fight (no DLL)
+#   test_labor_available the same for the people left to work (no DLL)
+#   test_sg3  core/assets/sg3 on the player's own DATA\Zeus_Interface.sg3, if present (no DLL; nothing
 #               written)
 #   offline_compare --self-test  core/reimpl/offline: the offline comparison's own counter-examples on a fake exe of
 #               its own (every kind of difference, fault, stuck call, import, declared-memory error and tool error it
@@ -198,6 +224,22 @@ Run 'test_event_loop_helpers' 'emulated' @()
 Run 'test_event_shared_helpers' 'emulated' @()
 Run 'test_event_queries' 'emulated' @()
 Run 'test_adventure_queries' 'emulated' @()
+Run 'test_model_queries' 'emulated' @()
+Run 'test_income_and_tax' 'emulated' @()
+Run 'test_house_totals' 'emulated' @()
+Run 'test_stock_totals' 'emulated' @()
+Run 'test_circuit' 'emulated' @()
+Run 'test_coverage_refresh' 'emulated' @()
+Run 'test_event_timing' 'emulated' @()
+Run 'test_event_messages' 'emulated' @()
+Run 'test_monument_goals' 'emulated' @()
+Run 'test_market_shortages' 'emulated' @()
+Run 'test_agora_targets' 'emulated' @()
+Run 'test_resource_tiles' 'emulated' @()
+Run 'test_map_walks' 'emulated' @()
+Run 'test_army_recount' 'emulated' @()
+Run 'test_attack_and_fight' 'emulated' @()
+Run 'test_labor_available' 'emulated' @()
 Run 'test_year_month_jobs' 'emulated' @()
 Run 'test_season_and_city' 'emulated' @()
 Run 'test_event_god_queries' 'emulated' @()

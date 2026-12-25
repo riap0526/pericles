@@ -15,7 +15,7 @@
 
 namespace zeus::reimpl {
 
-// The fields of a figure record these functions read or write (from kFigureRecords; the others are in
+// The fields of a figure record these functions read or write (from kFigureTable; the others are in
 // agora_vendor.h, trade_helpers.h, figure_errands.h, figure_carriers.h and figure_moves.h).
 constexpr DWORD kFigureRecCrossDestX = 0x4e;  // word: where the cross-country movement goes
 constexpr DWORD kFigureRecCrossDestY = 0x50;  // word
@@ -29,7 +29,7 @@ constexpr DWORD kFigureRecFlags10c = 0x10c;   // dword: bit 2 spares a soldier's
 constexpr DWORD kFigureRecByte130 = 0x130;    // byte: not 0 raises the priority of a target of kind 0x3f
 constexpr DWORD kFigureRecCursor = 0x164;     // dword, signed: where the search for the next owned figure stands
 
-// The field of a company record (kFormations, kFormationSize) the searches read: above 0, the only company whose
+// The field of a company record (kArmyTable) the searches read: above 0, the only company whose
 // figures may be targets.
 constexpr DWORD kFormationTarget = 0x8c; // dword, signed
 

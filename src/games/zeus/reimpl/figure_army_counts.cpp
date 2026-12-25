@@ -19,6 +19,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -40,13 +41,21 @@ s32 SignedWord(u32 address) // sign-extended to 32 bits
 {
     return static_cast<s16>(Word(address));
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+s32 FixedSignedWord(u32 address)
+{
+    return static_cast<s16>(*AtFixed<volatile u16>(address));
+}
+// The dwords are the map's first tile, which does not move, and what the callers' pointers name, already present
+// addresses: neither is mapped (core/hook/site.h AtFixed).
 u32 Dword(u32 address)
 {
-    return *At<volatile u32>(address);
+    return *AtFixed<volatile u32>(address);
 }
 void SetDword(u32 address, u32 v)
 {
-    *At<volatile u32>(address) = v;
+    *AtFixed<volatile u32>(address) = v;
 }
 constexpr s32 S(u32 v)
 {
@@ -141,7 +150,7 @@ int __cdecl FigureChainLeader(int figure, int out)
 }
 
 // 0x4f7b20. __thiscall with 4 stack arguments; the first thing it does is read the fourth. The loop over the figures
-// 1 .. 1999 is tested at its bottom (no marks for not entering it). Marks: 0, 1 not alive (0x4f7b4b); 2, 3 action 4
+// 1 .. the last is tested at its bottom (no marks for not entering it). Marks: 0, 1 not alive (0x4f7b4b); 2, 3 action 4
 // (0x4f7b50); 4, 5 kind differs (0x4f7b59); 6, 7 sub-kind not asked for (0x4f7b5e); 8, 9 sub-kind differs
 // (0x4f7b67); 10, 11 +0x92 is not 100 (0x4f7b73); 12, 13 more figures (0x4f7b81). eax is the sum of the two counts with
 // its low byte replaced by 1 when the sum is above 0, else 0.
@@ -192,7 +201,7 @@ int __thiscall FigureCountType(void *unused, int kind, int sub, int outHundred, 
     return S(WithAl(U(sum), sum > 0 ? 1u : 0u));
 }
 
-// 0x4f7ba0. __stdcall (6 arguments). The loop over the figures 1 .. 1999 is tested at its bottom (no marks for not
+// 0x4f7ba0. __stdcall (6 arguments). The loop over the figures 1 .. the last is tested at its bottom (no marks for not
 // entering it). Marks: 0, 1 not alive (0x4f7bd5); 2, 3 action 4 (0x4f7bdb); 4, 5 kind not 0x31 (0x4f7be1); 6, 7 kind not
 // 0x32 (0x4f7bf0); 8, 9 kind not 0x4c (0x4f7c03); 10, 11 more figures (0x4f7c1b). eax is exactly 1 when the sum of the
 // three counts is above 0, else 0.
@@ -244,7 +253,7 @@ int __stdcall FigureCountThree(int outA, int outB, int outC, int lastA, int last
     return sum > 0 ? 1 : 0;
 }
 
-// 0x568540. __thiscall with 3 stack arguments. The companies 1 .. 34 and the figures 1 .. 1999 are looped over with
+// 0x568540. __thiscall with 3 stack arguments. The companies 1 .. 34 and the figures 1 .. the last are looped over with
 // the test at the bottom (no marks for not entering them); the original ends the first loop at company 34's field
 // 0xdb9020, so the loop ends at 34 however large the table is. Companies 33 and 34 (0xdb8f84, 0xdb9020) add to the
 // first sum, 31 and 32 (0xdb8e4c, 0xdb8ee8) to the second. Marks: 0, 1 not in use (0x568560); 2, 3 +0x28 is 0
@@ -382,7 +391,7 @@ int __thiscall FigureRingTarget(void *unused, int figure, int out1, int out2)
     const u32 cell = Dword(kMapFirst) + U(x) + U(y) * 228u;             // 0x56aa2c .. 0x56aa36
 
     // The figures on the figure's own tile.
-    s32 id = SignedWord(kFigureGrid + cell * 2u); // 0x56aa3d
+    s32 id = FixedSignedWord(kFigureGrid + cell * 2u); // 0x56aa3d
     if (id == 0) {                                // 0x56aa47
         Branch(0);
     }
@@ -469,7 +478,7 @@ int __thiscall FigureRingTarget(void *unused, int figure, int out1, int out2)
             for (s32 i = start;;) {
                 const s32 offset = SignedWord(offsetAt);                       // 0x56aad7
                 const u32 tile = U(offset) + cell;                             // 0x56aada
-                s32 ring_id = SignedWord(kFigureGrid + tile * 2u);             // 0x56aade
+                s32 ring_id = FixedSignedWord(kFigureGrid + tile * 2u);             // 0x56aade
                 if (ring_id == 0) {                                            // 0x56aae8
                     Branch(20);
                 }

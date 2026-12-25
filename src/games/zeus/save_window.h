@@ -20,6 +20,8 @@ void MenuDelete();
 
 // For the offline test (src/games/zeus/test_restore.cpp): the hand-over to the game's dialog code.
 bool ConfirmForTest(core::options::SaveMode mode, const char *name);
+bool RefusedForTest(std::string *why); // what the save window asks after it
+void ResumeForTest();                  // the hook of the adventure screen's "Resume Adventure" button
 
 // The start of each game loop pass: a chosen name handed to the game.
 void OnLoop();

@@ -3,8 +3,8 @@
 //
 // Every conditional jump of the original has a branch mark on each of its sides here, and each distinct target of a
 // jump table one mark; the comment at each mark gives the original's address. self is the address the game gives in
-// ecx; it and every game variable are read through At, the buildings, figures and routes where their tables are now
-// (they may have moved). The original's arithmetic on addresses and numbers is kept in 32 bits. eax is returned as the
+// ecx, read as it is (AtFixed); every game variable is read through At, the buildings, figures and routes where their
+// tables are now (they may have moved). The original's arithmetic on addresses and numbers is kept in 32 bits. eax is returned as the
 // original leaves it, all 32 bits, but for the three registered with a mask: on some of their ways the original sets
 // only al, and the rest of eax is what the caller had there. ecx, edx and the flags are not reproduced. The functions
 // of ours that these call are called through their addresses.
@@ -20,6 +20,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -44,6 +45,20 @@ s32 SignedWord(u32 address) // sign-extended to 32 bits
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
+}
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u8 FixedByte(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
+s32 FixedSignedWord(u32 address)
+{
+    return static_cast<s16>(*AtFixed<volatile u16>(address));
+}
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
 }
 constexpr s32 S(u32 v)
 {
@@ -103,7 +118,7 @@ u32 FigureAt(s32 figure)
 // 2, 3 kind 0x1e (0x477d29).
 int __thiscall EventIsType1Or1e(void *self)
 {
-    const u32 kind = Byte(Address(self) + kEventKind); // 0x477d20
+    const u32 kind = FixedByte(Address(self) + kEventKind); // 0x477d20
     if (kind == 1) {                                     // 0x477d25
         Branch(0);
         return 1;
@@ -128,17 +143,17 @@ int __thiscall EventType1Active(void *self)
         return 0;
     }
     Branch(1);
-    if (Byte(event + kEventOn) == 0) { // 0x471501
+    if (FixedByte(event + kEventOn) == 0) { // 0x471501
         Branch(2);
         return 0;
     }
     Branch(3);
-    if ((Dword(event + kEventFlags) & 0x40000u) != 0) { // 0x47150a
+    if ((FixedDword(event + kEventFlags) & 0x40000u) != 0) { // 0x47150a
         Branch(4);
         return 0;
     }
     Branch(5);
-    const u32 stage = U(SignedWord(event + kEventStage)); // 0x47150c
+    const u32 stage = U(FixedSignedWord(event + kEventStage)); // 0x47150c
     if (stage > 10u) {                                     // 0x471513
         Branch(6);
         return 0;
@@ -160,7 +175,7 @@ int __thiscall EventType1Active(void *self)
 // 0x46d940.
 int __thiscall EventField2e(void *self)
 {
-    return SignedWord(Address(self) + kEventWord2e);
+    return FixedSignedWord(Address(self) + kEventWord2e);
 }
 
 // 0x471560. On the early ways only al is set (registered with a mask). Marks: 0, 1 not of kind 4 (0x471564); 2, 3
@@ -169,17 +184,17 @@ int __thiscall EventField2e(void *self)
 int __thiscall EventType4Active(void *self)
 {
     const u32 event = Address(self);
-    if (Byte(event + kEventKind) != 4) { // 0x471564
+    if (FixedByte(event + kEventKind) != 4) { // 0x471564
         Branch(0);
         return 0;
     }
     Branch(1);
-    if (Byte(event + kEventOn) == 0) { // 0x47156b
+    if (FixedByte(event + kEventOn) == 0) { // 0x47156b
         Branch(2);
         return 0;
     }
     Branch(3);
-    const u32 stage = U(SignedWord(event + kEventStage)); // 0x47156d
+    const u32 stage = U(FixedSignedWord(event + kEventStage)); // 0x47156d
     if (stage > 11u) {                                     // 0x471574
         Branch(4);
         return 0;
@@ -201,7 +216,7 @@ int __thiscall EventType4Active(void *self)
 // 0x4e6040. Marks: 0, 1 the number above 13, unsigned (0x4e6046); 2 .. 6 the table's five targets (0x4e6048).
 int __thiscall GodBaseValue(void *self)
 {
-    const u32 number = Dword(Address(self) + kGodNumber); // 0x4e6040
+    const u32 number = FixedDword(Address(self) + kGodNumber); // 0x4e6040
     if (number > 0xdu) {                                  // 0x4e6046
         Branch(0);
         return 0xe;
@@ -235,7 +250,7 @@ int __thiscall GodBaseValue(void *self)
 // (0x4e60b6); 2 .. 6 the table's five targets (0x4e60b8).
 int __thiscall GodValueByFlag(void *self, int flag)
 {
-    const u32 number = Dword(Address(self) + kGodNumber); // 0x4e60b0
+    const u32 number = FixedDword(Address(self) + kGodNumber); // 0x4e60b0
     if (number > 0xdu) {                                  // 0x4e60b6
         Branch(0);
         return 0xc;

@@ -15,6 +15,7 @@
 #include "games/zeus/reimpl/building_day.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 
 #include <cstdint>
 
@@ -53,8 +54,10 @@ int __cdecl BuildingUpdateHighestId()
     u32 edx = 0;                 // 0x4889f0
     *kHighestInUse = 0;          // 0x4889f2
     u32 ecx = 1;                 // 0x4889f8
-    u32 eax = kBuildings + kBuildingSize + kBuildingState; // 0x4889fd: building 1's state byte (0x92e770)
-    const u32 buildingsEnd = kBuildings + kBuildingCount * kBuildingSize + kBuildingState; // 0xa3fd58
+    u32 eax = kBuildingTable + kBuildingSize + kBuildingState; // 0x4889fd: building 1's state byte (0x92e770)
+    // 0x488a10: the end of the records, 0xa3fd58 in the game's own layout; with more records the game's code has the
+    // new end there, so this is the end of the table as it is now.
+    const u32 buildingsEnd = kBuildingTable.End() + kBuildingState;
     for (;;) {
         if (Byte(eax) == 0) { // 0x488a05
             Branch(0);
@@ -106,9 +109,9 @@ int __cdecl BuildingUpdateHighestId()
 }
 
 // 0x488220. n is read once; the loop runs n times from building 1 with no other bound (the original writes past the
-// array if n is above 3999; it is reproduced, not checked). Only al changes in the loop, so eax returns n with its low
-// byte replaced by the tax byte of the last building in state 1 as it is after this call (lowered by 1 unless it was
-// 0), or n unchanged when no building is in state 1.
+// array if n is above the last building number; it is reproduced, not checked). Only al changes in the loop, so eax
+// returns n with its low byte replaced by the tax byte of the last building in state 1 as it is after this call
+// (lowered by 1 unless it was 0), or n unchanged when no building is in state 1.
 int __cdecl HouseDecayTaxCoverage()
 {
     u32 eax = static_cast<u32>(*kHighestInUse); // 0x488220
@@ -117,7 +120,7 @@ int __cdecl HouseDecayTaxCoverage()
         return static_cast<int>(eax); // 0x48824a
     }
     Branch(1);
-    u32 ecx = kBuildings + kBuildingSize + kBuildingTaxCoverage; // 0x48822a: building 1's tax byte (0x92e7be)
+    u32 ecx = kBuildingTable + kBuildingSize + kBuildingTaxCoverage; // 0x48822a: building 1's tax byte (0x92e7be)
     u32 edx = eax;                                               // 0x48822f
     for (;;) {
         if (Byte(ecx - kBuildingTaxCoverage + kBuildingState) != 1) { // 0x488235
@@ -160,7 +163,8 @@ namespace {
 // 0x91ebf0, 0x91ebf4, 0x91ebf8: three dwords next to each other (0x91ebfc is not written).
 const Region kHighestIdWrites[] = {{kStorageHighestIdInUse, 12}};
 // The tax byte of every building, building 0 included (never written: the loop starts at 1).
-const Region kTaxCoverageWrites[] = {{kBuildings + kBuildingTaxCoverage, 1, kBuildingSize, kBuildingCount}};
+const Region kTaxCoverageWrites[] = {
+    {kBuildingTable.address + kBuildingTaxCoverage, 1, kBuildingTable.size, kBuildingTable.count}};
 
 } // namespace
 

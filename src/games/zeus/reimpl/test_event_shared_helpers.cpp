@@ -1,4 +1,4 @@
-// Offline test of games/zeus/reimpl/event_shared_helpers (and, with the matched functions built, six of
+// Offline test of games/zeus/reimpl/event_shared_helpers (and, with the matched functions built, four of
 // games/zeus/reimpl/matched/): our helpers against what the disassembly of Zeus.exe 2.1.4.0 says they do, on a copy
 // of the game's address range (core::site::g_imageShift) with fake callees (no game, no DLL). The test places its data
 // at addresses it writes as literals (not the implementation's constants). Hand-written cases with the whole eax as a
@@ -264,6 +264,8 @@ enum Fn {
     kFloodB,
     kFloodC,
     kTwoBit,
+    kClearTwo,
+    kSameHeight,
     kFnCount,
 };
 const ri::Replaced &Reg(int f)
@@ -278,7 +280,8 @@ const ri::Replaced &Reg(int f)
         &zr::kBuildingGoodsByKind,    &zr::kBuildingCanAccept,       &zr::kFigureCycleKind,
         &zr::kTypeCategory,           &zr::kHouseLevelGapA,          &zr::kHouseLevelGapB,
         &zr::kBuildingClass3Level,    &zr::kRouteFloodReachesA,      &zr::kRouteFloodCall,
-        &zr::kRouteFloodReachesB,     &zr::kRouteFloodReachesC,    &zr::kTileTwoBitField};
+        &zr::kRouteFloodReachesB,     &zr::kRouteFloodReachesC,    &zr::kTileTwoBitField,
+        &zr::kClearTwoCnt,            &zr::kNbrSameHeight};
     return *all[f];
 }
 int Ours(int f, int a, int b, int c, int d)
@@ -299,6 +302,8 @@ int Ours(int f, int a, int b, int c, int d)
     case kRemove: return zr::PopulationRemove(a);
     case kChainSum: return zr::BuildingChainSum(a);
     case kTwoBit: return zr::TileTwoBitField(a, b);
+    case kClearTwo: return zr::ClearTwoCounters();
+    case kSameHeight: return zr::NeighbourNextSameHeight(a, b);
     case kChainWork: return zr::BuildingChainNeedsWork(a, b);
     case kNbrFigure: return zr::NeighbourHasFigureHere(a, b);
     case kAtBuilding: return zr::FigureAtBuildingState78(a, b);
@@ -831,6 +836,10 @@ int Model(int f, int a, int b, int c, int d)
     case kMode: return ModelMode(a, b);
     case kMargin: return ModelMargin(a, b, c);
     case kLinked: return ModelLinked(a);
+    case kClearTwo:
+        Wr<s32>(0xfe6a8c, 0);
+        Wr<s32>(0xfe6a90, 0);
+        return 0;
     case kTwoBit: // the shift is the processor's: its count modulo 32
         return a < 0 ? 0 : static_cast<int>((Rd<u32>(0xb1e8f8 + static_cast<DWORD>(b) * 4) >>
                                             ((static_cast<u32>(a) * 2u) & 31u)) & 3u);
@@ -845,6 +854,16 @@ int Model(int f, int a, int b, int c, int d)
     case kChainSum: return ModelChainSum(a);
     case kChainWork: return ModelChainWork(a, b);
     case kNbrFigure: return ModelNbrFigure(a, b);
+    case kSameHeight:
+        for (int d = b + 1; d < 8; ++d) {
+            const int t = Rd<s32>(0x5d9240 + static_cast<DWORD>(d) * 4) + a;
+            if ((Rd<u16>(0x105fe40 + static_cast<DWORD>(t) * 2) & 0x1c) &&
+                Rd<s16>(kLitBuildingGrid + static_cast<DWORD>(t) * 2) == 0 &&
+                Rd<s8>(kLitHeights + static_cast<DWORD>(a)) == Rd<s8>(kLitHeights + static_cast<DWORD>(t))) {
+                return d;
+            }
+        }
+        return -1;
     case kAtBuilding: return ModelAtBuilding(a, b);
     case kAllows: return ModelAllows(a, b);
     case kGoods: return ModelGoods(a, b);
@@ -1106,6 +1125,8 @@ void RandomState()
         }
     }
     Wr<s32>(0xda23f8, Pick({1, 2, 0, 3}));
+    Wr<s32>(0xfe6a8c, Rnd(-5, 5000));
+    Wr<s32>(0xfe6a90, Rnd(-5, 5000));
     Wr<s32>(0x665dcc, Pick({0xb1, 0xb2, 0}));
     Wr<u8>(0x8f9825, static_cast<u8>(Rnd(0, 1)));
     Wr<u16>(0x902d44, static_cast<u16>(Pick({0, 1, 1})));
@@ -1140,6 +1161,7 @@ void RandomArguments(int f, int *a, int *b, int *c, int *d)
     case kForeign: *a = Rnd(-5, 40); break;
     case kNoting: case kRemoveCall: case kRemove: *a = Rnd(-200, 6000); break;
     case kChainWork: *a = Rnd(0, 63); *b = Rnd(0, 9); break;
+    case kSameHeight: *a = TileAt(Rnd(1, 12), Rnd(1, 12)); *b = Rnd(-2, 8); break;
     case kNbrFigure: *a = TileAt(Rnd(1, 12), Rnd(1, 12)); *b = Pick({0x3a, 0x25, 12, Rnd(0, 255)}); break;
     case kAtBuilding: *a = Rnd(0, 47); *b = Rnd(0, 63); break;
     case kAllows:
@@ -1255,6 +1277,10 @@ void HandCases()
     Case(kTwoBit, 16, TileAt(4, 4), 0, 0, 1, "i 16: the shift 32 is 0");
     Case(kTwoBit, 18, TileAt(4, 4), 0, 0, 3, "i 18: the shift 36 is 4");
     Case(kTwoBit, -1, TileAt(4, 4), 0, 0, 0, "i below 0");
+    // clear_two_cnt: both dwords set, 0 returned (Case compares the memory with the model's).
+    Wr<s32>(0xfe6a8c, 7);
+    Wr<s32>(0xfe6a90, -1);
+    Case(kClearTwo, 0, 0, 0, 0, 0, "the two sums to 0");
 
     // bld_linked_fig: building 10's figure 5 (its record at 5 * 0x184), alive, home 10, type 0x3a.
     Clear();
@@ -1287,6 +1313,11 @@ void HandCases()
     Wr<s32>(0x665dcc, 0);
     Wr<u8>(0x8f9825, 1);
     Case(kHeight, TileAt(5, 5), 0, 0, 0, 5, "a flat tile, no rule and the flag on: the lower bound first");
+    Wr<s32>(0xda23f8, 2);
+    Case(kHeight, TileAt(5, 5), 0, 0, 0, 7, "mode 2: two higher");
+    Wr<s32>(0xda23f8, 1);
+    Wr<s8>(kLitHeights + static_cast<DWORD>(TileAt(5, 5)), -1);
+    Case(kHeight, TileAt(5, 5), 0, 0, 0, 0xffffff00u, "mode 1: one higher, in al alone");
 
     // footprint_clear: a size whose count of tiles is 0.
     Clear();
@@ -1312,6 +1343,30 @@ void HandCases()
     Wr<s16>(FA(7, 0x54), 5);
     Wr<s16>(FA(7, 0x118), 5);
     Case(kNbrFigure, TileAt(5, 5), 0x25, 0, 0, 0xa01, "a neighbour's figure on the tile itself");
+
+    // nbr_same_height: from tile (5, 5) at height -2, neighbour 2 closed, 4 with a building, 5 at height 0xfd, 7 the
+    // one; passable takes a bit of 0x1c in the low byte.
+    Clear();
+    {
+        const DWORD at = static_cast<DWORD>(TileAt(5, 5));
+        const auto nbr = [&](int k) { return at + static_cast<DWORD>(Rd<s32>(0x5d9240 + static_cast<DWORD>(k) * 4)); };
+        for (int k = 0; k < 8; ++k) {
+            Wr<u16>(0x105fe40 + nbr(k) * 2, 0xffe3);
+            Wr<s8>(kLitHeights + nbr(k), -2);
+        }
+        Wr<s8>(kLitHeights + at, -2);
+        Case(kSameHeight, TileAt(5, 5), -1, 0, 0, 0xffffffffu, "no bit of 0x1c around");
+        for (int k : {4, 5, 7}) {
+            Wr<u16>(0x105fe40 + nbr(k) * 2, 0x10);
+        }
+        Wr<s16>(kLitBuildingGrid + nbr(4) * 2, -1);
+        Wr<s8>(kLitHeights + nbr(5), -3);
+        Case(kSameHeight, TileAt(5, 5), -1, 0, 0, 7, "closed, a building, another height, then the last");
+        Case(kSameHeight, TileAt(5, 5), 6, 0, 0, 7, "from the direction after 6");
+        Case(kSameHeight, TileAt(5, 5), 7, 0, 0, 0xffffffffu, "nothing after 7");
+        Wr<s16>(kLitBuildingGrid + nbr(4) * 2, 0);
+        Case(kSameHeight, TileAt(5, 5), 0, 0, 0, 4, "the building gone");
+    }
 
     // fig_at_bld_78: figure 8 of type 0x3a, its +0x20 the building's +0x0c, state 7.
     Clear();
@@ -1461,26 +1516,13 @@ long TableCases()
 int MatchedModel(int which, int a, int b)
 {
     switch (which) {
-    case 0: // clear_two_cnt
-        Wr<s32>(0xfe6a8c, 0);
-        Wr<s32>(0xfe6a90, 0);
-        return 0;
-    case 1: { // copy_clr_ef81
+    case 0: { // copy_clr_ef81
         const s32 v = Rd<s32>(0xf9c0f4);
         Wr<s32>(0xef8194, 0);
         Wr<s32>(0xef8178, v);
         return v;
     }
-    case 2: // nbr_same_height
-        for (int d = a == 0 ? b + 1 : b + 1; d < 8; ++d) {
-            const int t = Rd<s32>(0x5d9240 + static_cast<DWORD>(d) * 4) + a;
-            if ((Rd<u16>(0x105fe40 + static_cast<DWORD>(t) * 2) & 0x1c) && Rd<s16>(kLitBuildingGrid + static_cast<DWORD>(t) * 2) == 0 &&
-                Rd<s8>(kLitHeights + static_cast<DWORD>(a)) == Rd<s8>(kLitHeights + static_cast<DWORD>(t))) {
-                return d;
-            }
-        }
-        return -1;
-    case 3: { // slot_pick_used (a = k, b = flag)
+    case 1: { // slot_pick_used (a = k, b = flag)
         auto used = [](int i) { return Rd<s16>(0x902c10 + static_cast<DWORD>(i) * 2) != -1; };
         int count = 0;
         if ((b & 0xff) == 0) {
@@ -1531,10 +1573,8 @@ int MatchedModel(int which, int a, int b)
 int MatchedOurs(int which, int a, int b)
 {
     switch (which) {
-    case 0: return zr::matched::clear_two_cnt();
-    case 1: return zr::matched::copy_clr_ef81();
-    case 2: return zr::matched::nbr_same_height(a, b);
-    case 3:
+    case 0: return zr::matched::copy_clr_ef81();
+    case 1:
         // As the game calls it (0x483e7a .. 0x483e7d): the flag a whole dword whose upper 24 bits
         // are whatever ecx held; the function reads its low byte.
         return reinterpret_cast<int(__cdecl *)(int, int)>(&zr::matched::slot_pick_used)(a, b);
@@ -1543,8 +1583,7 @@ int MatchedOurs(int which, int a, int b)
 }
 void MatchedCases()
 {
-    static const char *const names[5] = {"clear_two_cnt", "copy_clr_ef81", "nbr_same_height", "slot_pick_used",
-                                         "tile_slope_ext"};
+    static const char *const names[3] = {"copy_clr_ef81", "slot_pick_used", "tile_slope_ext"};
     long compared = 0, wrong = 0;
     for (int state = 0; state < 20; ++state) {
         RandomState();
@@ -1560,16 +1599,15 @@ void MatchedCases()
                 Wr<u8>(0xd404b8 + t, static_cast<u8>(Pick({0, 7, 0x38, 0x3f, Rnd(0, 255)})));
             }
         }
-        for (int which = 0; which < 5; ++which) {
+        for (int which = 0; which < 3; ++which) {
             for (int i = 0; i < 80; ++i) {
                 int a = 0, b = 0;
                 switch (which) {
-                case 2: a = TileAt(Rnd(1, 12), Rnd(1, 12)); b = Rnd(-2, 8); break;
-                case 3:
+                case 1:
                     a = Pick({8, 8, Rnd(1, 16)});
                     b = Pick({0, 1, 0x100, static_cast<int>(g_rng() & 0xffffff00u) | Rnd(0, 1)});
                     break;
-                case 4: a = Rnd(7, 12); b = Rnd(7, 12); break;
+                case 2: a = Rnd(7, 12); b = Rnd(7, 12); break;
                 default: break;
                 }
                 const std::vector<u8> before = Save();
@@ -1668,6 +1706,8 @@ int main()
         {"route_flood_b", 0x588920, {0x53, 0x56, 0x57, 0xb9, 0x10, 0xcb, 0x00, 0x00}, C, 4, S, ~0u, 34},
         {"route_flood_c", 0x58d320, {0x53, 0x56, 0x57, 0xb9, 0x10, 0xcb, 0x00, 0x00}, C, 4, S, ~0u, 34},
         {"tile_2bit", 0x4a30e0, {0x8b, 0x44, 0x24, 0x04, 0x85, 0xc0, 0x7d, 0x03}, C, 2, P, ~0u, 2},
+        {"clear_two_cnt", 0x566d20, {0x33, 0xc0, 0xa3, 0x8c, 0x6a, 0xfe, 0x00, 0xa3}, C, 0, S, ~0u, 0},
+        {"nbr_same_height", 0x4a85f0, {0x53, 0x56, 0x57, 0x8b, 0x7c, 0x24, 0x14, 0x47}, C, 2, P, ~0u, 10},
     };
     for (int f = 0; f < kFnCount; ++f) {
         const R &x = regs[f];

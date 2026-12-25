@@ -8,11 +8,12 @@
 // rule has, the address in 0x58b7d0. The search always looks at its start first: no jump skips its loop, so the loop
 // has no mark for "not entered".
 //
-// Every game variable is reached through At, with the game's addresses, and the tile arithmetic is kept in 32 bits. No
-// tile is checked against the table's ends, as in the original: the words the seven masks test end where the
-// distances begin, and the distances where the queue begins, so a tile outside the table reads and writes those. The
-// order of the reads and writes is the original's for that reason. eax is returned as the original leaves it (1 or 0,
-// all 32 bits); ecx, edx and the flags are not reproduced (no call site reads them).
+// Every game variable is reached through At, with the game's addresses, the grids by an unchecked tile at the address
+// itself (core/hook/site.h AtFixed), and the tile arithmetic is kept in 32 bits. No tile is checked against the
+// table's ends, as in the original: the words the seven masks test end where the distances begin, and the distances
+// where the queue begins, so a tile outside the table reads and writes those. The order of the reads and writes is
+// the original's for that reason. eax is returned as the original leaves it (1 or 0, all 32 bits); ecx, edx and the
+// flags are not reproduced (no call site reads them).
 #include "games/zeus/reimpl/route_reach.h"
 
 #include "core/hook/site.h"
@@ -23,6 +24,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -31,21 +33,31 @@ using u16 = std::uint16_t;
 using u32 = std::uint32_t;
 using s32 = std::int32_t;
 
-u16 Word(u32 address)
+// At an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u16 FixedWord(u32 address)
 {
-    return *At<volatile u16>(address);
+    return *AtFixed<volatile u16>(address);
 }
-s32 SignedByte(u32 address) // sign-extended
+s32 FixedSignedByte(u32 address)
 {
-    return static_cast<std::int8_t>(*At<volatile u8>(address));
+    return static_cast<std::int8_t>(*AtFixed<volatile u8>(address));
 }
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
 }
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
+}
 void SetDword(u32 address, u32 v)
 {
     *At<volatile u32>(address) = v;
+}
+void SetFixedDword(u32 address, u32 v)
+{
+    *AtFixed<volatile u32>(address) = v;
 }
 
 constexpr s32 S(u32 v)
@@ -81,21 +93,21 @@ enum class Step {
 // original keeps from the last neighbour that went in and compares with the head at the end of the round.
 Step Neighbour(const Rule &rule, u32 tile, u32 distance, u32 &tail)
 {
-    if (Dword(tile * 4u + kRoutingDistanceGrid) != 0) {
+    if (FixedDword(tile * 4u + kRoutingDistanceGrid) != 0) {
         return Step::kSeen;
     }
     if (rule.kind == Rule::kRoad) {
-        if ((Dword(tile * 4u + kTerrainGrid) & 0x1d7fdc0fu) != 0x800u) {
+        if ((FixedDword(tile * 4u + kTerrainGrid) & 0x1d7fdc0fu) != 0x800u) {
             return Step::kBlocked;
         }
     }
     else if (rule.kind == Rule::kBits) {
-        if ((Word(tile * 2u + kRoutingBits) & rule.mask) == 0) {
+        if ((FixedWord(tile * 2u + kRoutingBits) & rule.mask) == 0) {
             return Step::kBlocked;
         }
     }
     else {
-        const s32 wall = SignedByte(tile + kRoutingWalls);
+        const s32 wall = FixedSignedByte(tile + kRoutingWalls);
         if (wall < 0) {
             return Step::kBlocked;
         }
@@ -103,9 +115,9 @@ Step Neighbour(const Rule &rule, u32 tile, u32 distance, u32 &tail)
             return Step::kAboveTwo;
         }
     }
-    SetDword(tile * 4u + kRoutingDistanceGrid, distance);
+    SetFixedDword(tile * 4u + kRoutingDistanceGrid, distance);
     tail = Dword(kRoutingTail);
-    SetDword(tail * 4u + kRoutingQueue, tile);
+    SetFixedDword(tail * 4u + kRoutingQueue, tile);
     ++tail;
     SetDword(kRoutingTail, tail);
     if (S(tail) <= kRouteLast) {
@@ -121,27 +133,27 @@ int Reach(const Rule &rule, int x1, int y1, int x2, int y2)
 {
     const bool walls = rule.kind == Rule::kWalls;
     for (u32 i = 0; i < kRouteTiles; ++i) { // 0x587fbf: all of it cleared
-        SetDword(kRoutingDistanceGrid + i * 4u, 0);
+        SetFixedDword(kRoutingDistanceGrid + i * 4u, 0);
     }
     SetDword(kRoutingFlag, 1);                                             // 0x587fc9
     const u32 start = Dword(kMapStartOffset) + U(y1) * kRouteRow + U(x1);  // 0x587fd3 .. 0x587fea
     const u32 searches = Dword(kRoutingSearchCount);                       // 0x587fe4
     SetDword(kRoutingDestOffset, start);                                        // 0x587fed
     SetDword(kRoutingSearchCount, searches + 1u);                          // 0x587ff2
-    SetDword(start * 4u + kRoutingDistanceGrid, 1);                        // 0x587ff8
+    SetFixedDword(start * 4u + kRoutingDistanceGrid, 1);                        // 0x587ff8
     SetDword(kRoutingQueue, Dword(kRoutingDestOffset));                         // 0x588003, 0x588009
     SetDword(kRoutingHead, 0);                                             // 0x58801d
     SetDword(kRoutingTail, 1);                                             // 0x588023
     const u32 target = Dword(kMapStartOffset) + U(y2) * kRouteRow + U(x2); // 0x58802b .. 0x58803b
     u32 tail = 1;
     for (;;) {
-        const u32 at = Dword(Dword(kRoutingHead) * 4u + kRoutingQueue); // 0x58803d
+        const u32 at = FixedDword(Dword(kRoutingHead) * 4u + kRoutingQueue); // 0x58803d
         if (at == target) {                                             // 0x588046
             Branch(0);
             break;
         }
         Branch(1);
-        const u32 distance = Dword(at * 4u + kRoutingDistanceGrid) + 1u; // 0x58804c, 0x588059
+        const u32 distance = FixedDword(at * 4u + kRoutingDistanceGrid) + 1u; // 0x58804c, 0x588059
         // North: the distance 0x588063, the rule 0x588078 (walls 0x58b88d, 0x58b892), the tail 0x588098.
         switch (Neighbour(rule, at - kRouteRow, distance, tail)) {
         case Step::kSeen:
@@ -288,7 +300,7 @@ int Reach(const Rule &rule, int x1, int y1, int x2, int y2)
         return 0;
     }
     Branch(31);
-    if (Dword(target * 4u + kRoutingDistanceGrid) == 0) { // 0x5881b2
+    if (FixedDword(target * 4u + kRoutingDistanceGrid) == 0) { // 0x5881b2
         Branch(32);
         return 0;
     }

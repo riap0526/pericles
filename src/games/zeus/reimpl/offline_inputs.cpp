@@ -54,6 +54,7 @@
 // program's own memory (the reserved ranges catch only what is below it).
 #include "games/zeus/reimpl/offline_inputs.h"
 
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/reimpl/agora_vendor.h"
 #include "games/zeus/reimpl/building_day.h"
 #include "games/zeus/reimpl/building_queries.h"
@@ -71,8 +72,14 @@
 #include "games/zeus/reimpl/offline_buffer_inputs.h"
 #include "games/zeus/reimpl/offline_lookup_inputs.h"
 #include "games/zeus/reimpl/offline_army_inputs.h"
+#include "games/zeus/reimpl/offline_model_inputs.h"
 #include "games/zeus/reimpl/offline_pointer_inputs.h"
 #include "games/zeus/reimpl/offline_query_inputs.h"
+#include "games/zeus/reimpl/offline/offline_agora_inputs.h"
+#include "games/zeus/reimpl/offline/offline_army_inputs.h"
+#include "games/zeus/reimpl/offline/offline_city_inputs.h"
+#include "games/zeus/reimpl/offline/offline_event_inputs.h"
+#include "games/zeus/reimpl/offline/offline_site_inputs.h"
 #include "games/zeus/reimpl/routing_path.h"
 #include "games/zeus/reimpl/storage_goods.h"
 #include "games/zeus/reimpl/tile_search.h"
@@ -214,6 +221,22 @@ template <typename T> void Set(u8 *p, DWORD at, T v)
     std::memcpy(p + at, &v, sizeof(T));
 }
 
+// The larger layout only: building 4000, past the original's table and not one of the numbers the renumbering moves
+// (1 .. 3999 and as many from the shift up), so its number and its record stay as a generator writes them. Its address
+// is counted from the table's new start: as an address of the game's own layout it would be the next table's.
+constexpr int kBuildingPast = static_cast<int>(kBuildingCount);
+DWORD BuildingPastAt()
+{
+    return Feed::Place(kBuildings) + static_cast<DWORD>(kBuildingPast) * kBuildingSize;
+}
+// The word the original finds at an address of a table that stays, or of a moved table's old place (never mapped).
+s16 WordInPlace(DWORD address)
+{
+    s16 v;
+    std::memcpy(&v, reinterpret_cast<const void *>(static_cast<std::uintptr_t>(address)), sizeof v);
+    return v;
+}
+
 int g_chainStart = 1, g_chainSteps = 0; // the chain of parts RandomBuildings made last
 
 // Random records: states, types around the ones the queries tell apart, chains of parts and of storage spaces (some
@@ -261,7 +284,14 @@ void RandomBuildings(Feed &f)
     // outside the domain).
     *f.At<s32>(kBuildingHighestIdInUse) =
         f.Rnd(0, 7) ? f.Rnd(0, 3999) : (f.Rnd(0, 1) ? f.Rnd(-5, 2) : f.Rnd(3990, 4100));
-    *f.At<s32>(kBuildingHighestIdEver) = f.Rnd(0, 4100);
+    s32 ever = f.Rnd(0, 4100);
+    // In the larger layout the renumbering moves 1 .. 3999 past the game's count and leaves 4000 and above where they
+    // are, below every renumbered number in use: there the highest number ever is 3999 at most, so that it is still
+    // the highest in use or above now and then, as above 3999 here (the same random numbers either way).
+    if (Feed::Place(kBuildings) != kBuildings && ever > 3999) {
+        ever = 3999;
+    }
+    *f.At<s32>(kBuildingHighestIdEver) = ever;
     *f.At<s32>(kStorageHighestIdInUse) = f.Rnd(0, 250);
     f.Commit(kBuildings, kBuildingCount * kBuildingSize);
     f.Commit(kStorages, kStorageCount * kStorageSize);
@@ -709,6 +739,17 @@ void RandomStorages(Feed &f, bool wild)
     for (DWORD a = kCityStockOther - 0x40; a < kCityStockGranary + 0x90 + 0x40; a += 4) {
         *f.At<s32>(a) = f.Rnd(-10, 3000);
     }
+    // In the larger layout also storage records 200 .. 255, which the table does not have: the original reads the table
+    // where it always is, so past its end the building table's old place, never its new one.
+    if (Feed::Place(kBuildings) != kBuildings) {
+        for (int i = 0; i < static_cast<int>(kBuildingCount); i += 5) {
+            Building(f, i)[kBuildingStorageRecord] = static_cast<u8>(i % 10 ? 200 + i / 5 % 56 : 200);
+        }
+        // A read of record 200 that followed the building table would find building 0, which keeps its number: there
+        // the bytes in the place of the good's states say that the good is taken.
+        std::memset(Building(f, 0) + kStorageGoodState, 0, 6);
+        std::memset(Building(f, 0) + kStorageGoodStateWide, 5, 8);
+    }
     f.Commit(kBuildings, (static_cast<DWORD>(top) + 1) * kBuildingSize); // wild: past the array's end (still the image)
     f.Commit(kStorages, kStorageCount * kStorageSize);
     f.Commit(kCityStockOther - 0x40, kCityStockGranary + 0x90 + 0x80 - kCityStockOther);
@@ -815,14 +856,24 @@ void StorageRealInputs(Feed &f, int which)
         }
     }
 }
-// Putting in loads of 601 .. 1001, after the inputs above (which stay as they were): the game gives loads up to 1000
-// (its reports' argument ranges), more than the 600 above; the record of the calls a comparison makes now holds
-// 65,536 by default, so a load of 1000 (about six calls a load) fits.
+// Putting in loads of 601 .. 1001 and then of 1002 .. 2047, each after the inputs before it (which stay as they
+// were): the game gives loads up to 1200 (its reports' argument ranges), more than the 600 above; the record of the calls a comparison makes now holds
+// 65,536 by default, so a load of 2047 (about six calls a load) fits.
 Input LargeLoad(Feed &f, bool real)
 {
     Input in = StorageInput(f, 0, real);
     in.args[2] = f.Rnd(0, 9) ? f.Rnd(601, 1001) : Pick(f, {1000, 1001, 601});
     return in;
+}
+void LargerLoads(Feed &f, bool real)
+{
+    for (int i = 0; i < 100 * f.Scale(); ++i) {
+        Input in = StorageInput(f, 0, real);
+        in.args[2] = f.Rnd(0, 9) ? f.Rnd(1002, 2047) : Pick(f, {1002, 1200, 1201, 2047});
+        if (!f.Compare(in)) {
+            return;
+        }
+    }
 }
 void AddSynthetic(Feed &f)
 {
@@ -834,6 +885,7 @@ void AddSynthetic(Feed &f)
             return;
         }
     }
+    LargerLoads(f, false);
 }
 void AddReal(Feed &f)
 {
@@ -843,10 +895,29 @@ void AddReal(Feed &f)
             return;
         }
     }
+    LargerLoads(f, true);
 }
 void RefusesSynthetic(Feed &f)
 {
     StorageSynthetic(f, 1);
+    if (Feed::Place(kBuildings) == kBuildings) {
+        return;
+    }
+    // The larger layout: the last storage record with goods whose state byte is still in that record (0, which takes
+    // the good) and whose limit lies past the table, in the building table's old place.
+    RandomStorages(f, false);
+    for (int i = 0; i < static_cast<int>(kBuildingCount); ++i) {
+        Building(f, i)[kBuildingStorageRecord] = 199;
+    }
+    f.Commit(kBuildings, kBuildingCount * kBuildingSize);
+    for (int i = 0; i < 1000 * f.Scale(); ++i) {
+        Input in = StorageInput(f, 1, false);
+        in.args[1] = Pick(f, {in.args[1], 0, f.Rnd(-3, -1)});
+        in.args[2] = f.Rnd(123, 185);
+        if (!f.Compare(in)) {
+            return;
+        }
+    }
 }
 void RefusesReal(Feed &f)
 {
@@ -890,6 +961,9 @@ constexpr DWORD kScienceMode = 0x6aa4e0, kScienceWord = 0x902bb0;
 bool g_townWild = false; // the last RandomTown gave values outside the domain
 int g_townWidth = 226, g_townHeight = 226;
 
+// Where the second table after the buildings starts (the first one is 27 dwords).
+constexpr DWORD kAfterBuildings = 0xa3fdc4;
+
 // A random town: the map's size (mostly the corpus's 226 x 226, sometimes a few tiles, none, or a little over the
 // grid's row), a building number on about a third of the tiles, every building's fields these functions read, the
 // damage and terrain of every tile, the figures' marks, the goods in play and the callees' tables. In the domain (wild
@@ -910,32 +984,45 @@ void RandomTown(Feed &f, bool wild)
 
     const int top = wild ? 4100 : 3999;
     for (int i = 0; i <= top; ++i) {
-        u8 *b = Building(f, i);
-        b[kBuildingState] = static_cast<u8>(f.Rnd(0, 3) ? 1 : f.Rnd(0, 255));
-        b[kBuildingByte3] = static_cast<u8>(Pick(f, {0, 1, 1, 2, 3, f.Rnd(0, 255)}));
-        b[kBuildingByte5] = static_cast<u8>(f.Rnd(0, 4) ? 1 : (f.Rnd(0, 1) ? 0 : f.Rnd(0, 255)));
-        Set<s16>(b, kBuildingType,
-                 static_cast<s16>(f.Rnd(0, 2) ? Pick(f, {0, 5, 8, 9, 0xa, 0xc, 0xe, 0xf, 0x10, 0x7c, 0x7d, 0x7e, 0x79})
-                                              : (f.Rnd(0, 9) ? f.Rnd(0, 0x90) : f.Rnd(-32768, 32767))));
-        Set<s16>(b, kBuildingResource, static_cast<s16>(f.Rnd(0, 9) ? f.Rnd(0, 20) : Pick(f, {6, 0xc, 5, 0xb, 0xd, -1, 40})));
-        Set<s16>(b, kBuildingPeople,
-                 static_cast<s16>(Pick(f, {0, 0, 1, 2, 3, 7, f.Rnd(1, 80), f.Rnd(1, 300), -1, f.Rnd(-40, -2), 32767})));
-        Set<s16>(b, kBuildingPrevPart, static_cast<s16>(f.Rnd(0, 4) ? 0 : (wild && f.Rnd(0, 9) == 0 ? f.Rnd(-3, top) : f.Rnd(0, 3999))));
-        Set<s16>(b, kBuildingRisk46, static_cast<s16>(Pick(f, {0, 1, f.Rnd(0, 60), 999, 1000, 1001, f.Rnd(900, 1300), -5, 32767, -32768})));
-        Set<s16>(b, kBuildingRisk48, static_cast<s16>(Pick(f, {0, 1, f.Rnd(0, 60), 999, 1000, 1001, f.Rnd(900, 1300), -5, 32767, -32768})));
-        b[kBuildingTaxCoverage] = static_cast<u8>(f.Rnd(0, 60));
+        // Each field by its own address: past the last building the image goes on with other tables, which lie somewhere
+        // else in the larger layout, and one of these records crosses from one into the next.
+        const DWORD rec = kBuildings + static_cast<DWORD>(i) * kBuildingSize;
+        *f.At<u8>(rec + kBuildingState) = static_cast<u8>(f.Rnd(0, 3) ? 1 : f.Rnd(0, 255));
+        *f.At<u8>(rec + kBuildingByte3) = static_cast<u8>(Pick(f, {0, 1, 1, 2, 3, f.Rnd(0, 255)}));
+        *f.At<u8>(rec + kBuildingByte5) = static_cast<u8>(f.Rnd(0, 4) ? 1 : (f.Rnd(0, 1) ? 0 : f.Rnd(0, 255)));
+        *f.At<s16>(rec + kBuildingType) =
+            static_cast<s16>(f.Rnd(0, 2) ? Pick(f, {0, 5, 8, 9, 0xa, 0xc, 0xe, 0xf, 0x10, 0x7c, 0x7d, 0x7e, 0x79})
+                                              : (f.Rnd(0, 9) ? f.Rnd(0, 0x90) : f.Rnd(-32768, 32767)));
+        *f.At<s16>(rec + kBuildingResource) =
+            static_cast<s16>(f.Rnd(0, 9) ? f.Rnd(0, 20) : Pick(f, {6, 0xc, 5, 0xb, 0xd, -1, 40}));
+        *f.At<s16>(rec + kBuildingPeople) =
+                 static_cast<s16>(Pick(f, {0, 0, 1, 2, 3, 7, f.Rnd(1, 80), f.Rnd(1, 300), -1, f.Rnd(-40, -2), 32767}));
+        *f.At<s16>(rec + kBuildingPrevPart) =
+            static_cast<s16>(f.Rnd(0, 4) ? 0 : (wild && f.Rnd(0, 9) == 0 ? f.Rnd(-3, top) : f.Rnd(0, 3999)));
+        *f.At<s16>(rec + kBuildingRisk46) =
+                 static_cast<s16>(Pick(f, {0, 1, f.Rnd(0, 60), 999, 1000, 1001, f.Rnd(900, 1300), -5, 32767, -32768}));
+        *f.At<s16>(rec + kBuildingRisk48) =
+            static_cast<s16>(Pick(f, {0, 1, f.Rnd(0, 60), 999, 1000, 1001, f.Rnd(900, 1300), -5, 32767, -32768}));
+        *f.At<u8>(rec + kBuildingTaxCoverage) = static_cast<u8>(f.Rnd(0, 60));
         // The stock words from +0x52 (the word before the house's first) to +0x7c (slot 19 of the market's).
         for (DWORD at = 0x52; at <= 0x7c; at += 2) {
-            Set<s16>(b, at, static_cast<s16>(Pick(f, {0, 0, 1, 2, f.Rnd(0, 30), f.Rnd(0, 400), f.Rnd(100, 3000), -1, f.Rnd(-50, -1), 32767, -32768})));
+            *f.At<s16>(rec + at) =
+            static_cast<s16>(Pick(f, {0, 0, 1, 2, f.Rnd(0, 30), f.Rnd(0, 400), f.Rnd(100, 3000), -1, f.Rnd(-50, -1), 32767, -32768}));
         }
-        b[kBuildingByte84] = static_cast<u8>(f.Rnd(0, 255));
+        *f.At<u8>(rec + kBuildingByte84) = static_cast<u8>(f.Rnd(0, 255));
         for (DWORD at = kBuildingWords9e; at < kBuildingWords9e + 12; at += 2) {
-            Set<s16>(b, at, static_cast<s16>(f.Rnd(0, 30)));
+            *f.At<s16>(rec + at) = static_cast<s16>(f.Rnd(0, 30));
         }
-        Set<s32>(b, kBuildingValueF4, Pick(f, {0, f.Rnd(0, 100), 100, 101, f.Rnd(90, 130), f.Rnd(-30, 30), 0x7fffffff,
-                                                static_cast<int>(0x80000000u), f.Rnd(-100000, 100000)}));
+        *f.At<s32>(rec + kBuildingValueF4) =
+            Pick(f, {0, f.Rnd(0, 100), 100, 101, f.Rnd(90, 130), f.Rnd(-30, 30), 0x7fffffff,
+                                                static_cast<int>(0x80000000u), f.Rnd(-100000, 100000)});
     }
-    f.Commit(kBuildings, (static_cast<DWORD>(top) + 1) * kBuildingSize);
+    f.Commit(kBuildings, kBuildingCount * kBuildingSize);
+    if (wild) { // the ones past the last building lie in the two tables after it
+        const DWORD past = static_cast<DWORD>(top + 1) * kBuildingSize + kBuildings;
+        f.Commit(kBuildings + kBuildingCount * kBuildingSize, kAfterBuildings - (kBuildings + kBuildingCount * kBuildingSize));
+        f.Commit(kAfterBuildings, past - kAfterBuildings);
+    }
 
     // The grids: the rows the map's tiles lie in and a margin around them (a map a little over the grid's row).
     const DWORD tiles = kTileGridSize + (wild ? 12 * 228 : 0);
@@ -1204,6 +1291,9 @@ void RandomDayState(Feed &f, bool wild)
                  static_cast<s16>(f.Rnd(0, 3) ? f.Rnd(1, 1999)
                                               : (wild && f.Rnd(0, 3) == 0 ? f.Rnd(2000, 22000) : f.Rnd(-1, 0))));
         b[kBuildingStorageRecord] = static_cast<u8>(f.Rnd(0, 199));
+        if (Feed::Place(kBuildings) != kBuildings && i % 9 == 4) { // records the table does not have, as in RandomStorages
+            b[kBuildingStorageRecord] = static_cast<u8>(200 + i / 9 % 56);
+        }
         b[kBuildingByteDa] = static_cast<u8>(f.Rnd(0, 5) ? 0 : f.Rnd(1, 255));
     }
     // The figures: many of the few types the callers ask for, in the buildings 1 .. 60 and in the one each building
@@ -2065,6 +2155,9 @@ constexpr DWORD kTradeCityOpen = 0x02, kTradeCityFlag5 = 0x05, kTradeCity170 = 0
 constexpr int kTradeStoreLow = 3000, kTradeDockLow = 2000, kTradeDockHigh = 2199, kTradePartLow = 2200,
               kTradePartHigh = 2299;
 
+// The building list (4000 words), a table that moves; the foreign cities 256 .. 268 would lie in its old place.
+constexpr DWORD kBuildingList = 0x91f5b8, kBuildingListSize = 4000 * 2;
+
 std::vector<int> g_tradeStores;  // the storage buildings (types 0x3d, 0x3e, sometimes others) of the last state
 std::vector<int> g_tradeSpaces;  // their spaces
 std::vector<int> g_tradeFigures; // the traders: figures of type 0x13 (caravan) or 0x14 (ship)
@@ -2088,7 +2181,8 @@ template <typename T> T TradeGet(const u8 *p, DWORD at)
 // the rotating bytes, now and then every good refused but 22); the trader records; the 22 foreign cities (the bytes
 // the import and export questions read); the export blocks; the prices, the money, the ship's two dwords; the costs of
 // kind 5; the figures (traders mostly); the terrain's road bit for the road access function. Storage records 0 .. 199
-// and trader records 0 .. 99 only.
+// and trader records 0 .. 99 only; once the tables are larger, some buildings name a storage record 200 .. 255, which
+// the table does not have.
 void RandomTradeState(Feed &f)
 {
     for (int i = 0; i < static_cast<int>(kBuildingCount); ++i) {
@@ -2110,6 +2204,9 @@ void RandomTradeState(Feed &f)
         b[kBuildingHasRoad] = static_cast<u8>(Pick(f, {1, 1, 0, 2}));
         b[kBuildingFacing] = static_cast<u8>(f.Rnd(0, 4));
         b[kBuildingStorageRecord] = static_cast<u8>(f.Rnd(0, 199));
+        if (Feed::Place(kBuildings) != kBuildings && i % 9 == 4) { // records the table does not have, as in RandomStorages
+            b[kBuildingStorageRecord] = static_cast<u8>(200 + i / 9 % 56);
+        }
         b[kBuildingByteDa] = static_cast<u8>(Pick(f, {0, 0, 0, 1}));
     }
     g_tradeStores.clear();
@@ -2170,7 +2267,11 @@ void RandomTradeState(Feed &f)
         if (f.Rnd(0, 7) != 0) {
             continue;
         }
-        u8 *rec = f.At<u8>(kStorages + static_cast<DWORD>(Building(f, main)[kBuildingStorageRecord]) * kStorageSize);
+        const DWORD record = Building(f, main)[kBuildingStorageRecord];
+        if (record >= kStorageCount) { // not a record of the table (the larger layout): its bytes are other memory
+            continue;
+        }
+        u8 *rec = f.At<u8>(kStorages + record * kStorageSize);
         rec[kStorageExportGood] = 0xff;
         rec[kStorageGoodStateWide] = 7;
         const s16 space = TradeGet<s16>(Building(f, main), kBuildingNextPart);
@@ -2377,6 +2478,14 @@ void TradeSynthetic(Feed &f, int which, int epochs, int perEpoch)
     ImageTables(f);
     for (int e = 0; e < epochs * f.Scale(); ++e) {
         RandomTradeState(f);
+        if ((which == kTradeBuyOne || which == kTradeSellOne) && Feed::Place(kBuildings) != kBuildings) {
+            // These two write to the storage record: only records the table has (the others lie where the buildings
+            // were, which nobody may write once they have moved).
+            for (int b = 0; b < static_cast<int>(kBuildingCount); ++b) {
+                Building(f, b)[kBuildingStorageRecord] %= kStorageCount;
+            }
+            f.Commit(kBuildings, kBuildingCount * kBuildingSize);
+        }
         for (int i = 0; i < perEpoch; ++i) {
             if (!f.Compare(TradeInput(f, which))) {
                 return;
@@ -2394,19 +2503,113 @@ void TradeReal(Feed &f, int which, int n)
         }
     }
 }
-void TradeQuotaSynthetic(Feed &f) { TradeSynthetic(f, kTradeQuota, 4, 4000); }
+// The larger layout: buildings whose storage number is 200, a record the table does not have. The game does not check
+// the number, so its limits and states of the goods are read where the building table was (0 there). Building 0's record
+// (its number is the same in both layouts) holds other values at those places: a limit no trader reaches and the state
+// given, so reading them there gives another answer. The three functions only read.
+void TradeRecord200(Feed &f, int which, u8 state)
+{
+    if (Feed::Place(kBuildings) == kBuildings) {
+        return;
+    }
+    static_assert(kStorages + 200 * kStorageSize == kBuildings);
+    for (int e = 0; e < 2 * f.Scale(); ++e) {
+        RandomTradeState(f);
+        for (int b = 1; b < static_cast<int>(kBuildingCount); ++b) {
+            if (f.Rnd(0, 1)) {
+                Building(f, b)[kBuildingStorageRecord] = 200;
+            }
+        }
+        for (DWORD g = 0; g <= 22; ++g) {
+            if (kStorageGoodLimit + 2 * g != kBuildingNextPart) { // (0: a walk over a building's parts ends there)
+                Set<s16>(Building(f, 0), kStorageGoodLimit + 2 * g, 32000);
+            }
+            Building(f, 0)[kStorageGoodStateWide + g] = state;
+        }
+        f.Commit(kBuildings, kBuildingCount * kBuildingSize);
+        for (int i = 0; i < 3000; ++i) {
+            if (!f.Compare(TradeInput(f, which))) {
+                return;
+            }
+        }
+    }
+}
+void TradeQuotaSynthetic(Feed &f)
+{
+    TradeSynthetic(f, kTradeQuota, 4, 4000);
+    TradeRecord200(f, kTradeQuota, 0);
+}
 void TradeQuotaReal(Feed &f) { TradeReal(f, kTradeQuota, 1500); }
-void TradeSellToSynthetic(Feed &f) { TradeSynthetic(f, kTradeSellTo, 4, 4000); }
+void TradeSellToSynthetic(Feed &f)
+{
+    TradeSynthetic(f, kTradeSellTo, 4, 4000);
+    TradeRecord200(f, kTradeSellTo, 6);
+    if (Feed::Place(kBuildingList) == kBuildingList) {
+        return;
+    }
+    // The larger layout: the cities 256 .. 268, which the table does not have. city_can_import_goods does not check the
+    // number (0x5b994f .. 0x5b9979): their three bytes a good lie in the building list's old place, where they are all
+    // the same, so nothing is imported. The list's new place holds -1 in every entry: a quota read there would be 255.
+    static_assert(kEmpireCities + 256 * kEmpireCitySize >= kBuildingList);
+    static_assert(kEmpireCities + 268 * kEmpireCitySize + kEmpireCityTraded + 23 <= kBuildingList + kBuildingListSize);
+    for (int e = 0; e < f.Scale(); ++e) {
+        RandomTradeState(f);
+        *f.At<s32>(kTreasury) = 5000;
+        f.Commit(kTreasury, 4);
+        std::memset(f.At<u8>(kBuildingList), 0xff, kBuildingListSize);
+        f.Commit(kBuildingList, kBuildingListSize);
+        for (int i = 0; i < 2000; ++i) {
+            Input in = TradeInput(f, kTradeSellTo);
+            in.args[3] = f.Rnd(256, 268);
+            if (!f.Compare(in)) {
+                return;
+            }
+        }
+    }
+}
 void TradeSellToReal(Feed &f) { TradeReal(f, kTradeSellTo, 1500); }
 void TradeImportSynthetic(Feed &f) { TradeSynthetic(f, kTradeImport, 8, 1500); }
 void TradeImportReal(Feed &f) { TradeReal(f, kTradeImport, 1500); }
-void TradeBuyFromSynthetic(Feed &f) { TradeSynthetic(f, kTradeBuyFrom, 8, 3000); }
+void TradeBuyFromSynthetic(Feed &f)
+{
+    TradeSynthetic(f, kTradeBuyFrom, 8, 3000);
+    TradeRecord200(f, kTradeBuyFrom, 8);
+}
 void TradeBuyFromReal(Feed &f) { TradeReal(f, kTradeBuyFrom, 1500); }
 void TradeBuyOneSynthetic(Feed &f) { TradeSynthetic(f, kTradeBuyOne, 8, 3000); }
 void TradeBuyOneReal(Feed &f) { TradeReal(f, kTradeBuyOne, 1500); }
 void TradeSellIntoSynthetic(Feed &f) { TradeSynthetic(f, kTradeSellInto, 8, 3000); }
 void TradeSellIntoReal(Feed &f) { TradeReal(f, kTradeSellInto, 1500); }
-void TradeSellOneSynthetic(Feed &f) { TradeSynthetic(f, kTradeSellOne, 16, 3000); }
+void TradeSellOneSynthetic(Feed &f)
+{
+    TradeSynthetic(f, kTradeSellOne, 16, 3000);
+    if (Feed::Place(kBuildings) == kBuildings) {
+        return;
+    }
+    // The larger layout: the last storage record, whose good to begin with is 232 .. 254. The game reads that good's
+    // state without checking the number: past the table, where the buildings were (0 there, so the good is passed over
+    // and the count starts again at 1). Building 0's record holds the state that buys at those places.
+    constexpr int kLow = 232, kHigh = 254;
+    constexpr DWORD kPast = kStorageGoodStateWide + kLow - kStorageSize;
+    static_assert(kStorages + 200 * kStorageSize == kBuildings && kPast + kHigh - kLow < kBuildingSize);
+    for (int e = 0; e < f.Scale(); ++e) {
+        RandomTradeState(f);
+        for (int b = 0; b < static_cast<int>(kBuildingCount); ++b) {
+            Building(f, b)[kBuildingStorageRecord] = 199;
+        }
+        std::memset(Building(f, 0) + kPast, 5, kHigh - kLow + 1);
+        f.Commit(kBuildings, kBuildingCount * kBuildingSize);
+        for (int i = 0; i < 1000; ++i) {
+            if (i % 50 == 0) {
+                f.At<u8>(kStorages + 199 * kStorageSize)[kStorageImportGood] = static_cast<u8>(f.Rnd(kLow, kHigh));
+                f.Commit(kStorages + 199 * kStorageSize, kStorageSize);
+            }
+            if (!f.Compare(TradeInput(f, kTradeSellOne))) {
+                return;
+            }
+        }
+    }
+}
 void TradeSellOneReal(Feed &f) { TradeReal(f, kTradeSellOne, 1500); }
 void TradePaySynthetic(Feed &f) { TradeSynthetic(f, kTradePay, 2, 1500); }
 void TradePayReal(Feed &f) { TradeReal(f, kTradePay, 500); }
@@ -2834,7 +3037,8 @@ Input ErrandInput(Feed &f, int which)
             // The current figure and, often, its building made to match one test or another.
             int current = f.Rnd(0, 9) ? f.Rnd(1, 1999) : Pick(f, {0, 1999});
             if (g_errandWild && ErrandOneIn(f, 20)) {
-                current = Pick(f, {-1, 2000, 2001});
+                const int past = static_cast<int>(::zeus::kFigureTable.Count()); // just past the table as it is now
+                current = Pick(f, {-1, past, past + 1});
             }
             *f.At<s32>(kFigureCurrent) = current;
             f.Commit(kFigureCurrent, 4);
@@ -3023,7 +3227,8 @@ void RandomCarrierState(Feed &f, bool wild)
         *f.At<u8>(kCarrierStatTable + k) = static_cast<u8>(Pick(f, {1, 1, 0, 2}));
     }
     *f.At<s32>(kViewDirection) = f.Rnd(0, 7);
-    *f.At<s32>(kFigureCurrent) = wild && f.Rnd(0, 9) == 0 ? Pick(f, {-1, 2000}) : f.Rnd(0, 1999);
+    *f.At<s32>(kFigureCurrent) =
+        wild && f.Rnd(0, 9) == 0 ? Pick(f, {-1, static_cast<int>(::zeus::kFigureTable.Count())}) : f.Rnd(0, 1999);
     *f.At<u32>(kGrowerTotalD9) = f.Bits();
     *f.At<u32>(kGrowerTotalOther) = f.Bits();
     *f.At<u32>(kGrowerTotal24) = f.Bits();
@@ -3385,9 +3590,10 @@ void RandomMoveState(Feed &f)
         Set<s16>(g, kFigureRecWord132, static_cast<s16>(Pick(f, {f.Rnd(-32768, 32767), 0, -1, 1})));
     }
     for (int c = 0; c < static_cast<int>(kFormationCount) + 4; ++c) {
-        u8 *p = f.At<u8>(kFormations + static_cast<DWORD>(c) * kFormationSize);
-        Set<s16>(p, kFormationWord82, static_cast<s16>(f.Rnd(-3, 3)));
-        p[kFormationByte93] = static_cast<u8>(f.Rnd(0, 2) ? 0 : 1);
+        // Each field placed by its own address (the records past the table reach into the next one).
+        const DWORD at = kFormations + static_cast<DWORD>(c) * kFormationSize;
+        *f.At<s16>(at + kFormationWord82) = static_cast<s16>(f.Rnd(-3, 3));
+        *f.At<u8>(at + kFormationByte93) = static_cast<u8>(f.Rnd(0, 2) ? 0 : 1);
     }
     for (int i = 0; i < static_cast<int>(kBuildingCount); ++i) {
         Set<u16>(Building(f, i), kBuildingType, static_cast<u16>(Pick(f, {0xc7, 0xc7, 0x1c7, f.Rnd(0, 0x100)})));
@@ -3671,6 +3877,9 @@ void RandomTargetState(Feed &f, bool wild, bool clear)
         g[kFigureRecByte130] = static_cast<u8>(f.Rnd(0, 1) ? 0 : f.Rnd(1, 255));
         Set<u32>(g, kFigureRecClaim, static_cast<u32>(Pick(f, {f.Rnd(0, 7), f.Rnd(0, 7), f.Rnd(0, 1999)})));
         Set<s32>(g, kFigureRecCursor, Pick(f, {-1, f.Rnd(0, 60), f.Rnd(0, 1999), 1998, 1999, 2000, f.Rnd(-5, 2005)}));
+        if (::zeus::kFigureTable.Count() != ::zeus::kFigureTable.count && i % 7 == 3) { // the larger table's own end
+            Set<s32>(g, kFigureRecCursor, static_cast<s32>(::zeus::kFigureTable.Count()) - 2 + i % 5);
+        }
         Set<s16>(g, kFigureRecTileX, static_cast<s16>(TargetCoordinate(f, g_targetX)));
         Set<s16>(g, kFigureRecTileY, static_cast<s16>(TargetCoordinate(f, g_targetY)));
         int company = Pick(f, {0, 0, f.Rnd(1, 99), f.Rnd(1, 4)}); // 1 .. 4 often: the companies a search may be held to
@@ -3706,10 +3915,12 @@ void RandomTargetState(Feed &f, bool wild, bool clear)
         g[kFigureRecCrossMajor] = static_cast<u8>(Pick(f, {1, 2, 1, 2, 0, f.Rnd(0, 255)}));
     }
     for (int c = 0; c < static_cast<int>(kFormationCount) + 4; ++c) {
-        u8 *p = f.At<u8>(kFormations + static_cast<DWORD>(c) * kFormationSize);
-        Set<s32>(p, kFormationTarget, Pick(f, {0, 0, 0, -1, f.Rnd(1, 4), f.Rnd(1, 99)}));
-        p[0x69] = static_cast<u8>(f.Rnd(0, 1) ? 0 : 1);
-        p[kFormationByte6a] = static_cast<u8>(f.Rnd(0, 20));
+        // Each field placed by its own address: the records past the table (100 ..) start between the companies and
+        // the next table and reach into it, which can lie elsewhere (the larger layout).
+        const DWORD at = kFormations + static_cast<DWORD>(c) * kFormationSize;
+        *f.At<s32>(at + kFormationTarget) = Pick(f, {0, 0, 0, -1, f.Rnd(1, 4), f.Rnd(1, 99)});
+        *f.At<u8>(at + 0x69) = static_cast<u8>(f.Rnd(0, 1) ? 0 : 1);
+        *f.At<u8>(at + kFormationByte6a) = static_cast<u8>(f.Rnd(0, 20));
     }
     for (int t = 0; t < kTargetTiles; ++t) {
         *f.At<s16>(kFigureGrid + 2 * static_cast<DWORD>(t)) = static_cast<s16>(f.Rnd(0, 2) ? 0 : f.Rnd(1, 1999));
@@ -3733,6 +3944,8 @@ void RandomTargetState(Feed &f, bool wild, bool clear)
     }
     *f.At<s32>(kEnemyFormations) = Pick(f, {1, 1, 3, 0, -1});
     *f.At<u32>(kMapStartOffset) = kMapStart;
+    *f.At<s32>(kFigureCurrent) = f.Rnd(0, 1999); // the figure fig_target_at asks figure_stat about
+    f.Commit(kFigureCurrent, 4);
     f.Commit(kFigureRecords, kFigureCount * kFigureSize);
     f.Commit(kFormations, (kFormationCount + 4) * kFormationSize);
     f.Commit(kFigureGrid, 2 * kTileGridSize);
@@ -4393,6 +4606,9 @@ void RandomLoopState(Feed &f, bool wild)
         p[6] = static_cast<u8>(Pick(f, {1, 1, 0, 2, f.Rnd(0, 255)}));
         p[0x30] = static_cast<u8>(Pick(f, {3, 0x3c, 0x3d, 0x3e, 0xa, 0xb, 0x49, f.Rnd(0, 0x60), f.Rnd(0, 255)}));
         Set<s16>(p, 0x58, static_cast<s16>(f.Rnd(0, 3) ? f.Rnd(0, 40) : (wild ? f.Rnd(-40, 200) : 0)));
+        if (Feed::Place(kBuildings) != kBuildings && i % 16 == 7) { // company records far past the table's end, as in SharedPlant
+            Set<s16>(p, 0x58, static_cast<s16>(5126 + i % 800));
+        }
         Set<u32>(p, 0x104, static_cast<u32>(Pick(f, {0, 0, 0x10, 0x2000, 2, static_cast<int>(f.Bits())})));
     }
     for (int r = 0; r < 41; ++r) {
@@ -4867,6 +5083,8 @@ void RandomSharedState(Feed &f)
     *f.At<u16>(kSharedForeignOn) = static_cast<u16>(Pick(f, {0, 1, 1}));
     *f.At<s32>(0xfe6a7c) = f.Rnd(-10, 5000);                          // the population
     *f.At<s32>(0xfeb0ec) = f.Rnd(0, 5000);                            // the highest population
+    *f.At<s32>(0xfe6a8c) = 1234;                                      // the two sums 0x566d20 sets to 0
+    *f.At<s32>(0xfe6a90) = -5;
     *f.At<s32>(0xfeb084) = f.Rnd(-3, 5);                              // the two counts of soldiers
     *f.At<s32>(0xfeb0c8) = f.Rnd(-3, 5);
     *f.At<u32>(0x641f74) = static_cast<u32>(Pick(f, {0, 4, 0x40000, 0x40004, 1, static_cast<int>(f.Bits())}));
@@ -4902,6 +5120,7 @@ void RandomSharedState(Feed &f)
     f.Commit(kSharedForeignOn, 2);
     f.Commit(0xfe6a7c, 4);
     f.Commit(0xfeb0ec, 4);
+    f.Commit(0xfe6a8c, 8);
     f.Commit(0xfeb084, 4);
     f.Commit(0xfeb0c8, 4);
     f.Commit(0x641f74, 4);
@@ -5172,6 +5391,15 @@ void SharedPlant(Feed &f, int which, Input &in)
         *f.At<u16>(kScienceWord) = static_cast<u16>(f.Rnd(0, 1));
         commit(kScienceMode, 4);
         commit(kScienceWord, 2);
+        // In the larger layout also company records the table does not have, below 0 and so far past its end that the
+        // address would be a route's in the game's own layout: the original counts them from the table's new start.
+        if (which == kShFigure && Feed::Place(kBuildings) != kBuildings && f.Rnd(0, 7) == 0) {
+            u8 *p = LoopFigure(f, in.args[0]);
+            p[2] = static_cast<u8>(f.Rnd(0x28, 0x2a));
+            Set<s16>(p, 0x58, static_cast<s16>(f.Rnd(0, 2) ? f.Rnd(5126, 6000) : f.Rnd(-40, -1)));
+            Set<u32>(p, 0x104, 0);
+            commit(kLoopFigures + static_cast<DWORD>(in.args[0]) * kLoopFigureSize, kLoopFigureSize);
+        }
         break;
     case kShPopulation:
         *f.At<s32>(0xfe6a7c) = f.Rnd(-10, 5000);
@@ -5201,6 +5429,12 @@ void SharedPlant(Feed &f, int which, Input &in)
         u8 *b = Building(f, in.args[0]);
         Set<u32>(b, 0x5c, static_cast<u32>(fig));
         commit(kBuildings + static_cast<DWORD>(in.args[0]) * kBuildingSize + 0x5c, 4);
+        // The game keeps a figure's number at +0x5c in buildings of type 0x5d (the shift test renumbers it there): most
+        // inputs say so, or the larger layout's renumbering leaves the number pointing at an empty record.
+        if (f.Rnd(0, 3)) {
+            Set<s16>(b, 0x10, 0x5d);
+            commit(kBuildings + static_cast<DWORD>(in.args[0]) * kBuildingSize + 0x10, 2);
+        }
         u8 *p = LoopFigure(f, fig);
         p[2] = static_cast<u8>(f.Rnd(0, 4) ? 0x3a : f.Rnd(0, 255));
         p[6] = static_cast<u8>(f.Rnd(0, 4) ? 1 : 0);
@@ -6688,8 +6922,9 @@ Input GcInput(Feed &f, int which)
     case kGcRestock:
     case kGcStock:
         in.args[0] = f.Rnd(0, 40) ? f.Rnd(0, 3999) : f.Rnd(-3, 4003);
-        in.args[1] = static_cast<int>(kGcP);
-        in.args[2] = static_cast<int>(kGcQ);
+        // Two lists in moved tables: the callers pass their addresses as immediates, which the move changes.
+        in.args[1] = static_cast<int>(Feed::Place(kGcP));
+        in.args[2] = static_cast<int>(Feed::Place(kGcQ));
         in.inDomain = in.args[0] >= 0 && in.args[0] <= 3999;
         break;
     case kGcBelow:
@@ -6818,6 +7053,54 @@ void GcPlant(Feed &f, int which, const Input &in)
     }
 }
 
+// The larger layout: the highest storage record 200 .. 255, past the table's 200. The original walks on into the
+// building table's old place (record 200 begins where the buildings began): every record there is in use and names the
+// same building, which is the one to leave out here, so it passes them all and answers 0. Record 200 looked for in the
+// building table's new place would be building 0, whose word +4 names building 4000, a workshop that takes the good:
+// the answer would be 1. The table's own records are not in use, so that the walk gets that far.
+void ReceiverPastTheTable(Feed &f)
+{
+    static_assert(kStorages + kStorageCount * kStorageSize == kBuildings);
+    constexpr int kGood = 7;           // of the goods 1 .. 8, the one a workshop may take (0x5b4939)
+    constexpr DWORD kWorkshop = 0x3a;
+    for (int e = 0; e < f.Scale(); ++e) {
+        GcState(f);
+        for (DWORD r = 0; r < kStorageCount; ++r) {
+            *f.At<u8>(kStorages + r * kStorageSize + 8) = 0;
+        }
+        u8 *st = f.At<u8>(kStorages + kStorageSize); // record 1: the workshop's, which refuses nothing
+        st[0xa + kGood] = 0;
+        Set<s16>(st, 0x34 + 2 * kGood, 32767);
+        f.Commit(kStorages, kStorageCount * kStorageSize);
+        Set<s16>(Building(f, 0), 4, static_cast<s16>(kBuildingPast));
+        f.Commit(kBuildings, kBuildingSize);
+        const DWORD cost = kGcCosts + (kWorkshop * 10 + 5) * 4;
+        *f.At<s32>(cost) = 100;
+        f.Commit(cost, 4);
+        u8 *p = f.At<u8>(BuildingPastAt());
+        std::memset(p, 0, kBuildingSize);
+        Set<s16>(p, 0x10, static_cast<s16>(kWorkshop));
+        Set<s16>(p, 0x20, 1);
+        Set<s16>(p, 0x40, 100);
+        p[0x44] = 1;
+        p[kBuildingStorageRecord] = 1;
+        for (int i = 0; i < 200; ++i) {
+            Input in;
+            in.args[0] = kGood;
+            in.args[1] = f.Rnd(0, 400);
+            in.args[2] = f.Rnd(0, 255);
+            in.args[3] = WordInPlace(kStorages + kStorageCount * kStorageSize + 4);
+            p[0x14] = static_cast<u8>(in.args[2]);
+            f.Commit(BuildingPastAt(), kBuildingSize);
+            *f.At<s32>(kGcStorageHighest) = f.Rnd(200, 255);
+            f.Commit(kGcStorageHighest, 4);
+            if (!f.Compare(in)) {
+                return;
+            }
+        }
+    }
+}
+
 template <int Which> void GcSynthetic(Feed &f)
 {
     if (Which == kGcLayers) {
@@ -6840,6 +7123,9 @@ template <int Which> void GcSynthetic(Feed &f)
                 return;
             }
         }
+    }
+    if (Which == kGcReceiver && Feed::Place(kBuildings) != kBuildings) {
+        ReceiverPastTheTable(f);
     }
 }
 template <int Which> void GcReal(Feed &f)
@@ -7244,6 +7530,79 @@ const core::reimpl::offline::Inputs kInputs[] = {
     {"fig_count_three", ArmySyntheticOf<kArmyCountThree>, ArmyRealOf<kArmyCountThree>},
     {"military_totals", ArmySyntheticOf<kArmyMilitaryTotals>, ArmyRealOf<kArmyMilitaryTotals>},
     {"fig_ring_target", ArmySyntheticOf<kArmyRingTarget>, ArmyRealOf<kArmyRingTarget>},
+    {"model_layout", ModelSyntheticOf<kModelLookup>, ModelRealOf<kModelLookup>},
+    {"model_table_5e4", ModelSyntheticOf<kModelLookup>, ModelRealOf<kModelLookup>},
+    {"model_part_count", ModelSyntheticOf<kModelLookup>, ModelRealOf<kModelLookup>},
+    {"model_table_ccc", ModelSyntheticOf<kModelLookup>, ModelRealOf<kModelLookup>},
+    {"model_stage", ModelSyntheticOf<kModelMethod>, ModelRealOf<kModelMethod>},
+    {"model_top_part", ModelSyntheticOf<kModelMethod>, ModelRealOf<kModelMethod>},
+    {"model_workers", ModelSyntheticOf<kModelWorkers>, ModelRealOf<kModelWorkers>},
+    {"model_layer_a", ModelSyntheticOf<kModelMethod>, ModelRealOf<kModelMethod>},
+    {"model_layer_b", ModelSyntheticOf<kModelMethod>, ModelRealOf<kModelMethod>},
+    {"type_farmlike", ModelSyntheticOf<kModelFarm>, ModelRealOf<kModelFarm>},
+    {"god_sanct_type", ModelSyntheticOf<kModelGod>, ModelRealOf<kModelGod>},
+    // The city's totals (offline/offline_city_inputs.cpp).
+    {"house_tax_month", CitySyntheticOf<kCityTax>, CityRealOf<kCityTax>},
+    {"trade_income", CitySyntheticOf<kCityTrade>, CityRealOf<kCityTrade>},
+    {"city_income", CitySyntheticOf<kCityIncome>, CityRealOf<kCityIncome>},
+    {"income_ratio_full", CitySyntheticOf<kCityIncomeRatio>, CityRealOf<kCityIncomeRatio>},
+    {"income_ratio_ppl", CitySyntheticOf<kCityIncomeRatio>, CityRealOf<kCityIncomeRatio>},
+    {"income_ratios", CitySyntheticOf<kCityIncomeRatios>, CityRealOf<kCityIncomeRatios>},
+    {"houses_mood", CitySyntheticOf<kCityMood>, CityRealOf<kCityMood>},
+    {"houses_room", CitySyntheticOf<kCityRoom>, CityRealOf<kCityRoom>},
+    {"houses_culture", CitySyntheticOf<kCityCulture>, CityRealOf<kCityCulture>},
+    {"bld_db_step", CitySyntheticOf<kCityCounterStep>, CityRealOf<kCityCounterStep>},
+    {"storages_totals", CitySyntheticOf<kCityStorages>, CityRealOf<kCityStorages>},
+    {"food_totals", CitySyntheticOf<kCityFood>, CityRealOf<kCityFood>},
+    // The rings, the harvests, the building in several parts, the roads, the cities and the armies
+    // (offline/offline_site_inputs.cpp).
+    {"circuit_walk", SiteSyntheticOf<kSiteCircuit>, SiteRealOf<kSiteCircuit>},
+    {"circuit_check", SiteSyntheticOf<kSiteCircuit>, SiteRealOf<kSiteCircuit>},
+    {"harvest_months", SiteSyntheticOf<kSiteHarvest>, SiteRealOf<kSiteHarvest>},
+    {"harvest_mark", SiteSyntheticOf<kSiteHarvestMark>, SiteRealOf<kSiteHarvestMark>},
+    {"bld50_span", SiteSyntheticOf<kSiteSpan>, SiteRealOf<kSiteSpan>},
+    {"bld50_road", SiteSyntheticOf<kSiteRoad>, SiteRealOf<kSiteRoad>},
+    {"bld50_road_flag", SiteSyntheticOf<kSiteRoadFlag>, SiteRealOf<kSiteRoadFlag>},
+    {"road_regions", SiteSyntheticOf<kSiteRegions>, SiteRealOf<kSiteRegions>},
+    {"cities_drift", SiteSyntheticOf<kSiteCities>, SiteRealOf<kSiteCities>},
+    {"tier_city_favor", SiteSyntheticOf<kSiteCityTier>, SiteRealOf<kSiteCityTier>},
+    {"armies_morale", SiteSyntheticOf<kSiteArmies>, SiteRealOf<kSiteArmies>},
+    {"coverage_refresh", SiteSyntheticOf<kSiteCoverage>, SiteRealOf<kSiteCoverage>},
+    {"market_foods", AgoraSyntheticOf<kAgoraFoods>, AgoraRealOf<kAgoraFoods>},
+    {"market_goods", AgoraSyntheticOf<kAgoraGoods>, AgoraRealOf<kAgoraGoods>},
+    {"market_arms", AgoraSyntheticOf<kAgoraArms>, AgoraRealOf<kAgoraArms>},
+    {"market_arms_src", AgoraSyntheticOf<kAgoraArmsSource>, AgoraRealOf<kAgoraArmsSource>},
+    {"monument_goods", AgoraSyntheticOf<kAgoraMonument>, AgoraRealOf<kAgoraMonument>},
+    {"labor_recalc", CompanySyntheticOf<kCompanyLabor>, CompanyRealOf<kCompanyLabor>},
+    {"event_attitude", EventSyntheticOf<kEventAttitude>, EventRealOf<kEventAttitude>},
+    {"event_att_class", EventSyntheticOf<kEventAttitude>, EventRealOf<kEventAttitude>},
+    {"event_fill_msg", EventSyntheticOf<kEventFillMessage>, EventRealOf<kEventFillMessage>},
+    {"event_msg_title", EventSyntheticOf<kEventMessageTitle>, EventRealOf<kEventMessageTitle>},
+    {"event_msg_first", EventSyntheticOf<kEventMessageFirst>, EventRealOf<kEventMessageFirst>},
+    {"event_defaults", EventSyntheticOf<kEventDefaults>, EventRealOf<kEventDefaults>},
+    {"event_next_req", EventSyntheticOf<kEventNextRequest>, EventRealOf<kEventNextRequest>},
+    {"event_travel", EventSyntheticOf<kEventTravel>, EventRealOf<kEventTravel>},
+    {"event_warn", EventSyntheticOf<kEventWarn>, EventRealOf<kEventWarn>},
+    {"obj_monuments", EventSyntheticOf<kEventMonuments>, EventRealOf<kEventMonuments>},
+    {"adv_monument", EventSyntheticOf<kEventMonumentSlot>, EventRealOf<kEventMonumentSlot>},
+    {"monument_variant", EventSyntheticOf<kEventMonumentKind>, EventRealOf<kEventMonumentKind>},
+    {"target_ctor_3f", AgoraSyntheticOf<kAgoraTarget>, AgoraRealOf<kAgoraTarget>},
+    {"target_ctor_40", AgoraSyntheticOf<kAgoraTarget>, AgoraRealOf<kAgoraTarget>},
+    {"companies_count", CompanySyntheticOf<kCompanyRecount>, CompanyRealOf<kCompanyRecount>},
+    {"morale_loss", CompanySyntheticOf<kCompanyMoraleLoss>, CompanyRealOf<kCompanyMoraleLoss>},
+    {"morale_add", CompanySyntheticOf<kCompanyMoraleAdd>, CompanyRealOf<kCompanyMoraleAdd>},
+    {"soldier_next_bld", CompanySyntheticOf<kCompanyNextHouse>, CompanyRealOf<kCompanyNextHouse>},
+    {"attack_building", CompanySyntheticOf<kCompanyAttack>, CompanyRealOf<kCompanyAttack>},
+    {"chain_leader_of", CompanySyntheticOf<kCompanyLeader>, CompanyRealOf<kCompanyLeader>},
+    {"monster_stats", CompanySyntheticOf<kCompanyMonster>, CompanyRealOf<kCompanyMonster>},
+    {"monster_release", CompanySyntheticOf<kCompanyRelease>, CompanyRealOf<kCompanyRelease>},
+    {"desir_terrain", AgoraSyntheticOf<kAgoraTerrain>, AgoraRealOf<kAgoraTerrain>},
+    {"reach_13d", AgoraSyntheticOf<kAgoraReach>, AgoraRealOf<kAgoraReach>},
+    {"nearest_ring", AgoraSyntheticOf<kAgoraRing>, AgoraRealOf<kAgoraRing>},
+    {"nb_quarry_le", AgoraSyntheticOf<kAgoraNeighbors>, AgoraRealOf<kAgoraNeighbors>},
+    {"res_find", AgoraSyntheticOf<kAgoraFind>, AgoraRealOf<kAgoraFind>},
+    {"res_find_in", AgoraSyntheticOf<kAgoraFindIn>, AgoraRealOf<kAgoraFindIn>},
+    {"res_exists", AgoraSyntheticOf<kAgoraExists>, AgoraRealOf<kAgoraExists>},
 };
 const int kInputCount = static_cast<int>(sizeof kInputs / sizeof kInputs[0]);
 
@@ -7288,6 +7647,18 @@ const core::reimpl::offline::CalleeArgs kCalleeArgs[] = {
     {"houses_remove_people", 2}, // 0x487020 (people, flag); its caller takes 0xc off after the next call (0x566e28)
     // The caller sets ecx to 0xdb68aa (0x48d22a) and hands it on; neither 0x4a9680 nor 0x4a9590 reads it.
     {"building_is_farm_4a9680", 1, core::reimpl::offline::CalleeThis::kNotRead}, // 0x4a9680 (building): ret 4
+    // 0x5344a0 (building type): ret 4 (0x5344b5); its first instruction reads the argument, ecx is never read.
+    {"building_type_is_sanctuary_or_75", 1, core::reimpl::offline::CalleeThis::kNotRead},
+    {"armies_morale_add_with_42", 1},    // 0x4de0e0 (change); 8 off after both calls (0x4ddf73, 0x4ddfb9)
+    {"armies_morale_add_without_42", 1}, // 0x4de120 (change); the same
+    {"event_is_request_kind7", 0, core::reimpl::offline::CalleeThis::kCompared}, // 0x469420: no arguments, reads this
+    {"event_message_base_plus3", 1},  // 0x4735c0 (number); 4 after it (0x475e78)
+    {"event_message_base_plus15", 1}, // 0x4735e0 (number); 4 after it (0x475ea9)
+    {"player_city_index", 0},         // 0x4621e0: no arguments; ecx is written before it is read (0x4621e5)
+    {"desirability_add_by_size", 7},  // 0x4a4bf0; 0x1c after it (0x493e05)
+    {"sound_stub", 1},                // 0x5a3d00; 4 after it (0x4de5ca)
+    // 0x569610: no arguments; its caller sets ecx to 0xfe6a58 (0x4865b0), written before it is read (0x569622).
+    {"wage_level_nearest", 0, core::reimpl::offline::CalleeThis::kNotRead},
 };
 const int kCalleeArgCount = static_cast<int>(sizeof kCalleeArgs / sizeof kCalleeArgs[0]);
 
@@ -7309,6 +7680,16 @@ const int kStackAddressCount = static_cast<int>(sizeof kStackAddresses / sizeof 
 namespace {
 
 const core::reimpl::offline::ThisObjects kObjectRows[] = {
+    {"event_next_req", 0x9173f0, 0, 1}, // the events' list, at its 16 call sites
+    {"event_travel", 0x9173f4, 124, 150},
+    {"event_warn", 0x9173f4, 124, 150},
+    {"event_attitude", 0x9173f4, 124, 150},
+    {"event_att_class", 0x9173f4, 124, 150},
+    {"event_fill_msg", 0x9173f4, 124, 150},
+    {"event_msg_title", 0x9173f4, 124, 150},
+    {"event_msg_first", 0x9173f4, 124, 150},
+    {"adv_monument", 0xffa450, 0, 1},  // the adventure's settings, at its 8 call sites
+    {"monster_stats", 0xfe43b0, 0, 1}, // the fighting monster's numbers
     {"event_flag_a", 0x9173f4, 124, 150},
     {"event_flag_b", 0x9173f4, 124, 150},
     {"event_has_city", 0x9173f4, 124, 150},
@@ -7384,6 +7765,29 @@ const core::reimpl::offline::ThisObjects kObjectRows[] = {
     // node_pool_alloc (0x4ab9a0): its 10 call sites set ecx to one of the two pools.
     {"node_pool_alloc", 0xda2ff8, 0, 1},
     {"node_pool_alloc", 0xdacc50, 0, 1},
+    // The models' manager (0x53c2c0 and the three like it: 0xfe5100 at 39, 11, 46 and 12 of their call sites, at some
+    // as the immediate, at the others the caller's own this followed up through its callers; the rest not followed). The model objects (the five methods are reached only
+    // through the objects' tables of methods): 16 bytes each from 0xfe4638, every one of the 170 named by the tables at
+    // 0x640e08 (164 entries) and 0x641098 (7 entries, one of them a second time). The gods (0x4e8b40's one caller,
+    // 0x4e8bf0, hands on its own this: a god from 0xef5dd8 in steps of 52; 14).
+    {"model_layout", 0xfe5100, 0, 1},
+    {"model_table_5e4", 0xfe5100, 0, 1},
+    {"model_part_count", 0xfe5100, 0, 1},
+    {"model_table_ccc", 0xfe5100, 0, 1},
+    {"model_stage", 0xfe4638, 16, 170},
+    {"model_top_part", 0xfe4638, 16, 170},
+    {"model_workers", 0xfe4638, 16, 170},
+    {"model_layer_a", 0xfe4638, 16, 170},
+    {"model_layer_b", 0xfe4638, 16, 170},
+    {"god_sanct_type", 0xef5dd8, 52, 14},
+    // The city's income table and the ring's size (each call site sets ecx to the one object).
+    {"income_ratios", 0xfe6a58, 0, 1},
+    {"circuit_walk", 0xff80d0, 0, 1},
+    {"circuit_check", 0xff80d0, 0, 1},
+    {"tier_city_favor", 0xff80d0, 0, 1},
+    // The harvest's two: the same object as orchard_flag's; the second only hands this on.
+    {"harvest_months", 0xdb68aa, 0, 1},
+    {"harvest_mark", 0xdb68aa, 0, 1},
 };
 // A message, 60 bytes: 0x47581c and nine more give a record of the messages' list, 0x5219d2 may give one of its
 // caller's. Of the message only the word at +0x28 is read.
@@ -7422,9 +7826,11 @@ const core::reimpl::offline::BufferArg kBufferRows[] = {
     {"goto_target_ctor", -1, 0x18, BufferBytesFill},
     // fig_chain_leader (0x4c3600): the step counter, a dword of its callers' frames (0x4c366a, 0x4c3690).
     {"fig_chain_leader", 1, 4, BufferBytesFill},
-    // fig_count_type (0x4f7b20): the two counts, dwords of each of its 7 callers' frames.
-    {"fig_count_type", 2, 4, BufferBytesFill},
-    {"fig_count_type", 3, 4, BufferBytesFill},
+    // fig_count_type (0x4f7b20): the two counts, dwords of each of its 7 callers' frames. Both are set to 0 (0x4f7b3b,
+    // 0x4f7b41) before its first jump (0x4f7b4b) and before anything reads them (0x4f7b69, 0x4f7b75, 0x4f7b83,
+    // 0x4f7b85).
+    {"fig_count_type", 2, 4, BufferBytesFill, true},
+    {"fig_count_type", 3, 4, BufferBytesFill, true},
     // fig_count_three (0x4f7ba0): three counts and three last numbers, six dwords of its one caller's frame.
     {"fig_count_three", 0, 4, BufferBytesFill},
     {"fig_count_three", 1, 4, BufferBytesFill},
@@ -7439,6 +7845,34 @@ const core::reimpl::offline::BufferArg kBufferRows[] = {
     // fig_ring_target (0x56a9f0): the target and the first other figure, dwords of its 3 callers' frames.
     {"fig_ring_target", 1, 4, BufferBytesFill},
     {"fig_ring_target", 2, 4, BufferBytesFill},
+    // bld50_span (0x5b02e0): four dwords of its one caller's frame, each written before it is read.
+    {"bld50_span", 1, 4, BufferBytesFill},
+    {"bld50_span", 2, 4, BufferBytesFill},
+    {"bld50_span", 3, 4, BufferBytesFill},
+    {"bld50_span", 4, 4, BufferBytesFill},
+    // event_defaults (0x467590): this is an event, 0x7c bytes, as event_clear_fields' is.
+    {"event_defaults", -1, 0x7c, EventBytesFill},
+    // event_fill_msg (0x474500): a local message of its callers' frames, at least 0x2c bytes, only written.
+    {"event_fill_msg", 0, 0x2c, EventBytesFill},
+    // monument_variant (0x587660): a 12-byte copy on its caller's stack (0x5875fb) or a record of a fixed table.
+    {"monument_variant", -1, 12, MonumentRecordFill},
+    // The market's three lists: five dwords of the caller's frame, each set to -1 before anything is read.
+    {"market_foods", 2, 20, BufferBytesFill},
+    {"market_goods", 2, 20, BufferBytesFill},
+    {"market_arms", 2, 20, BufferBytesFill},
+    // The two agoras' targets: a 0x18-byte object on the caller's stack, as goto_target_ctor's.
+    {"target_ctor_3f", -1, 0x18, BufferBytesFill},
+    {"target_ctor_40", -1, 0x18, BufferBytesFill},
+    // The tile found, x and y: two dwords of the caller's frame. The result does not tell whether they were
+    // written: 0 may come after a batch that wrote them, 1 without a write when the way is 10,000 steps or more.
+    {"res_find", 4, 4, BufferBytesFill},
+    {"res_find", 5, 4, BufferBytesFill},
+    {"res_find_in", 8, 4, BufferBytesFill},
+    {"res_find_in", 9, 4, BufferBytesFill},
+    // soldier_next_bld (0x4cdc50): three dwords of its caller's frame, only written.
+    {"soldier_next_bld", 1, 4, BufferBytesFill},
+    {"soldier_next_bld", 2, 4, BufferBytesFill},
+    {"soldier_next_bld", 3, 4, BufferBytesFill},
 };
 
 } // namespace
@@ -7529,6 +7963,12 @@ const core::reimpl::offline::EndsDomain kEndsDomainRows[] = {
     {"grower_return_home", ReturnStateInDomain},
     {"herder_reached_animal", ReachedStateInDomain},
     {"sentry_pick_patrol", PatrolStateInDomain},
+    {"house_tax_month", CityTaxInDomain},
+    {"storages_totals", CityStoragesInDomain},
+    {"monument_goods", MonumentStateInDomain},
+    {"morale_loss", CompanyLossStateInDomain},
+    {"morale_add", CompanyStateInDomain},
+    {"monster_release", ReleaseStateInDomain},
 };
 
 } // namespace
@@ -7552,6 +7992,9 @@ const core::reimpl::offline::UnreachedMark kUnreachedMarks[] = {
     // in the table, and the same type word is read with nothing written in between.
     {"orchard_flag", 13},
     {"orchard_flag", 14},
+    // income_ratio_full (0x5194d0): the jump for a divisor of 0 (0x5194f8). The divisor is what 0x4e5ef0 returns,
+    // and that function only ever returns 25.
+    {"income_ratio_full", 0},
 };
 const int kUnreachedMarkCount = static_cast<int>(sizeof kUnreachedMarks / sizeof kUnreachedMarks[0]);
 
@@ -7581,11 +8024,15 @@ const core::reimpl::offline::PairedArgs kPairedArgRows[] = {
      static_cast<int>(sizeof kTerrainContextRows / sizeof kTerrainContextRows[0] / 4)},
 };
 
-// The two event searches (0x46d3e0, 0x46d520) are called in loops: first with 0, then with the event the previous call
+// The event searches (0x46d3e0, 0x46d520, 0x46d480) are called in loops: first with 0, then with the event the previous call
 // returned; the first argument is never anything else. The events: 150 of 0x7c from 0x9173f4.
 const core::reimpl::offline::ArgEntries kArgEntryRows[] = {
     {"event_next_kind4", 0, 0x9173f4, 0x7c, 150, true},
     {"invasion_next", 0, 0x9173f4, 0x7c, 150, true},
+    {"event_next_req", 0, 0x9173f4, 0x7c, 150, true}, // 0x46d480: the same, at its 16 call sites
+    // The two estimates' only argument: 0, or the one table the income is broken down in.
+    {"trade_income", 0, 0xf9fa58, 0x2d0, 1, true},
+    {"city_income", 0, 0xf9fa58, 0x2d0, 1, true},
 };
 
 // bld_slot_tile (0x56f940): the index (argument 6) reads the function's own 36-byte copy unchecked; outside 0 .. 3 it
@@ -7596,9 +8043,19 @@ const core::reimpl::offline::CallSite kSlotTileIndexSites[] = {
     {0x56f72b, "0x56f702 .. 0x56f715 push ebp mod 4 (signed); ebp is written only by xor ebp, ebp (0x56f46d) and "
                "inc ebp (0x56f8be, while below the count, 0x56f8bf .. 0x56f8c1): never negative, so 0 .. 3"},
 };
+// res_find_in (0x4a86e0): its one call gives the corner the rectangle begins at (arguments 4 and 5) as 0, 0. Only the
+// end values of the game's reports are kept there (the last field): the generator's rectangles that begin elsewhere
+// are compared as before.
+const core::reimpl::offline::CallSite kFindInCornerSites[] = {
+    {0x4a85e4, "push 0 at 0x4a85da (argument 4) and at 0x4a85d8 (argument 5); only the four before them are pushed after"},
+};
 const core::reimpl::offline::ArgRange kArgRangeRows[] = {
     {"bld_slot_tile", 6, 0, 3, kSlotTileIndexSites,
      static_cast<int>(sizeof kSlotTileIndexSites / sizeof kSlotTileIndexSites[0])},
+    {"res_find_in", 4, 0, 0, kFindInCornerSites,
+     static_cast<int>(sizeof kFindInCornerSites / sizeof kFindInCornerSites[0]), true},
+    {"res_find_in", 5, 0, 0, kFindInCornerSites,
+     static_cast<int>(sizeof kFindInCornerSites / sizeof kFindInCornerSites[0]), true},
 };
 
 } // namespace

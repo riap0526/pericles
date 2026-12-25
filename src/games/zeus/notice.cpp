@@ -237,8 +237,7 @@ void __cdecl Draw_detour()
 // our boxes are made only on those two screens.
 bool ShowsBoxes()
 {
-    const unsigned char s = *kGameScreen;
-    return s == 0x01 || s == 0x12;
+    return ShownOn(*kGameScreen);
 }
 
 core::ui::notice::Game ZeusGame()
@@ -248,6 +247,11 @@ core::ui::notice::Game ZeusGame()
 }
 
 } // namespace
+
+bool ShownOn(unsigned char screen)
+{
+    return screen == 0x01 || screen == 0x12;
+}
 
 bool Attach()
 {

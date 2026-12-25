@@ -6,10 +6,11 @@
 // and the buildings (1 .. 3999), and those over a fixed few, have their test at the bottom and a fixed count (the
 // table's room): their bottom jump has its two marks (taken in the loop's step, after the count is moved on), and
 // none for "never entered", which the original has no way to. Every game variable is reached through At; the
-// buildings, figures, companies and routes where their tables are now (they may have moved). The original's
-// arithmetic is kept in 32 bits. The distances each search writes for every figure or building it measures
-// (0xf1395c, 0xf13958) are written in the same order. eax is
-// returned as the original leaves it, all 32 bits; ecx, edx and the flags are not reproduced (no caller reads them).
+// buildings, figures, companies and routes where their tables are now (they may have moved); a table that stays, read
+// by a number that is not checked, and a pointer handed in are taken at the address itself (core/hook/site.h
+// AtFixed). The original's arithmetic is kept in 32 bits. The distances each search writes for every figure or
+// building it measures (0xf1395c, 0xf13958) are written in the same order. eax is returned as the original leaves it,
+// all 32 bits; ecx, edx and the flags are not reproduced (no caller reads them).
 // The functions of the game that are still the original's, and those of ours, are called through their addresses.
 #include "games/zeus/reimpl/war_and_moves.h"
 
@@ -24,6 +25,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -37,17 +39,35 @@ u8 Byte(u32 address)
 {
     return *At<volatile u8>(address);
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u8 FixedByte(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
 u16 Word(u32 address)
 {
     return *At<volatile u16>(address);
+}
+u16 FixedWord(u32 address)
+{
+    return *AtFixed<volatile u16>(address);
 }
 s32 SignedWord(u32 address) // sign-extended to 32 bits
 {
     return static_cast<s16>(Word(address));
 }
+s32 FixedSignedWord(u32 address)
+{
+    return static_cast<s16>(*AtFixed<volatile u16>(address));
+}
 u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
+}
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
 }
 void SetByte(u32 address, u8 v)
 {
@@ -474,7 +494,7 @@ int __cdecl FormationNearestBuilding(int company)
             continue;
         }
         Branch(9);
-        eax = Dword(Dword(b + kBldTile) * 4u + kFloodDistances); // 0x50271e, 0x502721
+        eax = FixedDword(Dword(b + kBldTile) * 4u + kFloodDistances); // 0x50271e, 0x502721
         if (S(eax) <= 0) {                                       // 0x50272a
             Branch(10);
             continue;
@@ -557,7 +577,7 @@ int __cdecl FigureNearestOf8Points(int figure)
     core::site::Function<Flood2Fn>(kFloodFromTileSite)(x, y);       // 0x4a4102
     s32 points = 0;
     for (u32 k = 0; k < 8; ++k, (k < 8 ? Branch(12) : Branch(13))) { // 0x4a411e
-        if (static_cast<s16>(Word(kPointsX + 2 * k)) > 0) { // 0x4a410f, 0x4a4113
+        if (FixedSignedWord(kPointsX + 2 * k) > 0) { // 0x4a410f, 0x4a4113
             Branch(1);
             ++points;
         }
@@ -574,14 +594,14 @@ int __cdecl FigureNearestOf8Points(int figure)
     s32 best = 0;
     u32 nearest = 0x2710;
     for (u32 k = 0; k < 8; ++k, (k < 8 ? Branch(14) : Branch(15))) { // 0x4a418a
-        const s32 px = static_cast<s16>(Word(kPointsX + 2 * k)); // 0x4a4144
+        const s32 px = FixedSignedWord(kPointsX + 2 * k); // 0x4a4144
         if (px <= 0) {                                           // 0x4a414a
             Branch(4);
             continue;
         }
         Branch(5);
-        const s32 py = static_cast<s16>(Word(kPointsY + 2 * k)); // 0x4a414c
-        const u32 d = Dword((offset + U(px) + U(py) * 228u) * 4u + kFloodDistances); // 0x4a4150 .. 0x4a4163
+        const s32 py = FixedSignedWord(kPointsY + 2 * k); // 0x4a414c
+        const u32 d = FixedDword((offset + U(px) + U(py) * 228u) * 4u + kFloodDistances); // 0x4a4150 .. 0x4a4163
         if (d == 0) { // 0x4a416c
             Branch(6);
             continue;
@@ -600,8 +620,8 @@ int __cdecl FigureNearestOf8Points(int figure)
         return -1;
     }
     Branch(11);
-    const u32 px = Byte(U(best) * 2u + kPointsX); // 0x4a41a0
-    const u32 py = Byte(U(best) * 2u + kPointsY); // 0x4a41a7
+    const u32 px = FixedByte(U(best) * 2u + kPointsX); // 0x4a41a0
+    const u32 py = FixedByte(U(best) * 2u + kPointsY); // 0x4a41a7
     SetDword(kFoundX, px);                        // 0x4a41ae
     SetDword(kFoundY, py);                        // 0x4a41b4
     return best;
@@ -611,7 +631,7 @@ int __cdecl FigureNearestOf8Points(int figure)
 // Marks: 0, 1 above 0x11 (0x52f155); 2, 3 the table's two targets (0x52f15f).
 int __thiscall MonsterKindFlag(void *self)
 {
-    const u32 kind = Dword(Address(self)); // 0x52f150
+    const u32 kind = FixedDword(Address(self)); // 0x52f150
     if (kind > 0x11u) {                    // 0x52f155
         Branch(0);
         return S(WithAl(kind, 1));
@@ -835,7 +855,7 @@ int __cdecl BestOf5Hundreds(const int *values)
     const u32 p = Address(values);
     s32 best = 0, index = -1;
     for (s32 i = 0; i < 5; ++i, (i < 5 ? Branch(2) : Branch(3))) { // 0x4ce2c1
-        const s32 v = S(Dword(p + U(i) * 4u)) / 100; // 0x4ce29f .. 0x4ce2b0
+        const s32 v = S(FixedDword(p + U(i) * 4u)) / 100; // 0x4ce29f .. 0x4ce2b0
         if (v <= best) {                             // 0x4ce2b4
             Branch(0);
             continue;
@@ -860,7 +880,7 @@ int __cdecl FigureFindFreeWaterTile(int figure)
 {
     const u32 f = FigureAt(figure);
     const u32 tile = Dword(f + kFigTile); // 0x4a41d6
-    if (SignedWord(tile * 2u + kFigureGrid) == figure) { // 0x4a41dc, 0x4a41e6
+    if (FixedSignedWord(tile * 2u + kFigureGrid) == figure) { // 0x4a41dc, 0x4a41e6
         Branch(0);
         return 1;
     }
@@ -916,12 +936,12 @@ int __cdecl FigureFindFreeWaterTile(int figure)
                 else {
                     Branch(13);
                     for (;;) {
-                        if ((Byte(at * 4u + kTerrainGrid) & 4u) == 0) { // 0x4a42a0, 0x4a42a3
+                        if ((FixedByte(at * 4u + kTerrainGrid) & 4u) == 0) { // 0x4a42a0, 0x4a42a3
                             Branch(14);
                         }
                         else {
                             Branch(15);
-                            u32 g = Word(at * 2u + kFigureGrid); // 0x4a42a5
+                            u32 g = FixedWord(at * 2u + kFigureGrid); // 0x4a42a5
                             if (g == 0) {                        // 0x4a42ab
                                 Branch(16);
                                 return 0;
@@ -1035,7 +1055,7 @@ int __cdecl RoamAdjacentRoads(int tile, int figure)
     else {
         Branch(11);
         mask = 0x440;
-        if ((Dword(t * 4u + kTerrainGrid) & 0x10000000u) == 0) { // 0x4a323c, 0x4a3242
+        if ((FixedDword(t * 4u + kTerrainGrid) & 0x10000000u) == 0) { // 0x4a323c, 0x4a3242
             Branch(12);
         }
         else {
@@ -1043,15 +1063,15 @@ int __cdecl RoamAdjacentRoads(int tile, int figure)
             mask = 0x10000440;
         }
     }
-    const u32 east = Dword(t * 4u + kTerrainGrid + 4u);   // 0x4a3249
-    const u32 west = Dword(t * 4u + kTerrainGrid - 4u);   // 0x4a3250
+    const u32 east = FixedDword(t * 4u + kTerrainGrid + 4u);   // 0x4a3249
+    const u32 west = FixedDword(t * 4u + kTerrainGrid - 4u);   // 0x4a3250
     SetDword(kSides + 0x1c, 0);                           // 0x4a3259
     SetDword(kSides + 0x14, 0);                           // 0x4a3261
     SetDword(kSides + 0x0c, 0);                           // 0x4a3267
     SetDword(kSides + 0x04, 0);                           // 0x4a326d
-    const u32 north = Dword(t * 4u + kTerrainGrid - 912u); // 0x4a3273
+    const u32 north = FixedDword(t * 4u + kTerrainGrid - 912u); // 0x4a3273
     SetDword(kSides + 0x08, east & mask);                  // 0x4a327a
-    const u32 south = Dword(t * 4u + kTerrainGrid + 912u); // 0x4a3280
+    const u32 south = FixedDword(t * 4u + kTerrainGrid + 912u); // 0x4a3280
     u32 n = north & mask, s = south & mask;
     SetDword(kSides + 0x00, n);           // 0x4a3297
     SetDword(kSides + 0x10, s);           // 0x4a32a0
@@ -1062,7 +1082,7 @@ int __cdecl RoamAdjacentRoads(int tile, int figure)
     }
     else {
         Branch(15);
-        const u32 type = Word(BuildingAt(SignedWord(t * 2u + kBuildingGrid - 456u)) + kBldType); // 0x4a32ae .. 0x4a32c2
+        const u32 type = Word(BuildingAt(FixedSignedWord(t * 2u + kBuildingGrid - 456u)) + kBldType); // 0x4a32ae .. 0x4a32c2
         const s32 v = static_cast<s16>(type);
         if (v < 0x64) { // 0x4a32d0
             Branch(16);
@@ -1138,7 +1158,7 @@ east:
     }
     else {
         Branch(37);
-        const u32 type = Word(BuildingAt(SignedWord(t * 2u + kBuildingGrid + 2u)) + kBldType); // 0x4a3334 .. 0x4a3348
+        const u32 type = Word(BuildingAt(FixedSignedWord(t * 2u + kBuildingGrid + 2u)) + kBldType); // 0x4a3334 .. 0x4a3348
         const s32 v = static_cast<s16>(type);
         if (v < 0x64) { // 0x4a3356
             Branch(38);
@@ -1210,7 +1230,7 @@ south:
     }
     else {
         Branch(59);
-        const u32 type = Word(BuildingAt(SignedWord(t * 2u + kBuildingGrid + 456u)) + kBldType); // 0x4a33b2 .. 0x4a33c6
+        const u32 type = Word(BuildingAt(FixedSignedWord(t * 2u + kBuildingGrid + 456u)) + kBldType); // 0x4a33b2 .. 0x4a33c6
         const s32 v = static_cast<s16>(type);
         if (v < 0x64) { // 0x4a33d4
             Branch(60);
@@ -1286,7 +1306,7 @@ west:
     }
     else {
         Branch(81);
-        const u32 type = Word(BuildingAt(SignedWord(t * 2u + kBuildingGrid - 2u)) + kBldType); // 0x4a342a .. 0x4a343e
+        const u32 type = Word(BuildingAt(FixedSignedWord(t * 2u + kBuildingGrid - 2u)) + kBldType); // 0x4a342a .. 0x4a343e
         const s32 v = static_cast<s16>(type);
         if (v < 0x64) { // 0x4a344c
             Branch(82);

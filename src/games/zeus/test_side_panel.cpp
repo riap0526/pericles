@@ -1271,6 +1271,9 @@ void ColumnRules()
         Check(lay::TitleClickable(c, 5, false) == (c != 9), "category 9 only on Poseidon's maps");
     }
     Check(!lay::TitleClickable(-1, 5, true) && !lay::TitleClickable(11, 5, true), "no such category");
+    Check(lay::TitleFont(true, false) == 15 && lay::TitleFont(true, true) == 9 && lay::TitleFont(false, false) == 1 &&
+              lay::TitleFont(false, true) == 1,
+          "the title's font: white when it can be clicked, yellow under the mouse, else the game's dark one");
     Check(lay::OnTitle(50, 0) && lay::OnTitle(181, 24) && !lay::OnTitle(49, 10) && !lay::OnTitle(182, 10) &&
               !lay::OnTitle(100, 25) && !lay::OnTitle(100, -1),
           "the title's rectangle: columns 50..181, rows 0..24");
@@ -1421,8 +1424,8 @@ void Column()
               g_col.innerArgs[3] == info.rows,
           "the information panel in the game's place, two tiles longer");
     const int *t = g_col.textArgs;
-    Check(t[0] == 88 && t[1] == 0 && t[2] == kSx + 50 && t[3] == 5 && t[4] == 0x82 && t[5] == 0x1001 && t[6] == 0,
-          "the title: group 88, moved up, the game's font");
+    Check(t[0] == 88 && t[1] == 0 && t[2] == kSx + 50 && t[3] == 5 && t[4] == 0x82 && t[5] == 0x100f && t[6] == 0,
+          "the title: group 88, moved up, white: it can be clicked");
     Check(At<unsigned char>(aButtonsRedraw) == 1, "the buttons drawn on every frame");
 
     // What is on screen.
@@ -1460,12 +1463,12 @@ void Column()
     Check(g_col.textArgs[1] == 0x18, "Poseidon: Culture's title as Science");
     g_poseidon = false;
 
-    // The title's font: lit only when it can be clicked and the mouse is on it.
+    // The title's font: white when it can be clicked, yellow with the mouse on it, else the game's.
     At<int>(aCategory) = 1;
     At<int>(aMouseX) = kSx + 100;
     At<int>(aMouseY) = 10;
     ColumnFrame(false);
-    Check(g_col.textArgs[5] == 0x100f, "on the title with a report: font group 15");
+    Check(g_col.textArgs[5] == 0x1009, "on the title with a report: font group 9");
     At<int>(aCategory) = 8; // no report here
     ColumnFrame(false);
     Check(g_col.textArgs[5] == 0x1001, "no report: the game's font");
@@ -1475,7 +1478,11 @@ void Column()
     At<int>(aMouseY) = 30;
     At<int>(aCategory) = 1;
     ColumnFrame(false);
-    Check(g_col.textArgs[5] == 0x1001, "below the title: the game's font");
+    Check(g_col.textArgs[5] == 0x100f, "below the title, a report: font group 15");
+    At<int>(aCategory) = 8;
+    ColumnFrame(false);
+    Check(g_col.textArgs[5] == 0x1001, "below the title, no report: the game's font");
+    At<int>(aCategory) = 1;
 
     // Another screen size: taken again.
     At<int>(aDdHeight) = 1024;

@@ -325,6 +325,59 @@ void RandomUndo(Feed &f)
     f.Commit(kBuildingAt, kBuildingSize * kBuildingsAll);
 }
 
+// The larger layout: more kept buildings than the 500 there is room for. The game does not check the count (0x4a7aee):
+// entry i's number is then a word of the kept records (0xd7fc08 + 2i, from 500 on in 0xd7fff0's first records), and its
+// record 0xd7fff0 + 0x118 i; from 815 to 870 the record's tile (+0xc) and type (+0x10) lie in the old place of the
+// company table (0xdb7b40 .. 0xdbb82f). They are only read; what the function writes stays where it was. Here one such
+// entry names a building with (mostly) just the tile and type that are there, so that the undo stays on; the company
+// table's new place holds 0 instead. The building is number 4000, past the original's table and not one of the numbers
+// the renumbering moves (1 .. 3999 and as many from the shift up); its address is counted from the table's new start.
+bool UndoPastTheTable(Feed &f)
+{
+    constexpr DWORD kNumbers = 0xd7fc08, kRecords = 0xd7fff0, kCompanies = 0xdb7b40, kCompaniesEnd = 0xdbb830;
+    constexpr int kFirst = 815, kLast = 870;
+    static_assert(kNumbers + 500 * 2 == kRecords);
+    static_assert(kRecords + kFirst * kBuildingSize + 0xc >= kCompanies);
+    static_assert(kRecords + kLast * kBuildingSize + 0x12 <= kCompaniesEnd);
+    static_assert(kNumbers + (kLast + 1) * 2 <= kRecords + 3 * kBuildingSize);
+    const DWORD building = Feed::Place(kBuildingAt) + static_cast<DWORD>(kBuildingsAll) * kBuildingSize;
+    for (int i = 0; i < 60 * f.Scale(); ++i) {
+        RandomUndo(f);
+        Put<s32>(f, 0xda2374, 1);
+        Put<s32>(f, 0xda236c, 1);
+        Put<s32>(f, 0xda2368, f.Rnd(1, 20));
+        Put<s32>(f, 0xda2370, f.Rnd(2, 3));
+        Put<u8>(f, 0x91bca4, 0);
+        const int entry = f.Rnd(kFirst, kLast);
+        Put<s32>(f, 0xda22d0, f.Rnd(entry + 1, kLast + 1));
+        f.Commit(0xda22d0, 0xa8);
+        f.Commit(0x91bca4, 1);
+        // No other entry names a building.
+        std::memset(f.At<u8>(kNumbers), 0, 500 * 2);
+        std::memset(f.At<u8>(kRecords), 0, 3 * kBuildingSize);
+        Put<std::int16_t>(f, kNumbers + static_cast<DWORD>(entry) * 2, static_cast<std::int16_t>(kBuildingsAll));
+        f.Commit(kNumbers, 500 * 2);
+        f.Commit(kRecords, 3 * kBuildingSize);
+        const DWORD record = kRecords + static_cast<DWORD>(entry) * kBuildingSize;
+        Put<s32>(f, record + 0xc, 0); // (a moved table's address: its new place)
+        Put<std::int16_t>(f, record + 0x10, 0);
+        f.Commit(record + 0xc, 6);
+        std::memset(f.At<u8>(building), 0, kBuildingSize);
+        Put<u8>(f, building, 1);
+        // The tile and type as the original finds them: at the address itself, not mapped.
+        const void *there = reinterpret_cast<const void *>(static_cast<std::uintptr_t>(record + 0xc));
+        std::memcpy(f.At<u8>(building + 0xc), there, 6);
+        if (f.Rnd(0, 7) == 0) {
+            Put<u8>(f, building + static_cast<DWORD>(f.Rnd(0xc, 0x11)), 0);
+        }
+        f.Commit(building, kBuildingSize);
+        if (!f.Compare(Input{.self = core::reimpl::offline::kNoThis})) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // The arguments and this of each kind, on whatever state there is.
 void Arguments(Feed &f, PeriodicInput which, Input &in)
 {
@@ -430,6 +483,9 @@ void PeriodicSynthetic(Feed &f, PeriodicInput which)
         if (!f.Compare(in)) {
             return;
         }
+    }
+    if (which == kPeriodicUndo && Feed::Place(kBuildingAt) != kBuildingAt && !UndoPastTheTable(f)) {
+        return;
     }
 }
 

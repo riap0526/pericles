@@ -10,12 +10,16 @@
 //
 // The original does no range check: a building number is multiplied by the record size 0x118 in 32 bits and added to
 // the field's address, a good is added to a storage record's address or scaled by 4 onto a ledger's, all in 32 bits.
-// That is reproduced: the addresses are computed the same way and read or written through At. Words are read with the
-// original's width and sign. eax is returned as the original leaves all of it; ecx, edx and the flags are not
+// That is reproduced: the addresses are computed the same way. A building's record is counted from where the building
+// table is now (games/zeus/limit_tables.h) and read or written through At; the storage records and the three stock
+// ledgers do not move, and their address is taken as it is, whatever the number (core/hook/site.h AtFixed). Words are
+// read with the original's width and sign. eax is returned as the original leaves all of it; ecx, edx and the flags
+// are not
 // reproduced (no call site reads them after the call).
 #include "games/zeus/reimpl/storage_goods.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_tables.h"
 
 #include <cstdint>
 
@@ -23,6 +27,7 @@ namespace zeus::reimpl {
 
 using core::reimpl::Branch;
 using core::site::At;
+using core::site::AtFixed;
 
 namespace {
 
@@ -48,13 +53,29 @@ u32 Dword(u32 address)
 {
     return *At<volatile u32>(address);
 }
+// The same at an address that is never moved: a table that stays, indexed by a number that is not checked
+// (core/hook/site.h AtFixed).
+u32 FixedDword(u32 address)
+{
+    return *AtFixed<volatile u32>(address);
+}
 void SetWord(u32 address, u16 v)
 {
     *At<volatile u16>(address) = v;
 }
-void SetDword(u32 address, u32 v)
+void SetFixedDword(u32 address, u32 v)
 {
-    *At<volatile u32>(address) = v;
+    *AtFixed<volatile u32>(address) = v;
+}
+
+// A storage record's byte or signed word: the storage table is not moved, so its address is never mapped.
+u8 StorageByteAt(u32 address)
+{
+    return *AtFixed<volatile u8>(address);
+}
+s32 StorageSignedWordAt(u32 address)
+{
+    return static_cast<s16>(*AtFixed<volatile u16>(address));
 }
 
 // building * 0x118 as the original computes it (* 7, * 5, * 8), in 32 bits.
@@ -62,10 +83,11 @@ constexpr u32 Rec(u32 building)
 {
     return building * 35u * 8u;
 }
-// The building record's field, the way the original addresses it: Rec(building) + the field's address.
-constexpr u32 Field(u32 building, DWORD field)
+// The building record's field, the way the original addresses it: Rec(building) + the field's address (counted from
+// where the building table is now).
+u32 Field(u32 building, DWORD field)
 {
-    return Rec(building) + kBuildings + field;
+    return Rec(building) + kBuildingTable + field;
 }
 // A storage record's byte per good: good + record * 0x10c + the field's address (edx = record * 67; [good + edx * 4]).
 constexpr u32 StorageByte(u32 record, u32 good, DWORD field)
@@ -114,20 +136,23 @@ int Stock(int resource, int amount, int building, bool add)
     const u32 n = static_cast<u32>(amount);
     if ((in & 0xffu) == 0) { // 0x488abf
         Branch(2);
-        const u32 eax = add ? Dword(Ledger(kCityStockOther, edi)) + n : Dword(Ledger(kCityStockOther, edi)) - n;
-        SetDword(Ledger(kCityStockOther, edi), eax); // 0x488b15
+        const u32 eax = add ? FixedDword(Ledger(kCityStockOther, edi)) + n
+                            : FixedDword(Ledger(kCityStockOther, edi)) - n;
+        SetFixedDword(Ledger(kCityStockOther, edi), eax); // 0x488b15
         return S(eax);
     }
     Branch(3);
     if (Word(Field(esi, kBuildingType)) != 0x3a) { // 0x488acf
         Branch(4);
-        const u32 ecx = add ? Dword(Ledger(kCityStockStorehouse, edi)) + n : Dword(Ledger(kCityStockStorehouse, edi)) - n;
-        SetDword(Ledger(kCityStockStorehouse, edi), ecx); // 0x488afe
+        const u32 ecx = add ? FixedDword(Ledger(kCityStockStorehouse, edi)) + n
+                            : FixedDword(Ledger(kCityStockStorehouse, edi)) - n;
+        SetFixedDword(Ledger(kCityStockStorehouse, edi), ecx); // 0x488afe
         return S(n);                                      // eax is the loads (0x488af1)
     }
     Branch(5);
-    const u32 eax = add ? Dword(Ledger(kCityStockGranary, edi)) + n : Dword(Ledger(kCityStockGranary, edi)) - n;
-    SetDword(Ledger(kCityStockGranary, edi), eax); // 0x488ae7
+    const u32 eax = add ? FixedDword(Ledger(kCityStockGranary, edi)) + n
+                        : FixedDword(Ledger(kCityStockGranary, edi)) - n;
+    SetFixedDword(Ledger(kCityStockGranary, edi), eax); // 0x488ae7
     return S(eax);
 }
 
@@ -176,7 +201,7 @@ int __cdecl StorageRefusesGoods(int building, int amount, int resource)
         }
     }
     if (!wide) {
-        const u32 state = Byte(StorageByte(record, good, kStorageGoodState)); // 0x489521
+        const u32 state = StorageByteAt(StorageByte(record, good, kStorageGoodState)); // 0x489521
         if (state == 0) { // 0x48952a
             Branch(4);
         }
@@ -190,7 +215,7 @@ int __cdecl StorageRefusesGoods(int building, int amount, int resource)
         }
     }
     else {
-        const u32 state = Byte(StorageByte(record, good, kStorageGoodStateWide)); // 0x489546
+        const u32 state = StorageByteAt(StorageByte(record, good, kStorageGoodStateWide)); // 0x489546
         if (state - 5u == 0) { // 0x48954f (5 is taken off, then compared with 0)
             Branch(8);
         }
@@ -204,7 +229,7 @@ int __cdecl StorageRefusesGoods(int building, int amount, int resource)
         }
     }
     const u32 ebx = static_cast<u32>(amount);                                   // 0x48955b
-    const s32 limit = SignedWord(StorageWord(record, good, kStorageGoodLimit)); // 0x48956e
+    const s32 limit = StorageSignedWordAt(StorageWord(record, good, kStorageGoodLimit)); // 0x48956e
     const AmountFn stock = core::reimpl::Function<AmountFn>(kBuildingStorageAmount);
     if (ebx != 0) { // 0x489565 (not taken)
         Branch(12);
@@ -328,7 +353,7 @@ int __cdecl StorageAddGoods(int building, int resource, int amount)
     }
     bool useLimit;
     if (!wide) {
-        const u32 state = Byte(StorageByte(record, good, kStorageGoodState)); // 0x4896ff
+        const u32 state = StorageByteAt(StorageByte(record, good, kStorageGoodState)); // 0x4896ff
         if (state == 0) { // 0x489708
             Branch(20);
             useLimit = true;
@@ -345,7 +370,7 @@ int __cdecl StorageAddGoods(int building, int resource, int amount)
         }
     }
     else {
-        const u32 state = Byte(StorageByte(record, good, kStorageGoodStateWide)); // 0x489724
+        const u32 state = StorageByteAt(StorageByte(record, good, kStorageGoodStateWide)); // 0x489724
         if (state - 5u == 0) { // 0x48972b (5 is taken off, then compared with 0)
             Branch(23);
             useLimit = true;
@@ -362,7 +387,7 @@ int __cdecl StorageAddGoods(int building, int resource, int amount)
         }
     }
     if (useLimit) {
-        ebpLimit = SignedWord(StorageWord(record, good, kStorageGoodLimit)); // 0x489742
+        ebpLimit = StorageSignedWordAt(StorageWord(record, good, kStorageGoodLimit)); // 0x489742
     }
 
     // How many to put: all of them, or (when that many is refused) the limit less the stock.
@@ -679,8 +704,8 @@ static_assert(kCityStockStorehouse + kCityStockGoods * 4 == kCityStockGranary);
 // reached through +0x3a), the ledgers (the stock functions they call), and the tile image cache the original
 // storage_space_image writes at the space's tile offset (a tile of the 228 x 228 grid).
 const Region kStorageWrites[] = {
-    Region(kBuildings + kBuildingResource, 2, kBuildingSize, kBuildingCount),
-    Region(kBuildings + kBuildingLoads, 2, kBuildingSize, kBuildingCount),
+    Region(kBuildingTable.address + kBuildingResource, 2, kBuildingTable.size, kBuildingTable.count),
+    Region(kBuildingTable.address + kBuildingLoads, 2, kBuildingTable.size, kBuildingTable.count),
     {kCityStockOther, kCityStockGoods * 4},
     {kCityStockStorehouse, 2 * kCityStockGoods * 4},
     {kTileImageCache, kTileImageCacheSize},

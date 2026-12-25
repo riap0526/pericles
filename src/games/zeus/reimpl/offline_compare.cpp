@@ -26,25 +26,10 @@ bool SitesMatch()
 {
     return false;
 }
-bool Attach()
+bool Attach(bool, bool)
 {
     return false;
 }
-void AttachGuard() {}
-bool ParentIsOurs()
-{
-    return false;
-}
-bool TakesParent(int)
-{
-    return false;
-}
-int Write(const char *, int, DWORD, SaveWrite_fn)
-{
-    return 0;
-}
-void BeforeGameSave(const char *) {}
-void AfterGameSave(const char *, DWORD, int) {}
 } // namespace zeus::save_svx
 namespace core::ui::notice { // the notice box (the larger tables' save hook, never attached here)
 void Post(const char *, bool) {}

@@ -6,11 +6,9 @@
 //   cleared first; they would keep the last city's. Hooked inside the function (0x50d723, after it freed the last
 //   city's route data and before the first block is read; the entry is the city zoom's), and only when the whole file
 //   is read: with its second argument set the function reads the first 15 blocks only, while the city goes on.
-// - Saving a city (save_game_write 0x50e2c0, the only writer): the save file has room for the game's own counts. While
-//   a city has an extra record, or ever had one, it is written as a larger city's save (games/zeus/save_svx), never in
-//   the game's own format (which would cut it short silently). When the check itself faults, nothing is written, the
-//   player is told and the function returns what it returns when it cannot open the file; the file that was there
-//   stays.
+// - Saving a city (games/zeus/save_svx, which writes every save in its own format): whether the city has an extra
+//   record, or ever had one, is asked here (Ever). Such a city must never be written in the game's own format (which
+//   would cut it short silently), and its save is marked so.
 // - "Ever had one": building_create (0x493e70), figure_create and figure_route_slot (0x4cc650) hand out the numbers,
 //   so a number handed out and given back between two looks at the records counts too; so does a city read from a
 //   larger city's save. Forgotten when a save of the game's own is loaded or a new city is started (the game clears its
@@ -24,8 +22,8 @@
 //   counts; a row that ends within the table is taken as before, so nothing changes before the 8000th number is near.
 //
 // The hooks are only installed with the larger layouts. Their places are compared with the known bytes before
-// anything is moved; should a hook still fail afterwards, the game's function that saves is made to do nothing: a
-// city must never be written without its extra records.
+// anything is moved; should a hook still fail afterwards, Attach says so and no game is saved in this run
+// (games/zeus/save_svx): a city must never be written without its extra records.
 // The figures' numbers past 1999 are handed out in games/zeus/people_room.
 #pragma once
 
@@ -36,8 +34,9 @@ namespace zeus::larger_tables {
 // Every place hooked here has the known bytes (before the tables move). False: the larger layouts are refused.
 bool SitesMatch();
 
-// After the tables moved to a larger layout, before the other hooks.
-void Attach();
+// After the tables moved to a larger layout, before the other hooks. False: a hook could not be installed (then no
+// game may be saved).
+bool Attach();
 
 // The extra records in use: a building or figure with a state, a route with an owner.
 struct Extra {
@@ -54,14 +53,13 @@ Extra Count();
 // gone.
 void ExtraFigureMade();
 
-// Whether the city must not be saved now: Count, or an extra building or figure ever made.
+// Whether the city may not be saved in the game's own format now: Count, or an extra building or figure ever made.
 bool TooLargeToSave();
 
-// How a save with this "with the parent city" argument is written: in the game's own format, in the larger cities'
-// format (games/zeus/save_svx: the city needs it now or did since it was loaded or started, or it is a colony whose
-// parent city's file is in that format), or not at all (the check itself failed).
+// Whether the city fits the game's own counts: it never had an extra record since it was loaded or started (Fits), it
+// has or had one (Larger), or the check itself failed (Unknown: to be taken as Larger).
 enum class Fit { Fits, Larger, Unknown };
-Fit Decide(int parent);
+Fit Ever();
 
 // The city was read from a larger city's save (games/zeus/save_svx): it is written as one from now on.
 void MarkLarger();
