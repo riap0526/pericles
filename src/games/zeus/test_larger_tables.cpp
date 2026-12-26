@@ -39,6 +39,10 @@ void Post(const char *text, bool)
     g_notice = text;
     g_told += (g_told.empty() ? "" : "|") + g_notice;
 }
+void Post(const core::lang::Str &text, bool red)
+{
+    Post(core::lang::Tr(text), red);
+}
 } // namespace core::ui::notice
 
 namespace {

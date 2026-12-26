@@ -9,6 +9,7 @@
 
 #include "core/diag/guard.h"
 #include "core/input/keys.h"
+#include "core/lang/convert.h"
 #include "core/log.h"
 #include "core/ui/settings_view.h"
 
@@ -402,6 +403,12 @@ const char *GameText(int group, int index)
         return nullptr;
     }
     return Original(o_LangGetString, kLangGetString)(group, index);
+}
+
+std::string Words(int group, int index)
+{
+    const char *text = GameText(group, index);
+    return core::lang::FromGame(text ? text : "");
 }
 
 void GameTextForTest()

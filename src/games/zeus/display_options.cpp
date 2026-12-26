@@ -8,6 +8,7 @@
 #include "games/zeus/timing.h"
 
 #include <cstring>
+#include <string>
 
 // Evidence (Zeus.exe 2.1.4.0, SHA256 382bcd28...0a57): the dialog's table, drawing and buttons read from the
 // disassembly; calling conventions checked by disassembly (the callers and the ret of each).
@@ -221,9 +222,9 @@ void Centered(const char *s, int x, int y, int width, co::Font f)
 
 void GameTextBox(dd::GameText t, int x, int y, int width, dd::TextLook)
 {
-    const char *s = zeus::keys::GameText(dd::kTextGroup, dd::kTextIndex[static_cast<int>(t)]);
-    if (s && *s) {
-        Centered(s, x, y, width, t == dd::GameText::Title ? co::Font::Title : co::Font::Normal);
+    const std::string s = zeus::keys::Words(dd::kTextGroup, dd::kTextIndex[static_cast<int>(t)]);
+    if (!s.empty()) {
+        Centered(s.c_str(), x, y, width, t == dd::GameText::Title ? co::Font::Title : co::Font::Normal);
     }
 }
 

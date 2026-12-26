@@ -24,9 +24,12 @@ namespace {
 namespace co = core::options;
 namespace oh = core::options::options_host;
 namespace sr = core::options::setting_rows;
+using core::lang::Str;
 namespace go = core::options::game_options;
 using sr::Add;
 using sr::Header;
+using sr::NewCategory;
+using sr::NewPage;
 using sr::Resolve;
 using sr::ShownIf;
 using sr::Toggle;
@@ -55,9 +58,9 @@ bool GameFrame(oh::GameFrame *out)
 // so it does nothing there; game_speed_step 0x402430 ignores it too).
 std::vector<co::Page> BuildPages()
 {
-    co::Page general{"General", {}};
+    co::Page general = NewPage(Str{"options.page.general", "General"});
     {
-        co::Category c{"General", {}};
+        co::Category c = NewCategory(Str{"options.category.general", "General"});
         Add(c.rows, "ui", "intro_movie");
         Add(c.rows, "ui", "info_window");
         Add(c.rows, "ui", "minimap_picture_scale");
@@ -65,17 +68,17 @@ std::vector<co::Page> BuildPages()
         general.categories.push_back(std::move(c));
     }
     {
-        co::Category c{"Interface", {}};
+        co::Category c = NewCategory(Str{"options.category.interface", "Interface"});
         Add(c.rows, "ui", "side_panel"); // Pericles only: Yongle's side panel is Emperor's own
         Add(c.rows, "ui", "side_extras");
         general.categories.push_back(std::move(c));
     }
     {
-        co::Category c{"Speed", {}};
+        co::Category c = NewCategory(Str{"options.category.speed", "Speed"});
         if (!sr::Dry()) go::SpeedRows(c.rows, *kEditorMode != 1);
         Add(c.rows, "gameplay", "keep_speed");
         Add(c.rows, "gameplay", "full_speed");
-        Header(c.rows, "Scrolling");
+        Header(c.rows, Str{"options.header.scrolling", "Scrolling"});
         Add(c.rows, "gameplay", "simulate_while_scrolling");
         Add(c.rows, "gameplay", "smooth_scroll");
         Add(c.rows, "gameplay", "drag_scroll");
@@ -85,14 +88,14 @@ std::vector<co::Page> BuildPages()
     {
         // Only while a city is played (games/zeus/options_original's InCity): in the menus the next mission's choice
         // overrides it, and the briefing would reset the starting money.
-        co::Category c{core::options::menu_text::kCategoryDifficulty, {}};
+        co::Category c = NewCategory(core::options::menu_text::kCategoryDifficulty);
         if (!sr::Dry()) go::DifficultyRows(c.rows);
         if (!c.rows.empty()) {
             general.categories.push_back(std::move(c));
         }
     }
     {
-        co::Category c{"Autosave", {}};
+        co::Category c = NewCategory(Str{"options.category.autosave", "Autosave"});
         if (!sr::Dry()) go::AutosaveRows(c.rows);
         Add(c.rows, "gameplay", "autosave_interval");
         Add(c.rows, "gameplay", "autosave_count");
@@ -102,16 +105,16 @@ std::vector<co::Page> BuildPages()
     }
     {
         // Ours first (the whole list), then the game's own kinds of messages when the window shows them.
-        co::Category c{core::options::menu_text::kCategoryMessages, {}};
+        co::Category c = NewCategory(core::options::menu_text::kCategoryMessages);
         Add(c.rows, "gameplay", "message_list_full");
         if (!sr::Dry()) go::MessageRows(c.rows);
         if (!c.rows.empty()) {
             general.categories.push_back(std::move(c));
         }
     }
-    co::Page display{"Video", {}};
+    co::Page display = NewPage(Str{"options.page.video", "Video"});
     {
-        co::Category c{"Display", {}};
+        co::Category c = NewCategory(Str{"options.category.display", "Display"});
         Add(c.rows, "video", "window");
         Add(c.rows, "video", "resolution");
         Add(c.rows, "video", "scale");
@@ -123,34 +126,35 @@ std::vector<co::Page> BuildPages()
         display.categories.push_back(std::move(c));
     }
     {
-        co::Category c{"City", {}};
+        co::Category c = NewCategory(Str{"options.category.city", "City"});
         Add(c.rows, "video", "city_zoom");
         Add(c.rows, "video", "city_zoom_shrink");
         Add(c.rows, "video", "colorblind_mode");
         display.categories.push_back(std::move(c));
     }
     {
-        co::Category c{"Menus and loading", {}};
+        co::Category c = NewCategory(Str{"options.category.menus_and_loading", "Menus and loading"});
         Add(c.rows, "video", "loading_screen");
         Add(c.rows, "video", "menu_screens");
-        Header(c.rows, "City background");
+        Header(c.rows, Str{"options.header.city_background", "City background"});
         Add(c.rows, "video", "background_blur");
         Add(c.rows, "video", "background_brightness");
         display.categories.push_back(std::move(c));
     }
     {
-        co::Category c{"World map", {}};
+        co::Category c = NewCategory(Str{"options.category.world_map", "World map"});
         Add(c.rows, "video", "world_map");
         Add(c.rows, "video", "world_map_scale");
         Add(c.rows, "video", "world_map_background");
         display.categories.push_back(std::move(c));
     }
-    co::Page sound{"Audio", {{"", {}}}};
+    co::Page sound = NewPage(Str{"options.page.audio", "Audio"});
+    sound.categories.emplace_back();
     auto &rows = sound.categories[0].rows;
     Add(rows, "audio", "master_volume");
     Toggle(rows, "audio", "master_sound");
     if (!sr::Dry()) go::SoundRows(rows);
-    Header(rows, "More");
+    Header(rows, Str{"options.header.more", "More"});
     Add(rows, "audio", "ambient_sounds");
     Add(rows, "audio", "nature_sounds");
     Add(rows, "audio", "nature_sounds_gap");
@@ -181,8 +185,7 @@ std::string OverlayName(int group, int index)
         Function<ScienceNames_fn>(kScienceNames)(0)) {
         index = kScienceText[index - kFirstCulture];
     }
-    const char *text = zeus::keys::GameText(group, index);
-    std::string word = core::options::hotkeys_page::OverlayWord(text ? text : "");
+    std::string word = core::options::hotkeys_page::OverlayWord(zeus::keys::Words(group, index));
     if (!word.empty()) {
         word[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(word[0])));
     }
@@ -263,9 +266,9 @@ bool Open(int page, int category)
     return oh::Open(page, category);
 }
 
-bool OpenCategory(int page, const char *name)
+bool OpenCategory(int page, const core::lang::Str &category)
 {
-    return oh::OpenCategory(page, name);
+    return oh::OpenCategory(page, category);
 }
 
 bool OpenHotkeys()

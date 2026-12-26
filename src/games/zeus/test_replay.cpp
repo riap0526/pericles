@@ -47,7 +47,7 @@ core::options::replay::ReplayGame::Check_fn g_check = nullptr;
 } // namespace
 
 namespace zeus::options_text {
-const char *const kAdventureDamaged = "The game can't read the file \"%s.pak\". It may be damaged.";
+const core::lang::Str kAdventureDamaged{"t.damaged", "The game can't read the file \"{0}.pak\". It may be damaged."};
 } // namespace zeus::options_text
 
 namespace zeus::game_menu {
@@ -55,12 +55,12 @@ bool Available()
 {
     return g_menuAvailable;
 }
-bool ShowMessage(const char *title, const char *text)
+bool ShowMessage(const char *title, const core::options::NamedText &text)
 {
     if (g_messageFaults) {
         *static_cast<volatile int *>(nullptr) = 1;
     }
-    g_messages.push_back(std::string(title) + "|" + text);
+    g_messages.push_back(std::string(title) + "|" + text.Whole());
     return true;
 }
 void SetReplayCheck(core::options::replay::ReplayGame::Check_fn check)
@@ -86,6 +86,7 @@ bool Requested()
 
 namespace core::ui::notice {
 void Post(const char *, bool) {}
+void Post(const core::lang::Str &, bool) {}
 } // namespace core::ui::notice
 
 namespace core::options::pause_menu {
@@ -516,7 +517,7 @@ void Replay()
 
 bool Said(const char *text)
 {
-    const std::string want = std::string(mt::kReplayCant) + "|" + text;
+    const std::string want = std::string(mt::kReplayCant.english) + "|" + text;
     return g_messages.size() == 1 && g_messages[0] == want;
 }
 
@@ -694,12 +695,12 @@ void Starts()
     Put(std::string(kReplay) + ".svx", Ours(GameSave(Mission(2, -2990, 9841))));
     Put(std::string(kReplay) + "-old1.svx", Ours(GameSave(Mission(2, -2991, 9840))));
     Replay();
-    Check(Untouched(two) && Said(mt::kReplayMissingCity), "only starts of other runs of it: none is taken for it");
+    Check(Untouched(two) && Said(mt::kReplayMissingCity.english), "only starts of other runs of it: none is taken for it");
 
     Fresh(Later(two));
     Put(kept, Ours(GameSave(three)));
     Replay();
-    Check(Untouched(two) && Said(mt::kReplayMissingCity), "a copy whose content is another mission's is not used");
+    Check(Untouched(two) && Said(mt::kReplayMissingCity.english), "a copy whose content is another mission's is not used");
 }
 
 void Unreadable()
@@ -714,7 +715,7 @@ void Unreadable()
     Fresh(Later(two));
     Put(file, bad);
     Replay();
-    Check(Untouched(two) && Said(nt::kSaveDamaged), "damaged: says so, the city as it was");
+    Check(Untouched(two) && Said(nt::kSaveDamaged.english), "damaged: says so, the city as it was");
     Check(Get(file) == bad, "... the file as it was");
 
     Fresh(Later(two));
@@ -739,19 +740,19 @@ void Unreadable()
     Fresh(Later(two));
     Put(kept, bad);
     Replay();
-    Check(Untouched(two) && Said(nt::kSaveDamaged), "our copy damaged: says so");
+    Check(Untouched(two) && Said(nt::kSaveDamaged.english), "our copy damaged: says so");
 
     Fresh(Later(two));
     Put(std::string(kReplay) + "-old1.svx", bad);
     Replay();
-    Check(Untouched(two) && Said(mt::kReplayMissingCity), "an older one damaged (of whatever mission): not the reason");
+    Check(Untouched(two) && Said(mt::kReplayMissingCity.english), "an older one damaged (of whatever mission): not the reason");
 
     Fresh(Later(two));
     Bytes cut = GameSave(two);
     cut.resize(cut.size() - 10);
     Put(std::string(kReplay) + ".sav", cut);
     Replay();
-    Check(Untouched(two) && Said(nt::kSaveDamaged), "the game's own format cut short: not read either");
+    Check(Untouched(two) && Said(nt::kSaveDamaged.english), "the game's own format cut short: not read either");
 
     Fresh(Later(one));
     Put(file, bad);
@@ -762,19 +763,19 @@ void Unreadable()
     zeus::save_svx::SetLargerForTest(false);
     Put(file, Ours(GameSave(two), svx::kStaysLarge));
     Replay();
-    Check(Untouched(two) && Said(nt::kSaveNeedsLargerLimits), "a city past the game's limits without the larger ones");
+    Check(Untouched(two) && Said(nt::kSaveNeedsLargerLimits.english), "a city past the game's limits without the larger ones");
 
     Fresh(Later(two));
     zeus::save_svx::SetLargerForTest(false);
     Put(file, Ours(GameSave(Mission(3)), svx::kStaysLarge));
     Replay();
-    Check(Untouched(two) && Said(mt::kReplayMissingCity), "... of another mission: not the reason");
+    Check(Untouched(two) && Said(mt::kReplayMissingCity.english), "... of another mission: not the reason");
 
     Fresh(Later(two));
     zeus::save_svx::SetReadsForTest(false);
     Put(file, Ours(GameSave(two)));
     Replay();
-    Check(Untouched(two) && Said(nt::kSaveRestart), "our format while our reader is off");
+    Check(Untouched(two) && Said(nt::kSaveRestart.english), "our format while our reader is off");
 
     // Good when it was looked at, and refused when the game reads it.
     Fresh(Later(two));
@@ -784,7 +785,7 @@ void Unreadable()
     g_loadPartFails = true;
     DetourIn<Void_fn>(&zeus::replay::Detours, 0x5678c0)();
     g_loadPartFails = false;
-    Check(g_replays == 1 && g_loads == 0 && Said(nt::kSaveDiskFull), "the disk full at the read: says so");
+    Check(g_replays == 1 && g_loads == 0 && Said(nt::kSaveDiskFull.english), "the disk full at the read: says so");
     Check(*At<unsigned char>(aScreen) == 0x33 && *At<char>(aSidebar) == 3 && *At<int>(0x65e68c) == 5 &&
               std::strcmp(At<char>(aLastName), "my city") == 0,
           "... still at the lost mission's screen, everything as it was");
@@ -795,7 +796,7 @@ void Unreadable()
     rp::SetFailForTest(rp::Step::Replace);
     Replay();
     rp::SetFailForTest(rp::Step::None);
-    Check(Untouched(two) && Said(nt::kSaveDiskFull), "the copy cannot be put in place: says so, nothing read");
+    Check(Untouched(two) && Said(nt::kSaveDiskFull.english), "the copy cannot be put in place: says so, nothing read");
     Check(Get(file) == Ours(GameSave(Mission(3))) && Exists(kept), "... autosave_replay as it was, our copy too");
 }
 
@@ -889,18 +890,18 @@ void Colonies()
         Fresh(Later(colony));
         Put("parent.dat", GameSave(h));
         Replay();
-        Check(Untouched(colony) && Said(mt::kReplayMissingCity), k.what);
+        Check(Untouched(colony) && Said(mt::kReplayMissingCity.english), k.what);
     }
     Fresh(Later(colony));
     Replay();
-    Check(Untouched(colony) && Said(mt::kReplayMissingCity), "no home city's file");
+    Check(Untouched(colony) && Said(mt::kReplayMissingCity.english), "no home city's file");
 
     Fresh(Later(colony));
     Bytes bad = Ours(GameSave(home));
     bad[bad.size() / 2] ^= 0x55;
     Put("parent.svc", bad);
     Replay();
-    Check(Untouched(colony) && Said(nt::kSaveDamaged), "the home city's file damaged");
+    Check(Untouched(colony) && Said(nt::kSaveDamaged.english), "the home city's file damaged");
 
     // Known to be another adventure's: a colony was read whose save has no home city.
     Fresh(colony);
@@ -908,7 +909,7 @@ void Colonies()
     Put("save\\Someone\\alone.svx", Ours(GameSave(Later(colony))));
     Load("save\\Someone\\alone.svx");
     Replay();
-    Check(g_briefings == 0 && Said(mt::kReplayMissingCity), "the file there is not this colony's (its save had none)");
+    Check(g_briefings == 0 && Said(mt::kReplayMissingCity.english), "the file there is not this colony's (its save had none)");
 
     Fresh(Later(colony));
     Put("parent.dat", GameSave(home));
@@ -1056,7 +1057,7 @@ void Menu()
     Check(available() && g_availables == 0, "a lost mission: the button is always there");
     *At<unsigned char>(aScreen) = 0x33;
     button();
-    Check(g_fades == 0 && g_replays == 0 && Said(mt::kReplayMissingCity) && *At<unsigned char>(aScreen) == 0x33,
+    Check(g_fades == 0 && g_replays == 0 && Said(mt::kReplayMissingCity.english) && *At<unsigned char>(aScreen) == 0x33,
           "... pressed when it cannot be: the music goes on, says why");
     Put(std::string(kReplay) + ".svx", Ours(GameSave(two)));
     g_messages.clear();
@@ -1071,7 +1072,7 @@ void Menu()
     Replay();
     SetEnvironmentVariableA("IMPRESSIONS_REPLAY_BOX", nullptr);
     g_automatic = false;
-    Check(Said(mt::kReplayMissingCity), "... unless it asks for one");
+    Check(Said(mt::kReplayMissingCity.english), "... unless it asks for one");
 
     Fresh(two);
     g_menuAvailable = false;

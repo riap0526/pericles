@@ -5,7 +5,9 @@
 #include "games/zeus/custom_adventures.h"
 
 #include "core/diag/guard.h"
+#include "core/lang/strings.h"
 #include "core/log.h"
+#include "core/options/named_text.h"
 #include "games/zeus/adventure_files.h"
 #include "games/zeus/game_menu.h"
 #include "games/zeus/options_text.h"
@@ -246,11 +248,10 @@ struct BeginCall {
 void SayWhy(void *p)
 {
     BeginCall &c = *static_cast<BeginCall *>(p);
-    char text[200];
-    std::snprintf(text, sizeof(text),
-                  c.state == af::State::Missing ? options_text::kAdventureMissing : options_text::kAdventureDamaged,
-                  af::ShownName(c.name).c_str());
-    c.shown = game_menu::ShowMessage(options_text::kAdventureCantStart, text);
+    const core::lang::Str &sentence =
+        c.state == af::State::Missing ? options_text::kAdventureMissing : options_text::kAdventureDamaged;
+    c.shown = game_menu::ShowMessage(core::lang::Tr(options_text::kAdventureCantStart),
+                                     core::options::NamedText(sentence, c.name));
 }
 
 void __cdecl Begin_detour()

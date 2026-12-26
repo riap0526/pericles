@@ -244,6 +244,7 @@
 #include "games/zeus/state_check.h"
 #include "games/zeus/timing.h"
 #include "games/zeus/save_preview.h"
+#include "games/zeus/save_preview_host.h"
 #include "games/zeus/save_svx.h"
 #include "games/zeus/uptime.h"
 #include "games/zeus/save_window.h"
@@ -251,6 +252,8 @@
 #include "core/diag/trace.h"
 #include "games/zeus/world_map.h"
 #include "games/zeus/zoom.h"
+#include "../proxy/ddraw/draw_record.h"
+#include "../proxy/ddraw/draw_settings.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -452,6 +455,9 @@ int g_failures = 0;
 
 void Check(bool ok, const char *what)
 {
+    if (accents::On()) {
+        return;
+    }
     std::printf("  %-74s %s\n", what, ok ? "ok" : "FAILED");
     if (!ok) {
         ++g_failures;
@@ -2488,7 +2494,7 @@ const core::input::keys::KeysSystem kFakeKeys{[] { return g_fakeMods; },
 constexpr DWORD aGameScreenK = 0xf2a6dd, aEditorModeK = 0x665e2c, aKeyCtrl = 0xf9c108;
 const char *__cdecl FakeLangKeys(int group, int index) // lang_get_string: __cdecl(group, index), the caller pops
 {
-    return group == 13 && index == 2 ? "Game paused ('P' key continues)" : "the game's text";
+    return group == 13 && index == 2 ? "Game paused ('P' key continues)" : accents::Game("the game's text");
 }
 
 void SetupKeys()
@@ -2601,11 +2607,14 @@ void KeyBindings()
     int n = 0;
     const zeus::Detour *d = zeus::keys::Detours(&n);
     auto lang = reinterpret_cast<const char *(__cdecl *)(int, int)>(d[0].detour);
+    accents::See("banner", lang(13, 2));
     Check(n == 1 && std::strcmp(lang(13, 2), "Game paused ('P' key continues)") == 0, "keys: the pause banner: P");
     BindKey("pause", "Space, P");
+    accents::See("banner", lang(13, 2));
     Check(std::strcmp(lang(13, 2), "Game paused ('Space' or 'P' key continues)") == 0,
           "keys: the pause banner: both keys");
     BindKey("pause", "");
+    accents::See("banner", lang(13, 2));
     Check(std::strcmp(lang(13, 2), "Game paused") == 0, "keys: the pause banner: no key");
     Check(std::strcmp(lang(21, 7), "the game's text") == 0, "keys: other texts: the game's");
 }
@@ -2667,7 +2676,7 @@ void LanguageFolder()
     PutFile(nl + "pack.ini", "[pack]\nformat = 1\nname = Nederlands\ngame = zeus\n");
     PutFile(nl + "Zeus_Text.eng", LangTextFile("Pauze", "Spel gepauzeerd \xe0 \xe8"));
     PutFile(nl + "Model\\Zeus eventmsg.txt", "PHRASE_fire \"Brand!\"\r\n");
-    core::lang::Setup(zeus::language::Files(), base, "nl-NL");
+    core::lang::Setup(zeus::language::Files(), base, "nl-NL", nullptr);
     Check(core::lang::Current() == "nl", "language: the test folder chosen");
 
     int n = 0;
@@ -2765,8 +2774,9 @@ int __cdecl FakeGlyphRichDraw(int, int c, int, int y, int)
     return 8;
 }
 
-int __cdecl FakeGlyphTextWidth(const char *t, int)
+int __cdecl FakeGlyphTextWidth(const char *t, int font)
 {
+    RecordDraw("width", t, 0, 0, 0, font);
     g_glyphSeen = At<unsigned char>(aGlyphMap - 0x20 + static_cast<unsigned char>(t[0]));
     return 7;
 }
@@ -3044,6 +3054,8 @@ int g_modalButtons = -1;
 
 int __cdecl FakeModal(const char *title, const char *text, int buttons)
 {
+    RecordDraw("title", title);
+    RecordDraw("box", text, buttons);
     ++g_modalCalls;
     g_modalButtons = buttons;
     g_modalTitle = title;
@@ -3086,6 +3098,7 @@ BYTE *__fastcall FakeImageGroupM(void *, void *, int group)
 // title's measuring font (group 6), as the real fonts differ.
 int __cdecl FakeTextWidthM(const char *text, int font)
 {
+    RecordDraw("width", text, 0, 0, 0, font);
     return static_cast<int>(std::strlen(text)) * (font == 6 ? 9 : 7);
 }
 // text_draw: __cdecl (text, x, y, font, colour, flag): the y each text is drawn at (the pause menu's look).
@@ -3094,8 +3107,9 @@ struct DrawnText {
     int y, font;
 };
 std::vector<DrawnText> g_texts;
-int __cdecl FakeTextDrawM(const char *text, int, int y, int font, int, int)
+int __cdecl FakeTextDrawM(const char *text, int x, int y, int font, int, int)
 {
+    RecordDraw("text", text, x, y, 0, font);
     DrawnText d{};
     std::snprintf(d.text, sizeof(d.text), "%s", text);
     d.y = y;
@@ -3296,15 +3310,15 @@ void EscAndPause()
     g_modalAnswer = 7;
     ClickPauseItem(1, 8);
     Check(zeus::game_menu::OnLoop() && zeus::game_menu::IsOpen() && g_replayCalls == 0 &&
-              Trimmed(g_modalTitle) == core::options::menu_text::kMenuReplayMap &&
-              Trimmed(g_modalText) == core::options::menu_text::kLeaveGame,
+              Trimmed(g_modalTitle) == core::options::menu_text::kMenuReplayMap.english &&
+              Trimmed(g_modalText) == core::options::menu_text::kLeaveGame.english,
           "pause menu: Replay map: asked (\"Replay map\", our text); No: the pause menu again");
     // ... and when the mission cannot be replayed: one button, the reason; after it the pause menu again.
     zeus::game_menu::SetReplayCheck([] { return core::options::replay::Answer::MissingCity(); });
     ClickPauseItem(1, 8);
     Check(zeus::game_menu::OnLoop() && zeus::game_menu::IsOpen() && g_replayCalls == 0 && g_modalButtons == 0 &&
-              Trimmed(g_modalTitle) == core::options::menu_text::kReplayCant &&
-              Trimmed(g_modalText) == core::options::menu_text::kReplayMissingCity,
+              Trimmed(g_modalTitle) == core::options::menu_text::kReplayCant.english &&
+              Trimmed(g_modalText) == core::options::menu_text::kReplayMissingCity.english,
           "pause menu: Replay map of a mission that cannot be replayed: the reason, the pause menu again");
     zeus::game_menu::MenuReplay();
     Check(g_replayCalls == 0 && g_modalButtons == 0, "the File menu's Replay map: the same");
@@ -3329,6 +3343,23 @@ void EscAndPause()
     Check(zeus::game_menu::ShowMessage("A title", "A text.") && Trimmed(g_modalTitle) == "A title" &&
               Trimmed(g_modalText) == "A text." && g_modalButtons == 0,
           "a message box: one button, both texts");
+    // A long name: cut to the screen's width as it is at that moment (7 pixels a letter here).
+    const std::string cafe = accents::On() ? accents::Game("Cafe") : "Caf\xe9"; // (a run with accents knows only its own)
+    const core::options::NamedText named(core::lang::Str{"t.name", "{0}"}, "#" + cafe + "_" + std::string(200, 'n'));
+    const std::string all = (accents::On() ? "\xe9o" : "") + cafe + " " + std::string(200, 'n');
+    size_t shown[2] = {};
+    for (const int k : {0, 1}) {
+        At<int>(0xf2a6b4) = k == 0 ? 800 : 1024;
+        zeus::game_menu::OkBox("A title", named);
+        const std::string t = Trimmed(g_modalText);
+        shown[k] = t.size() > 3 && t.substr(t.size() - 3) == "..." && t.substr(0, t.size() - 3) == all.substr(0, t.size() - 3)
+                       ? t.size() : 0;
+    }
+    Check(shown[0] > 90 && shown[0] < 112 && shown[1] > shown[0] + 20 && shown[1] < 144,
+          "a message box: a long name cut to the screen, wider on a wider one, in the game's bytes");
+    At<int>(0xf2a6b4) = 2560;
+    Check(zeus::game_menu::ShowMessage("A title", named) && Trimmed(g_modalText) == all, "... whole where it has room");
+    At<int>(0xf2a6b4) = 0;
 }
 
 void EscEditor()
@@ -3377,7 +3408,7 @@ const char *__cdecl FakeLangGI(int group, int index)
 {
     static char buf[32];
     std::snprintf(buf, sizeof(buf), "%d,%d", group, index);
-    return buf;
+    return accents::Game(buf);
 }
 
 void PutMenu(DWORD at, short group, DWORD items, int count)
@@ -3448,6 +3479,26 @@ void OptionsMenus()
     Check(order && reinterpret_cast<DWORD>(f.items[1].handler) == 0x4014d0 &&
               f.items[7].handler == &zeus::game_menu::MenuExit,
           "menus: File: Replay map, Load, Save, the screenshots, Delete, Exit to main menu, Exit game (ours)");
+    const auto sentence = [](const char *before, const char *name) { // as the C library made it
+        char text[200];
+        std::snprintf(text, sizeof(text), before, name);
+        return std::string(text);
+    };
+    if (!accents::On()) {
+        namespace ot = zeus::options_text;
+        const char *const name = "{0} %s";
+        Check(core::lang::Format(ot::kAdventureMissing, name) ==
+                      sentence("The file \"%s.pak\" is missing from the Adventures folder.", name) &&
+                  core::lang::Format(ot::kAdventureDamaged, name) ==
+                      sentence("The game can't read the file \"%s.pak\". It may be damaged.", name),
+              "menus: an adventure's file missing or damaged: the sentences with its name");
+    }
+    for (const int group : {1, 2, 30}) {
+        for (int k = 0; k < 60; ++k) {
+            accents::See("menu", oe::MenuText(group, k, &FakeLangGI));
+        }
+    }
+    accents::See("menu", oe::MenuText(2, 20, &FakeLangGI));
     Check(std::strcmp(oe::MenuText(2, 20, &FakeLangGI), "General Settings") == 0 &&
               std::strcmp(oe::MenuText(2, 23, &FakeLangGI), "Hotkeys") == 0 &&
               std::strcmp(oe::MenuText(1, 42, &FakeLangGI), "Replay map") == 0 &&
@@ -3465,6 +3516,15 @@ void OptionsMenus()
               menu(0x5eff40).count == 3 && menu(0x5eff80).count == 2 && LogContains("menus: our menu texts failed"),
           "menus: an error: the game's own menus are back");
     Check(oe::MenuText(2, 20, &FakeLangGI) == nullptr, "menus: ... and our texts are off");
+}
+
+// The game's texts, for a run with accents (without it these scenarios have none).
+void GameTextWithAccents()
+{
+    if (accents::On()) {
+        Thunk(0x507bf0, reinterpret_cast<void *>(&FakeLangGI));
+        zeus::keys::GameTextForTest();
+    }
 }
 
 namespace co = core::options;
@@ -3492,7 +3552,7 @@ void __cdecl FakeAutosaveToggle()
 const co::Category *FindCategory(const std::vector<co::Page> &pages, int page, const char *name)
 {
     for (const co::Category &c : pages[page].categories) {
-        if (c.name == name) {
+        if (accents::Is(c.name, name)) {
             return &c;
         }
     }
@@ -3518,7 +3578,7 @@ void OriginalOptionsMissing()
           "game options: functions not as expected: not attached, logged");
     Check(LogContains("config_load at 0x5c44c0 does not match: a new player starts at the game's own speeds"),
           "game options: ... config_load not there: the new player's speeds are left as they are, logged");
-    const auto pages = zeus::options_window::PagesForTest();
+    const auto pages = accents::SeePages(zeus::options_window::PagesForTest());
     const co::Category *speed = FindCategory(pages, 0, "Speed");
     Check(speed && !FindRow(*speed, "game_speed") && !FindRow(*speed, "scroll_speed") &&
               !FindCategory(pages, 0, "Autosave") && !FindCategory(pages, 0, "Messages") &&
@@ -3526,8 +3586,18 @@ void OriginalOptionsMissing()
           "game options: ... no speed, autosave, message or sound rows; the pages are built");
 }
 
+// The settings' texts (the core's settings, the keys and the game layer's own table).
+void SettingTexts()
+{
+    core_config_load(nullptr);
+    zeus::keys::RegisterSettings();
+    zeus::options_text::Register();
+    Check(accents::AskSettingTexts() > 60, "settings' texts: every registered setting asked");
+}
+
 void OriginalOptions()
 {
+    GameTextWithAccents();
     namespace oo = zeus::options_original;
     SetupKeys(); // editor_mode 0
     Thunk(0x5c8670, reinterpret_cast<void *>(&FakeChannelVolume));
@@ -3555,7 +3625,7 @@ void OriginalOptions()
     At<int>(0xf2aa98) = 0; // sounds_3d_on (our sound layer keeps it off)
     oo::AttachForTest();
 
-    auto pages = zeus::options_window::PagesForTest();
+    auto pages = accents::SeePages(zeus::options_window::PagesForTest());
     const co::Category *speed = FindCategory(pages, 0, "Speed");
     Check(speed && speed->rows.size() >= 2 && speed->rows[0].id == "game_speed" && speed->rows[1].id == "scroll_speed" &&
               speed->rows[0].defaultValue == 80 && speed->rows[1].defaultValue == 50,
@@ -3616,12 +3686,12 @@ void OriginalOptions()
 
     // 20 kinds: the 20th (index 19) is always Full in the game, no row.
     At<int>(0xf284a4) = 25;
-    pages = zeus::options_window::PagesForTest();
+    pages = accents::SeePages(zeus::options_window::PagesForTest());
     messages = FindCategory(pages, 0, "Messages");
     Check(messages && messages->rows.size() == 19, "game options: 25 kinds: at most 20, less the fixed one (19 rows)");
     // The editors: no game speed (it does nothing there), the scroll speed stays.
     At<int>(aEditorModeK) = 1;
-    pages = zeus::options_window::PagesForTest();
+    pages = accents::SeePages(zeus::options_window::PagesForTest());
     speed = FindCategory(pages, 0, "Speed");
     Check(speed && !FindRow(*speed, "game_speed") && FindRow(*speed, "scroll_speed"),
           "game options: in the editors: the scroll speed without the game speed");
@@ -3665,6 +3735,7 @@ void __cdecl FakeAutoDefendToggle() // as 0x5692d0: also the menu's ON / OFF tex
 
 void DifficultyOptions()
 {
+    GameTextWithAccents();
     namespace oo = zeus::options_original;
     namespace oe = zeus::options_entry;
     SetupKeys(); // editor_mode 0, game_screen 1 (the city)
@@ -3678,7 +3749,7 @@ void DifficultyOptions()
     At<int>(aInvasionB) = 0;
     oo::AttachForTest();
 
-    auto pages = zeus::options_window::PagesForTest();
+    auto pages = accents::SeePages(zeus::options_window::PagesForTest());
     const co::Category *diff = FindCategory(pages, 0, "Difficulty");
     Check(diff && diff->rows.size() == 2 && diff->rows[0].id == "difficulty" && diff->rows[1].id == "auto_defend" &&
               diff->rows[0].choices.size() == 5 && diff->rows[0].defaultValue == 1,
@@ -3796,8 +3867,9 @@ void __cdecl FakeDdScreenDraw()
     At<int>(aDdHover) = 0; // the city screen's own hover handling
 }
 void __cdecl FakeDdOriginalDraw() { ++g_ddOriginalDraws; }
-int __cdecl FakeTextDrawFault(const char *, int, int, int, int, int)
+int __cdecl FakeTextDrawFault(const char *text, int x, int y, int font, int, int)
 {
+    RecordDraw("text", text, x, y, 0, font);
     *static_cast<volatile int *>(nullptr) = 1;
     return 0;
 }
@@ -3853,6 +3925,7 @@ void DisplayDialogMissing()
 
 void DisplayDialog()
 {
+    GameTextWithAccents();
     namespace d = zeus::display_options;
     namespace dd = core::options::display_dialog;
     SetupDisplayDialog();
@@ -4234,6 +4307,7 @@ int g_widthFont = 0;
 
 int __cdecl FakeTextWidth(const char *text, int font)
 {
+    RecordDraw("width", text, 0, 0, 0, font);
     g_widthFont = font;
     return static_cast<int>(std::strlen(text)) * 7;
 }
@@ -4243,6 +4317,7 @@ short __cdecl FakeTextLength(const char *text)
 }
 void __cdecl FakeTextCopy(const char *text, char *to, int count)
 {
+    RecordDraw("copy", text, count);
     std::memcpy(to, text, count);
 }
 
@@ -4594,9 +4669,9 @@ const char *__cdecl FakeLangOverlays(int group, int index) // lang_get_string: _
 {
     if (group == 14 && index >= 0 && index < 25) {
         ++g_overlayTexts;
-        return kGroup14[index];
+        return accents::Game(kGroup14[index]);
     }
-    return "the game's text";
+    return accents::Game("the game's text");
 }
 
 bool g_scienceNames = false;
@@ -4658,7 +4733,7 @@ void KeyPage()
     RegisterOurKeys();
     zeus::options_text::Register();
     // Without the game's texts (lang_get_string not hooked): the settings' own names.
-    auto pages = ow::KeyPagesForTest();
+    auto pages = accents::SeePages(ow::KeyPagesForTest());
     Check(pages.size() == 1 && pages[0].categories.size() == 1 && pages[0].name == "Hotkeys",
           "key page: one page, one category, Hotkeys");
     if (pages.size() != 1 || pages[0].categories.size() != 1) {
@@ -4673,7 +4748,7 @@ void KeyPage()
     ow::KeyPagesForTest();
     core::options::setting_rows::SetDry(false);
     Check(g_overlayTexts == 0, "key page: a dry run asks for no name");
-    pages = ow::KeyPagesForTest();
+    pages = accents::SeePages(ow::KeyPagesForTest());
     const auto &rows = pages[0].categories[0].rows;
     int headers = 0, keys = 0;
     for (const co::Row &r : rows) {
@@ -4844,14 +4919,16 @@ void DebugPanelList()
 struct SideFakes {
     int resets = 0, texts = 0, images = 0, clips = 0;
 } g_side;
-int __cdecl FakeSideText(const char *, int, int, int, int, int)
+int __cdecl FakeSideText(const char *text, int x, int y, int font, int, int)
 {
+    RecordDraw("text", text, x, y, 0, font);
     ++g_side.texts;
     At<int>(0xf13960) = 12; // text_draw leaves the font's line height
     return 0;
 }
-int __cdecl FakeSideWidth(const char *text, int)
+int __cdecl FakeSideWidth(const char *text, int font)
 {
+    RecordDraw("width", text, 0, 0, 0, font);
     return static_cast<int>(std::strlen(text)) * 6;
 }
 void __cdecl FakeSideClip()
@@ -5015,9 +5092,9 @@ const char *__cdecl FakeLangSide(int group, int index)
                                          "Hermes", "Athena", "Hephaestus", "Dionysus", "Hades", "Hera", "Atlas"};
     static const char *const kHeroes[] = {"Achilles", "Hercules", "Jason", "Odysseus", "Perseus", "Theseus", "Atalanta", "Bellerophon"};
     if (group == 185 && index >= 0 && index < 8) {
-        return kHeroes[index];
+        return accents::Game(kHeroes[index]);
     }
-    return group == 157 && index >= 0 && index < 14 ? kTexts[index] : "";
+    return group == 157 && index >= 0 && index < 14 ? accents::Game(kTexts[index]) : "";
 }
 
 // The heroes' rows: who is listed, and each of the eight statuses of 0x57c630. Leaves none behind.
@@ -5027,6 +5104,7 @@ void SideHeroes()
     const auto rows = [] {
         sr::Data d;
         zeus::side_info::Read(&d);
+        accents::SeeSide(d);
         for (const sr::Block &b : d.blocks) {
             if (b.title == "Heroes") {
                 return b.rows;
@@ -5145,6 +5223,7 @@ void SideHeroSaves()
     const auto shown = [] {
         sr::Data d;
         zeus::side_info::Read(&d);
+        accents::SeeSide(d);
         std::string s;
         for (const sr::Block &b : d.blocks) {
             for (const sr::Row &r : b.rows) {
@@ -5297,9 +5376,20 @@ void SideInfo()
     namespace sr = core::ui::side_rows;
     Thunk(0x507bf0, reinterpret_cast<void *>(&FakeLangSide));
     zeus::keys::GameTextForTest();
+    if (accents::On()) { // a preview's words
+        core::options::save_preview::Preview p;
+        std::string city, date, campaign;
+        p.city = accents::Game("Athens");
+        p.campaign = accents::Game("An adventure");
+        zeus::save_preview_host::WordsForTest(p, &city, &date, &campaign);
+        for (const std::string &t : {city, date, campaign}) {
+            accents::SeeShown("preview", t);
+        }
+    }
     const auto read = [] {
         sr::Data d;
         zeus::side_info::Read(&d);
+        accents::SeeSide(d);
         return d;
     };
     sr::Data d = read();
@@ -7967,8 +8057,10 @@ int __cdecl FakeOkBoxS(const char *title, const char *text, int buttons)
 }
 
 // The box fails after it has set its own screen, as 0x5a0980 does first.
-int __cdecl FaultingOkBoxS(const char *, const char *, int)
+int __cdecl FaultingOkBoxS(const char *title, const char *text, int buttons)
 {
+    RecordDraw("title", title);
+    RecordDraw("box", text, buttons);
     ++g_modalCalls;
     At<unsigned char>(aGameScreen) = 0x54;
     At<char>(aRedrawS) = 0;
@@ -8003,7 +8095,7 @@ void SaveRefused()
 {
     namespace co = core::options;
     const char *const kRefusedFile = "test_restore_refused.svx", *const kGoodFile = "test_restore_good.sav";
-    const char *const kWhy = core::ui::notice::kSaveDamaged;
+    const char *const kWhy = core::ui::notice::kSaveDamaged.english;
     SetupGameMenu();
     zeus::keys::GameTextForTest(); // the box's title is a text of the game's
     Thunk(0x401860, reinterpret_cast<void *>(&FakeConfirmLoadS));
@@ -8336,6 +8428,7 @@ const Scenario kScenarios[] = {
     {"letters_edition", &LettersEdition},
     {"overlay_keys", &OverlayKeys},
     {"esc_and_pause", &EscAndPause},
+    {"setting_texts", &SettingTexts},
     {"esc_editor", &EscEditor},
     {"esc_fault", &EscFault},
     {"options_menus", &OptionsMenus},
@@ -8406,7 +8499,11 @@ int main(int argc, char **argv)
                 core_log_open(GetModuleHandleW(nullptr), "test_restore.log");
                 core::diag::InstallExceptionLog();
                 Setup();
+                accents::Begin();
                 s.run();
+                if (accents::On()) { // what the scenario checks is English: only the conversions count
+                    return accents::Result();
+                }
                 return g_failures ? 1 : 0;
             }
         }
@@ -8416,11 +8513,9 @@ int main(int argc, char **argv)
     char self[MAX_PATH];
     GetModuleFileNameA(nullptr, self, MAX_PATH);
     int failed = 0;
-    for (const Scenario &s : kScenarios) {
-        std::printf("%s\n", s.name);
-        std::fflush(stdout);
+    const auto run = [&self](const char *name) {
         char cmd[MAX_PATH + 64];
-        std::snprintf(cmd, sizeof(cmd), "\"%s\" %s", self, s.name);
+        std::snprintf(cmd, sizeof(cmd), "\"%s\" %s", self, name);
         STARTUPINFOA si{};
         si.cb = sizeof(si);
         PROCESS_INFORMATION pi{};
@@ -8431,11 +8526,19 @@ int main(int argc, char **argv)
             CloseHandle(pi.hProcess);
             CloseHandle(pi.hThread);
         }
+        return code;
+    };
+    for (const Scenario &s : kScenarios) {
+        std::printf("%s\n", s.name);
+        std::fflush(stdout);
+        const DWORD code = run(s.name);
         if (code != 0) {
             std::printf("  scenario %s FAILED (exit code %lu)\n", s.name, code);
             ++failed;
         }
     }
+    failed += accents::RunAgain({"options_menus", "setting_texts", "original_options", "difficulty_options", "display_dialog", "key_page", "key_bindings",
+                                 "esc_and_pause", "side_extras", "side_info", "notice_boxes", "save_refused"}, run);
     std::printf("RESULT: %s (%d scenario(s) failed)\n", failed ? "FAIL" : "PASS", failed);
     return failed ? 1 : 0;
 }

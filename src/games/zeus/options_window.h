@@ -22,7 +22,7 @@ bool Available(); // attached and not switched off after an error
 // Game thread: opens the window at a page and category (0-based; by name: the page's first when none has it). false:
 // not available (the caller falls back to the game's own dialog).
 bool Open(int page, int category);
-bool OpenCategory(int page, const char *name);
+bool OpenCategory(int page, const core::lang::Str &category);
 bool OpenHotkeys(); // the Hotkeys window alone (the Options menus' Hotkeys); false: not available
 // The pages and categories the menus open (BuildPages' order).
 constexpr int kPageGeneral = 0, kPageVideo = 1, kPageAudio = 2;

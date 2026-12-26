@@ -203,8 +203,8 @@ void NewBoxForCore(const char *text, bool)
 
 void ShowZoom(int percent)
 {
-    char text[32];
-    std::snprintf(text, sizeof(text), core::ui::notice::kZoomFormat, percent);
+    const std::string shown = core::ui::notice::ZoomText(percent);
+    const char *const text = shown.c_str();
     if (g_zoomSlot >= 0) {
         Slot *s = SlotAt(g_zoomSlot);
         // id 1000 is also the game's Sound Frags; the text tells ours.

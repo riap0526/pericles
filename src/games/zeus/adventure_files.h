@@ -56,7 +56,4 @@ Episode ReadEpisode(const std::string &base, const std::string &name, int index)
 // notes: one line for each name that is in several folders or that hides behind a file of the game.
 std::vector<std::string> List(const std::string &base, std::vector<std::string> *notes);
 
-// The name for a message box: the characters the game's text drawing takes as codes left out, a long name cut.
-std::string ShownName(const std::string &name);
-
 } // namespace zeus::adventure_files

@@ -24,7 +24,9 @@ const GameFile kFiles[] = {
     {"Zeus_MM.eng", FileKind::Messages},
     {"Model\\Zeus eventmsg.txt", FileKind::Keyed},
 };
-const core::lang::GameFiles kGameFiles{"zeus", kFiles, static_cast<int>(sizeof(kFiles) / sizeof(kFiles[0]))};
+constexpr DWORD kGlyphMap = 0x63be2c; // the letter table (below)
+const core::lang::GameFiles kGameFiles{"zeus", kFiles, static_cast<int>(sizeof(kFiles) / sizeof(kFiles[0])),
+                                       kGlyphMap};
 
 // The accented letters (core/lang/glyphs.h). The four functions, __cdecl, the font being its first image's number
 // (a letter's image = font + table value - 1): text_draw_glyph(font, character - 0x20, x, y) and
@@ -39,7 +41,6 @@ const core::lang::glyphs::Sites kGlyphSites{kDrawGlyph, kRichDrawGlyph, kTextWid
 // font_glyph_map 0x63be2c (character - 0x20). Seven letters go to the wrong image in every font; the right images
 // are 81 ä, 83 à, 103 æ, 109 Æ, 110 Œ, 111 œ, 128 ¿ (the fonts' common order, before a font's switches; Emperor's
 // table, for the same order of images, has these values).
-constexpr DWORD kGlyphMap = 0x63be2c;
 using core::lang::glyphs::Fix;
 const Fix kFixes[] = {{0xe0, 83}, {0xe4, 81}, {0xe6, 103}, {0xc6, 109}, {0x8c, 110}, {0x9c, 111}, {0xbf, 128}};
 

@@ -3,8 +3,10 @@
 
 #include "core/diag/autorun.h"
 #include "core/diag/guard.h"
+#include "core/lang/strings.h"
 #include "core/log.h"
 #include "core/options/menu_text.h"
+#include "core/options/named_text.h"
 #include "core/options/replay.h"
 #include "core/save/autosave.h"
 #include "core/save/replace.h"
@@ -197,9 +199,7 @@ void FromMapFile(Plan *p)
 
 Answer Damaged(const std::string &name)
 {
-    char text[200];
-    std::snprintf(text, sizeof(text), options_text::kAdventureDamaged, af::ShownName(name).c_str());
-    return Answer::Other(text);
+    return Answer::Other(core::options::NamedText(options_text::kAdventureDamaged, name));
 }
 
 // The parent city's file holds the city this colony was founded from: the same adventure, the mission before it, and
@@ -286,12 +286,12 @@ void DecideBody(void *p)
 // ---- what the player sees
 
 struct Say {
-    std::string text;
+    const core::options::NamedText &text;
 };
 
 void SayNow(void *p)
 {
-    game_menu::ShowMessage(core::options::menu_text::kReplayCant, static_cast<Say *>(p)->text.c_str());
+    game_menu::ShowMessage(core::lang::Tr(core::options::menu_text::kReplayCant), static_cast<Say *>(p)->text);
 }
 
 // An automatic run has nobody to close the box: only the log, unless it asks for the box (to take its picture).
@@ -302,9 +302,9 @@ bool BoxAllowed()
            (GetEnvironmentVariableA("IMPRESSIONS_REPLAY_BOX", v, sizeof(v)) != 0 && std::strcmp(v, "show") == 0);
 }
 
-void Tell(const std::string &text)
+void Tell(const core::options::NamedText &text)
 {
-    core_log("replay: not possible: %s", text.c_str());
+    core_log("replay: not possible: %s", text.ForLog().c_str());
     if (!BoxAllowed()) {
         return;
     }
@@ -375,7 +375,7 @@ void FromStart(const Plan &p)
     }
     if (!a.done) {
         core_log("replay: \"%s\" could not be put in place: %s", p.start.path.c_str(), a.why.c_str());
-        Tell(core::ui::notice::kSaveDiskFull);
+        Tell(core::lang::Tr(core::ui::notice::kSaveDiskFull));
         return;
     }
     // Without the adventure's file the game takes the kind of the adventure it read last: not for a tutorial's.

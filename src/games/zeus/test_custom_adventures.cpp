@@ -20,9 +20,9 @@ using zeus::At;
 
 // What the module calls elsewhere in the DLL.
 namespace zeus::options_text {
-const char *const kAdventureCantStart = "title";
-const char *const kAdventureMissing = "missing %s";
-const char *const kAdventureDamaged = "damaged %s";
+const core::lang::Str kAdventureCantStart{"t.title", "title"};
+const core::lang::Str kAdventureMissing{"t.missing", "missing {0}"};
+const core::lang::Str kAdventureDamaged{"t.damaged", "damaged {0}"};
 } // namespace zeus::options_text
 
 namespace {
@@ -31,9 +31,9 @@ bool g_messageShows = true;
 } // namespace
 
 namespace zeus::game_menu {
-bool ShowMessage(const char *title, const char *text)
+bool ShowMessage(const char *title, const core::options::NamedText &text)
 {
-    g_messages.push_back(std::string(title) + "|" + text);
+    g_messages.push_back(std::string(title) + "|" + text.Whole());
     return g_messageShows;
 }
 } // namespace zeus::game_menu
@@ -352,8 +352,6 @@ void Files()
         const std::string what = std::string("damaged: ") + n;
         Check(af::Check(A, n) == af::State::Damaged, what.c_str());
     }
-    Check(af::ShownName("#a [b]&c") == "a bc", "a name without the characters the text drawing takes as codes");
-    Check(af::ShownName(std::string(80, 'x')).size() == 40, "a long name cut");
 }
 
 void Paths()
@@ -519,6 +517,11 @@ void ReadAndBegin()
     Check(g_begins == 1 && g_messages.empty(), "nothing selected: the game's own message");
     start("Nowhere");
     Check(g_begins == 0 && g_messages.size() == 1 && g_messages[0] == "title|missing Nowhere", "missing: said, not started");
+    start("Caf\xe9");
+    Check(g_messages.size() == 1 && g_messages[0] == "title|missing Caf\xc3\xa9", "missing: a name with an accent: UTF-8");
+    start(std::string(60, 'n').append("x").c_str());
+    Check(g_messages.size() == 1 && g_messages[0] == "title|missing " + std::string(60, 'n') + "x",
+          "missing: a long name handed on whole");
     start("Cut");
     Check(g_begins == 0 && g_messages.size() == 1 && g_messages[0] == "title|damaged Cut", "damaged: said, not started");
     g_messageShows = false;

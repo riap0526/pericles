@@ -2,6 +2,7 @@
 
 #include "games/zeus/limit_tables.h"
 
+#include "core/lang/strings.h"
 #include "core/log.h"
 #include "core/options/menu_text.h"
 #include "games/zeus/keys.h"
@@ -176,7 +177,7 @@ int Complete(int main)
     return 1;
 }
 
-const char *Willing(int months) // 0x4f00a0
+const core::lang::Str &Willing(int months) // 0x4f00a0
 {
     return months > 36   ? mt::kSideJustBlessed
            : months > 24 ? mt::kSideWithOthers
@@ -208,19 +209,19 @@ bool Sanctuaries(sr::Block *out)
             continue;
         }
         const int complete = Complete(main);
-        const char *name = keys::GameText(kTextGods, g);
-        if (complete < 0 || !name || !*name) {
+        const std::string name = keys::Words(kTextGods, g);
+        if (complete < 0 || name.empty()) {
             Once(&said, "the gods: no parts or no text for a sanctuary", g, main);
             return false;
         }
-        const char *word = complete == 0                        ? mt::kSideBeingBuilt
+        const core::lang::Str &word = complete == 0                        ? mt::kSideBeingBuilt
                            : Field<short>(b, 0x40) <= 0         ? mt::kSideNeedsPriests
                            : Field<unsigned char>(b, 0x32) != 0 ? Willing(Field<int>(god, 0xc) - kWillingBase[g])
                            : Field<unsigned char>(b, 0xa8) != 0 ? mt::kSideAwaitingSacrifice
                                                                 : mt::kSideNeedsSacrifice;
-        out->rows.push_back(sr::Row{name, word});
+        out->rows.push_back(sr::Row{name, core::lang::Tr(word)});
     }
-    out->title = mt::kSideGods;
+    out->title = core::lang::Tr(mt::kSideGods);
     return true;
 }
 
@@ -244,7 +245,7 @@ const unsigned char *Figure(int number)
     return At<unsigned char>(kFigureTable + number * kFigureTable.size);
 }
 
-const char *HeroStatus(const unsigned char *record, int hero) // 0x57c630
+const core::lang::Str &HeroStatus(const unsigned char *record, int hero) // 0x57c630
 {
     const int number = Field<int>(record, 0);
     const unsigned char *f = number != 0 ? Figure(number) : nullptr;
@@ -290,14 +291,14 @@ bool Heroes(sr::Block *out)
         if (Field<short>(b, 0x10) != kHall || Field<short>(b, 0x12) != h || Field<unsigned char>(b, 0) == 0) {
             continue;
         }
-        const char *name = keys::GameText(kTextHeroes, h);
-        if (!name || !*name) {
+        const std::string name = keys::Words(kTextHeroes, h);
+        if (name.empty()) {
             Once(&said, "the heroes: no text for a hero", h, 0);
             return false;
         }
-        out->rows.push_back(sr::Row{name, HeroStatus(record, h)});
+        out->rows.push_back(sr::Row{name, core::lang::Tr(HeroStatus(record, h))});
     }
-    out->title = mt::kSideHeroes;
+    out->title = core::lang::Tr(mt::kSideHeroes);
     return true;
 }
 

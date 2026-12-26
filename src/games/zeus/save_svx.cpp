@@ -3,6 +3,7 @@
 
 #include "core/diag/guard.h"
 #include "core/hook/hook.h"
+#include "core/lang/strings.h"
 #include "core/log.h"
 #include "core/save/autosave.h"
 #include "core/save/replace.h"
@@ -29,6 +30,7 @@ namespace svx = core::save::svx;
 namespace rp = core::save::replace;
 namespace files = core::save::svx_files;
 namespace notice = core::ui::notice;
+using core::lang::Tr;
 
 const char (&kMark)[9] = zeus::save_preview::kLargerMark;
 const files::Pair kSaveNames{".sav", files::kSave};
@@ -592,12 +594,12 @@ enum class Refusal { None, LimitsOff, Newer, Damaged, DiskFull, InUse, Restart }
 const char *RefusalText(Refusal r)
 {
     switch (r) {
-    case Refusal::LimitsOff: return notice::kSaveNeedsLargerLimits;
-    case Refusal::Newer: return notice::kSaveFromNewerVersion;
-    case Refusal::DiskFull: return notice::kSaveDiskFull;
-    case Refusal::InUse: return notice::kSaveInUse;
-    case Refusal::Restart: return notice::kSaveRestart;
-    default: return notice::kSaveDamaged;
+    case Refusal::LimitsOff: return Tr(notice::kSaveNeedsLargerLimits);
+    case Refusal::Newer: return Tr(notice::kSaveFromNewerVersion);
+    case Refusal::DiskFull: return Tr(notice::kSaveDiskFull);
+    case Refusal::InUse: return Tr(notice::kSaveInUse);
+    case Refusal::Restart: return Tr(notice::kSaveRestart);
+    default: return Tr(notice::kSaveDamaged);
     }
 }
 
@@ -727,7 +729,7 @@ void TakeBlocks(const unsigned char *data, size_t size, Blocks *out)
     if (out->scenario.size() != kScenarioSize) {
         out->scenario.clear();
         if (!out->refusal) {
-            out->refusal = notice::kSaveDamaged;
+            out->refusal = Tr(notice::kSaveDamaged);
         }
     }
 }
@@ -894,7 +896,7 @@ int Load(const char *path, int parent)
     g_pending = Pending{};
     if (!done) {
         core_log("larger saves: \"%s\": the game did not read its blocks (it returned %d)", a.path.c_str(), r);
-        TellRefusal(a.path, notice::kSaveDamaged); // the game has emptied some of its map already
+        TellRefusal(a.path, Tr(notice::kSaveDamaged)); // the game has emptied some of its map already
         return r != 0 ? r : 1;
     }
     if ((parent & 0xff) != 0) {
@@ -1391,15 +1393,15 @@ bool ReadSave(const std::string &path, Blocks *out)
             }
         }
         if (out->scenario.empty() && !out->refusal) {
-            out->refusal = notice::kSaveDamaged;
+            out->refusal = Tr(notice::kSaveDamaged);
         }
     }
     else if (!rp::ReadAll(path, kMostFile, &a.data, &why)) {
-        out->refusal = notice::kSaveInUse;
+        out->refusal = Tr(notice::kSaveInUse);
         a.why = why;
     }
     else if (!BlocksEnd(a.data.data(), a.data.size(), &end, &a.why)) {
-        out->refusal = notice::kSaveDamaged;
+        out->refusal = Tr(notice::kSaveDamaged);
     }
     else {
         TakeBlocks(a.data.data(), a.data.size(), out);
@@ -1428,20 +1430,20 @@ void Classify(const std::string &path, core::options::save_files::Entry *e)
     }
     const char *note = nullptr; // a save that can be read needs no line: every save with larger limits on is one
     if (!opened) {
-        note = notice::kSaveInUse;
+        note = Tr(notice::kSaveInUse);
     }
     else if (c == svx::Check::Newer) {
-        note = notice::kSaveFromNewerVersion;
+        note = Tr(notice::kSaveFromNewerVersion);
     }
     else if (c != svx::Check::Ok) {
-        note = notice::kSaveDamaged;
+        note = Tr(notice::kSaveDamaged);
     }
     else if (!g_larger && (f.header.flags & svx::kStaysLarge)) {
-        note = notice::kSaveNeedsLargerLimits;
+        note = Tr(notice::kSaveNeedsLargerLimits);
     }
     else if (f.header.highest[0] >= kBuildingTable.Count() || f.header.highest[1] >= kFigureTable.Count() ||
              f.header.highest[2] >= kRouteTable.Count()) {
-        note = g_larger ? notice::kSaveFromNewerVersion : notice::kSaveNeedsLargerLimits;
+        note = Tr(g_larger ? notice::kSaveFromNewerVersion : notice::kSaveNeedsLargerLimits);
     }
     e->note = note ? note : "";
     e->openable = e->openable && !note;

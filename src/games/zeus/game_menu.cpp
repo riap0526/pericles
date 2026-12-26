@@ -2,6 +2,8 @@
 
 #include "core/diag/guard.h"
 #include "core/display/virtual_display.h"
+#include "core/lang/convert.h"
+#include "core/lang/strings.h"
 #include "core/log.h"
 #include "core/options/menu_text.h"
 #include "core/options/options_host.h"
@@ -23,6 +25,8 @@ namespace {
 
 namespace pm = core::options::pause_menu;
 namespace mt = core::options::menu_text;
+using core::lang::ForGame;
+using core::lang::Tr;
 
 // modal_dialog_run 0x5a0980: __cdecl (title, text, buttons), plain ret; buttons 4: Yes / No, returns 6 for Yes; runs
 // its own message loop (game_screen 0x54 meanwhile).
@@ -85,6 +89,7 @@ const Var<int> kEditor{0x665e2c};          // editor_mode: 1 in the editors
 const Var<char> kEditorTool{0xf135ec};     // the city map editor's placing flag: its right click drops the tool (0x51e3b0)
 const Var<int> kButtonParam{0xf135f8};     // button_param
 const Var<int> kDialogX{0xf2a6ac}, kDialogY{0xf2a6a8}; // dialog_offset: the game's 640 x 480 dialogs
+const Var<int> kModeWidth{0xf2a6b4}; // mode_width: modal_dialog_draw puts the box in its middle
 // The list pop-up (screen 0x0f; object 0x160a808, set up by 0x5beed0 / 0x5befe0, drawn by 0x5bf1e0): its screen x, y
 // (+0xc, +0x10), rows per column (+8), item count (+0x14), column width (+0x1a0), columns (+0x1a4). The editor's New map
 // puts it at 50, 50 (0x4081f0: under the File menu).
@@ -115,6 +120,12 @@ const char *Lang(int group, int index)
 {
     const char *t = reinterpret_cast<Lang_fn>(kLangString + g_imageShift)(group, index);
     return t ? t : "";
+}
+
+// The same as UTF-8, to go with our texts.
+std::string Words(int group, int index)
+{
+    return core::lang::FromGame(Lang(group, index));
 }
 
 // Screens that close with a right click: the dialogs and pop-ups. The dialogs' code does
@@ -200,11 +211,11 @@ const pm::ConfirmBox &Box()
 }
 
 // minWidth: the box at least this wide (the text's measure; 0: as its texts make it).
-bool Confirm(const char *title0, const char *text0, int minWidth = 0)
+bool Confirm(std::string title, std::string text, int minWidth = 0)
 {
-    std::string title = title0, text = text0;
     pm::LayOutConfirm(Box(), &title, &text, minWidth);
-    const int r = Function<ModalDialog_fn>(kModalDialog)(title.c_str(), text.c_str(), kYesNo);
+    const int r = Function<ModalDialog_fn>(kModalDialog)(ForGame(title.c_str()).Get(), ForGame(text.c_str()).Get(),
+                                                         kYesNo);
     *kMouseButtons = 0;
     return r == kYes;
 }
@@ -256,14 +267,14 @@ const Item *g_items = kGameItems; // the open menu's items
 int g_count = 0;
 const Item *g_pending = nullptr;  // the item to carry out at the next loop (set with pause_menu's Request)
 
-const char *Label(const Item &it)
+std::string Label(const Item &it) // UTF-8
 {
     switch (it.act) {
-    case Act::Continue: return mt::kPauseContinue;
-    case Act::Replay: return mt::kMenuReplayMap;
-    case Act::Options: return mt::kPauseOptions;
-    case Act::MainMenu: return mt::kMenuExitToMainMenu;
-    default: return Lang(it.group, it.index);
+    case Act::Continue: return Tr(mt::kPauseContinue);
+    case Act::Replay: return Tr(mt::kMenuReplayMap);
+    case Act::Options: return Tr(mt::kPauseOptions);
+    case Act::MainMenu: return Tr(mt::kMenuExitToMainMenu);
+    default: return Words(it.group, it.index);
     }
 }
 
@@ -278,7 +289,7 @@ bool OpenMenu(const Item *items, int count)
     }
     g_items = items;
     g_count = count;
-    return pm::Open(mt::kPauseTitle, std::move(labels));
+    return pm::Open(Tr(mt::kPauseTitle), std::move(labels));
 }
 
 template <size_t N>
@@ -301,7 +312,7 @@ void PauseAct(int i)
         zeus::options_window::Open(zeus::options_window::kPageGeneral, 0);
         return;
     }
-    pm::Close(Label(it));
+    pm::Close(Label(it).c_str());
     g_pending = &it;
     pm::Request(i);
 }
@@ -354,13 +365,13 @@ void Replay(bool fromPause)
 {
     core::options::replay::Ask(
         core::options::replay::ReplayGame("game menu", g_replayCheck, &OkBox,
-                                          [] { return Confirm(mt::kMenuReplayMap, mt::kLeaveGame); }, &ReplayNow),
+                                          [] { return Confirm(Tr(mt::kMenuReplayMap), Tr(mt::kLeaveGame)); }, &ReplayNow),
         fromPause);
 }
 
 void MainMenu(bool fromPause)
 {
-    pm::AfterConfirm(Confirm(mt::kMenuExitToMainMenu, mt::kLeaveGame), fromPause, &LeaveNow, "game menu",
+    pm::AfterConfirm(Confirm(Tr(mt::kMenuExitToMainMenu), Tr(mt::kLeaveGame)), fromPause, &LeaveNow, "game menu",
                      "back to the game choice");
 }
 
@@ -368,7 +379,7 @@ void MainMenu(bool fromPause)
 // would make the box small, so it is at least as wide as the game's own box ("Exit Game?" in the title's font).
 void Exit(bool fromPause)
 {
-    const bool yes = Confirm(Lang(5, 0), Lang(5, 1), zeus::painter::ConfirmTitleWidth(Lang(5, 1)));
+    const bool yes = Confirm(Words(5, 0), Words(5, 1), zeus::painter::ConfirmTitleWidth(Words(5, 1).c_str()));
     pm::AfterConfirm(yes, fromPause, &QuitNow, "game menu", "exit");
 }
 
@@ -646,23 +657,20 @@ bool AskSaveOver()
     return r == kYes;
 }
 
-void OkBox(const char *title0, const char *text0)
+void OkBox(const char *title0, const core::options::NamedText &named)
 {
-    std::string title = title0, text = text0;
-    pm::LayOutConfirm(Box(), &title, &text, 0);
-    Function<ModalDialog_fn>(kModalDialog)(title.c_str(), text.c_str(), kOk);
+    std::string title = title0, text;
+    pm::FitText(Box(), &title, named, *kModeWidth, &text);
+    Function<ModalDialog_fn>(kModalDialog)(ForGame(title.c_str()).Get(), ForGame(text.c_str()).Get(), kOk);
     *kMouseButtons = 0;
 }
 
-bool ShowMessage(const char *title0, const char *text0)
+bool ShowMessage(const char *title, const core::options::NamedText &text)
 {
     if (!Available()) {
         return false;
     }
-    std::string title = title0, text = text0;
-    pm::LayOutConfirm(Box(), &title, &text, 0);
-    Function<ModalDialog_fn>(kModalDialog)(title.c_str(), text.c_str(), kOk);
-    *kMouseButtons = 0;
+    OkBox(title, text);
     return true;
 }
 

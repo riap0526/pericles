@@ -245,19 +245,4 @@ std::vector<std::string> List(const std::string &base, std::vector<std::string> 
     return out;
 }
 
-std::string ShownName(const std::string &name)
-{
-    constexpr std::size_t kLongest = 40;
-    std::string s;
-    for (char c : name) {
-        if (!std::strchr("#&@[]^{}", c)) {
-            s += c;
-        }
-    }
-    if (s.size() > kLongest) {
-        s = s.substr(0, kLongest - 3) + "...";
-    }
-    return s;
-}
-
 } // namespace zeus::adventure_files

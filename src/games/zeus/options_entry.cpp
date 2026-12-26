@@ -2,6 +2,8 @@
 
 #include "core/capture/city_picture.h"
 #include "core/diag/guard.h"
+#include "core/lang/convert.h"
+#include "core/lang/strings.h"
 #include "core/log.h"
 #include "core/options/game_options.h"
 #include "core/options/menu_text.h"
@@ -264,6 +266,12 @@ void PutBack()
     g_fileOn = g_optionsOn = false;
 }
 
+// One of our texts for the game, which holds on to it while a menu is open.
+const char *Kept(const core::lang::Str &text)
+{
+    return core::lang::KeptForGame(core::lang::Tr(text));
+}
+
 struct TextCall {
     int group, index;
     Lang_fn original;
@@ -276,26 +284,26 @@ void TextNow(void *p)
     const MenuItem *game = GameItems(kOptionsItems);
     if (g_fileOn && c.group == kFileGroup) {
         switch (c.index) {
-        case kTextCityShot: c.result = mt::kMenuCityScreenshot; break;
-        case kTextMinimapShot: c.result = mt::kMenuMinimapScreenshot; break;
-        case kTextReplayMap: c.result = mt::kMenuReplayMap; break;
-        case kTextExitToMainMenu: c.result = mt::kMenuExitToMainMenu; break;
+        case kTextCityShot: c.result = Kept(mt::kMenuCityScreenshot); break;
+        case kTextMinimapShot: c.result = Kept(mt::kMenuMinimapScreenshot); break;
+        case kTextReplayMap: c.result = Kept(mt::kMenuReplayMap); break;
+        case kTextExitToMainMenu: c.result = Kept(mt::kMenuExitToMainMenu); break;
         default: break;
         }
     }
     else if (g_optionsOn && c.group == kOptionsGroup) {
         switch (c.index) {
-        case kTextGeneral: c.result = mt::kMenuGeneral; break;
-        case kTextVideo: c.result = mt::kMenuVideo; break;
-        case kTextAudio: c.result = mt::kMenuAudio; break;
-        case kTextHotkeys: c.result = mt::kMenuHotkeys; break;
+        case kTextGeneral: c.result = Kept(mt::kMenuGeneral); break;
+        case kTextVideo: c.result = Kept(mt::kMenuVideo); break;
+        case kTextAudio: c.result = Kept(mt::kMenuAudio); break;
+        case kTextHotkeys: c.result = Kept(mt::kMenuHotkeys); break;
         case kTextAutosave: c.result = c.original(kOptionsGroup, game[kAutosaveRow].text); break;
         case kTextAutoDefend: c.result = c.original(kOptionsGroup, game[kAutoDefendRow].text); break;
         default: break;
         }
     }
     else if (g_optionsOn && c.group == kMainMenuGroup && c.index == kTextWebsite) {
-        c.result = mt::kMainMenuOptions;
+        c.result = Kept(mt::kMainMenuOptions);
     }
 }
 
@@ -316,14 +324,16 @@ int __cdecl Width_detour(int group)
     const int w = Original(o_Width, kMenuWidth)(group);
     if (g_optionsOn && group == kOptionsGroup) {
         if (g_optionsWidth == 0) {
-            g_optionsWidth = Tiles({mt::kMenuGeneral, mt::kMenuVideo, mt::kMenuAudio, mt::kMenuHotkeys});
+            g_optionsWidth = Tiles({Kept(mt::kMenuGeneral), Kept(mt::kMenuVideo), Kept(mt::kMenuAudio), Kept(mt::kMenuHotkeys)});
         }
         return std::max(w, g_optionsWidth);
     }
     if (g_fileOn && group == kFileGroup) {
         if (g_fileWidth == 0) {
-            g_fileWidth = Tiles({g_shotsOn ? mt::kMenuCityScreenshot : "", g_shotsOn ? mt::kMenuMinimapScreenshot : "",
-                                 g_pauseMenuOn ? mt::kMenuReplayMap : "", g_pauseMenuOn ? mt::kMenuExitToMainMenu : ""});
+            g_fileWidth = Tiles({g_shotsOn ? Kept(mt::kMenuCityScreenshot) : "",
+                                 g_shotsOn ? Kept(mt::kMenuMinimapScreenshot) : "",
+                                 g_pauseMenuOn ? Kept(mt::kMenuReplayMap) : "",
+                                 g_pauseMenuOn ? Kept(mt::kMenuExitToMainMenu) : ""});
         }
         return std::max(w, g_fileWidth);
     }

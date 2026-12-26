@@ -10,6 +10,7 @@
 namespace zeus::options_text {
 namespace {
 
+using core::lang::Str;
 using core::options::option_text::ChoiceText;
 using core::options::option_text::Text;
 
@@ -63,16 +64,19 @@ const Text kTexts[] = {
      nullptr, 0},
 };
 
+const Str kGameKeyUses{"hotkeys.game_key_uses", "The game also uses this key; it no longer reaches the game."};
+const Str kGameKeyReacts{"hotkeys.game_key_reacts", "The game also reacts to this key itself."};
+
 #undef CHOICES
 #undef N
 
 } // namespace
 
-const char *const kOptionsTitle = "Pericles options";
+const Str kOptionsTitle{"options.title", "Pericles options"};
 
-const char *const kAdventureCantStart = "Can't start this adventure";
-const char *const kAdventureMissing = "The file \"%s.pak\" is missing from the Adventures folder.";
-const char *const kAdventureDamaged = "The game can't read the file \"%s.pak\". It may be damaged.";
+const Str kAdventureCantStart{"menu.adventure_cant_start", "Can't start this adventure"};
+const Str kAdventureMissing{"menu.adventure_missing", "The file \"{0}.pak\" is missing from the Adventures folder."};
+const Str kAdventureDamaged{"menu.adventure_damaged", "The game can't read the file \"{0}.pak\". It may be damaged."};
 
 void Register()
 {
@@ -86,7 +90,7 @@ const char *GameKeyNote(unsigned vk, unsigned mods)
 {
     using core::ui::kModAlt;
     using core::ui::kModCtrl;
-    const char *const uses = "The game also uses this key; it no longer reaches the game.";
+    const char *const uses = core::lang::Tr(kGameKeyUses);
     if (mods == kModAlt && vk >= '1' && vk <= '5') { // recalling army groups 1-5
         return uses;
     }
@@ -98,7 +102,7 @@ const char *GameKeyNote(unsigned vk, unsigned mods)
         return nullptr;
     }
     if (vk == 'R') { // polled by the game while placing a building, whatever we do with the key press
-        return "The game also reacts to this key itself.";
+        return core::lang::Tr(kGameKeyReacts);
     }
     if ((mods & (kModCtrl | kModAlt)) == 0) {
         const bool used = vk == 'P' || vk == 'M' || (vk >= '0' && vk <= '9') || (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) ||

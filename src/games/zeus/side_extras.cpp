@@ -79,8 +79,7 @@ void TogglePause() // as the P key
 
 std::string SpeedLabel()
 {
-    const char *s = zeus::keys::GameText(kTextSpeedGroup, kTextSpeed);
-    return s ? s : "";
+    return zeus::keys::Words(kTextSpeedGroup, kTextSpeed);
 }
 
 core::options::Painter &Begin(core::diag::Restore &keep)

@@ -206,7 +206,7 @@ std::string Told()
 bool ToldParentNotSaved()
 {
     using namespace core::ui::notice;
-    return Told() == std::string(kParentNotSaved) + "|" + kParentStayHere;
+    return Told() == std::string(kParentNotSaved.english) + "|" + kParentStayHere.english;
 }
 
 int g_warning = -1, g_warnings = 0;
@@ -501,7 +501,7 @@ void ParentCityFiles(Game2_fn save, Game2_fn load)
     r = load(sav.c_str(), 1);
     RemoveDirectoryA("parent.svc.tmp");
     ok = r == 1 && g_loaded.empty() && Building(kCityByte)[0] == 42 && Get(kOurHome) == home21 && !rp::Exists(larger + ".part");
-    g_check(ok && Told() == core::ui::notice::kSaveDiskFull && HomeRead(load) == 21,
+    g_check(ok && Told() == core::ui::notice::kSaveDiskFull.english && HomeRead(load) == 21,
             "svx home: a colony's .svx whose parent city cannot be written: not read, the city and the files as they were");
 
     // A colony's .sav: the game writes parent.dat itself.
@@ -556,7 +556,7 @@ void ParentCityFiles(Game2_fn save, Game2_fn load)
     Told();
     g_saved.clear();
     r = save_svx::SaveForTest(kGameHome, 0, kAfterColony);
-    ok = ok && Told() == core::ui::notice::kParentNotRead;
+    ok = ok && Told() == core::ui::notice::kParentNotRead.english;
     g_check(ok && r == 1 && g_saved.empty() && Get(kOurHome) == bad && !rp::Exists("parent.svc.bak"),
             "svx home: damaged: not read, and the colony is not written over it");
     put(kOurHome, ours33, -50);
@@ -601,7 +601,7 @@ void ParentCityFiles(Game2_fn save, Game2_fn load)
     g_check(ok, "svx home: ... and the same two when it is asked for again with that city in memory");
     *kMission = 12;
     city(51);
-    ok = r == 1 && save(sav.c_str(), 1) == 0 && Told() == core::ui::notice::kParentNotRead;
+    ok = r == 1 && save(sav.c_str(), 1) == 0 && Told() == core::ui::notice::kParentNotRead.english;
     const std::vector<unsigned char> alone = Get(larger);
     ok = ok && svx::Parse(alone.data(), alone.size(), kMark, &f, &why) == svx::Check::Ok && !(f.header.flags & svx::kHasParent);
     ok = ok && HomeRead(load) == 0 && save_svx::SaveForTest(kGameHome, 0, kAfterColony) == 1 && Get(kOurHome) == ours33;
@@ -870,12 +870,12 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     save_svx::SetLargerForTest(false);
     e.openable = true;
     save_svx::Classify(larger, &e);
-    ok = ok && !e.openable && e.note == core::ui::notice::kSaveNeedsLargerLimits;
+    ok = ok && !e.openable && e.note == core::ui::notice::kSaveNeedsLargerLimits.english;
     save_svx::SetLargerForTest(true);
     e.openable = true;
     e.size -= 1;
     save_svx::Classify(larger, &e);
-    g_check(ok && !e.openable && e.note == core::ui::notice::kSaveDamaged,
+    g_check(ok && !e.openable && e.note == core::ui::notice::kSaveDamaged.english,
             "svx: the save window's line: readable; the larger tables off; a size that does not match: damaged");
     // Another program has it open: neither listed as damaged nor read, and told as such.
     {
@@ -887,8 +887,8 @@ void SvxFiles(void (*check)(bool ok, const char *what))
         Told();
         r = load(larger.c_str(), 0);
         CloseHandle(held);
-        g_check(!e.openable && e.note == core::ui::notice::kSaveInUse && r == 1 && g_loaded.empty() &&
-                    Told() == core::ui::notice::kSaveInUse,
+        g_check(!e.openable && e.note == core::ui::notice::kSaveInUse.english && r == 1 && g_loaded.empty() &&
+                    Told() == core::ui::notice::kSaveInUse.english,
                 "svx: open in another program: the window's line and the message say so, not \"damaged\"");
     }
     // The file for the game's reader cannot be written.
@@ -896,7 +896,7 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     g_loaded.clear();
     r = load(larger.c_str(), 0);
     RemoveDirectoryA((larger + ".part").c_str());
-    g_check(r == 1 && g_loaded.empty() && Told() == core::ui::notice::kSaveDiskFull,
+    g_check(r == 1 && g_loaded.empty() && Told() == core::ui::notice::kSaveDiskFull.english,
             "svx: a file the reading needs cannot be written: told that the disk may be full");
     // More than the larger tables hold: only a newer version writes that.
     {
@@ -912,11 +912,11 @@ void SvxFiles(void (*check)(bool ok, const char *what))
         e.size = Get(larger).size();
         save_svx::Classify(larger, &e);
         r = load(larger.c_str(), 0);
-        ok = !e.openable && e.note == core::ui::notice::kSaveFromNewerVersion && r == 1 &&
-             Told() == core::ui::notice::kSaveFromNewerVersion;
+        ok = !e.openable && e.note == core::ui::notice::kSaveFromNewerVersion.english && r == 1 &&
+             Told() == core::ui::notice::kSaveFromNewerVersion.english;
         save_svx::SetLargerForTest(false);
         r = load(larger.c_str(), 0);
-        ok = ok && r == 1 && Told() == core::ui::notice::kSaveNeedsLargerLimits;
+        ok = ok && r == 1 && Told() == core::ui::notice::kSaveNeedsLargerLimits.english;
         save_svx::SetLargerForTest(true);
         Put(larger, was);
         g_check(ok, "svx: numbers past the larger tables: from a newer version; without them: too large now");
@@ -932,7 +932,7 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     g_loaded.clear();
     r = load(sav.c_str(), 0);
     g_check(r == 1 && g_loaded.empty() && Building(3999)[0] == 0x77 && Building(4000)[0] == 0 &&
-                Told() == core::ui::notice::kSaveDamaged,
+                Told() == core::ui::notice::kSaveDamaged.english,
             "svx: a damaged .svx is not read and the city stays as it was");
     Put(larger, good);
 
@@ -944,7 +944,7 @@ void SvxFiles(void (*check)(bool ok, const char *what))
         rp::SetFailForTest(rp::Step::None);
         const std::string what = std::string("svx: the write fails at ") + rp::StepName(step) +
                                  ": not saved, the old .svx as it was, nothing left over";
-        g_check(r == 1 && Get(larger) == good && NoLeftovers("c") && Told() == core::ui::notice::kGameNotSaved,
+        g_check(r == 1 && Get(larger) == good && NoLeftovers("c") && Told() == core::ui::notice::kGameNotSaved.english,
                 what.c_str());
     }
     MakeLarger();
@@ -1048,7 +1048,7 @@ void SvxFiles(void (*check)(bool ok, const char *what))
         Told();
         g_loaded.clear();
         r = load(larger.c_str(), 0);
-        g_check(r == 1 && g_loaded.empty() && Told() == core::ui::notice::kSaveRestart,
+        g_check(r == 1 && g_loaded.empty() && Told() == core::ui::notice::kSaveRestart.english,
                 "svx: after it, a .svx is not read: told to restart the game");
         save_svx::SetOnForTest();
     }
@@ -1079,7 +1079,7 @@ void SvxFiles(void (*check)(bool ok, const char *what))
             Told();
             g_loaded.clear();
             const int got = load(sav.c_str(), 0);
-            return got == 1 && g_loaded.empty() && Told() == core::ui::notice::kSaveRestart;
+            return got == 1 && g_loaded.empty() && Told() == core::ui::notice::kSaveRestart.english;
         };
         auto read = [&] {
             if (off == Off::Now) {
@@ -1187,7 +1187,7 @@ void SvxFiles(void (*check)(bool ok, const char *what))
         Building(kCityByte)[0] = 21;
         r = save_svx::SaveForTest(kGameHome, 0, kAfterMission);
         g_faultInWarning = false;
-        g_check(ok && r == 0 && HomeRead(load) == 0 && Told() == core::ui::notice::kSaveRestart,
+        g_check(ok && r == 0 && HomeRead(load) == 0 && Told() == core::ui::notice::kSaveRestart.english,
                 "svx: a fault after the file is in place: saved, no word of a save that failed");
         // The game started again.
         g_check(rp::Exists(kOurHome), "svx: ... the parent city too");
@@ -1274,7 +1274,7 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     e.openable = true;
     e.size = Get(larger).size();
     save_svx::Classify(larger, &e);
-    g_check(ok && !e.openable && e.note == core::ui::notice::kSaveNeedsLargerLimits,
+    g_check(ok && !e.openable && e.note == core::ui::notice::kSaveNeedsLargerLimits.english,
             "svx: without the larger tables a .svx marked as larger is not read, and listed as needing them");
     Fresh();
     Building(3999)[0] = 0x22;

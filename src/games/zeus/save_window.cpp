@@ -105,10 +105,7 @@ std::string LastName()
 // The game's own titles: text group 43 by mode (0 save, 1 load; 6 delete) and 2 "File does not exist".
 void Texts(co::SaveTexts *t)
 {
-    auto text = [](int i) {
-        const char *s = zeus::keys::GameText(43, i);
-        return std::string(s ? s : "");
-    };
+    auto text = [](int i) { return zeus::keys::Words(43, i); };
     t->title[0] = text(0);
     t->title[1] = text(1);
     t->title[2] = text(6);
@@ -177,8 +174,7 @@ struct Reason {
 void TellNow(void *p)
 {
     const Reason &r = *static_cast<const Reason *>(p);
-    const char *title = zeus::keys::GameText(293, r.title);
-    zeus::game_menu::OkBox(title ? title : "", r.text);
+    zeus::game_menu::OkBox(zeus::keys::Words(293, r.title).c_str(), r.text);
 }
 
 bool CanTell()

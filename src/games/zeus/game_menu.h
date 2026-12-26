@@ -9,6 +9,7 @@
 
 #include <windows.h>
 
+#include "core/options/named_text.h"
 #include "core/options/pause_menu.h"
 #include "core/options/replay.h"
 
@@ -40,8 +41,8 @@ bool Available();
 // box runs a loop of its own). True: Yes.
 bool AskSaveOver();
 // The game's box with a title, a text and OK (laid out as our confirmations). Game thread, as the game's own boxes: it
-// runs a loop of its own.
-void OkBox(const char *title, const char *text);
+// runs a loop of its own. A name in the text is cut when the box would not fit on the screen as it is now.
+void OkBox(const char *title, const core::options::NamedText &text);
 
 // The File menu's items (called by the game's drop-down, in the game's input pass): our confirmations (the pause
 // menu's), Yongle's way; the game's own New adventure and Replay episode do not ask, its Exit game asks in its own box.
@@ -54,7 +55,7 @@ void SetReplayCheck(core::options::replay::ReplayGame::Check_fn check);
 
 // The game's own message box with one OK button, its texts in the middle; returns when it is closed. False: not shown
 // (not attached). From the game's input pass, as the game opens its own.
-bool ShowMessage(const char *title, const char *text);
+bool ShowMessage(const char *title, const core::options::NamedText &text);
 
 // Offline tests only (src/games/zeus/test_restore.cpp): Attach without the byte checks and the hook (the fakes are
 // thunks at the game's addresses), and input_update_mouse's detour.

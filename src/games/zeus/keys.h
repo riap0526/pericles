@@ -8,6 +8,8 @@
 #include "core/input/keys.h"
 #include "games/zeus/site.h"
 
+#include <string>
+
 namespace zeus::keys {
 
 // The Hotkeys window's sections (core's, the same in both games; core::input::keys::ActionInfo::section).
@@ -28,6 +30,9 @@ void RegisterSettings();
 void Attach();
 // lang_get_string is hooked here (the pause banner; games/zeus/options_entry's menu texts go through the same hook).
 bool LangHooked();
+
+// GameText as UTF-8, to go with our own texts ("" when there is none).
+std::string Words(int group, int index);
 // The game's own text (lang_get_string as the game has it: without our menu texts and the banner's keys); nullptr
 // when the hook is not installed. Game thread.
 const char *GameText(int group, int index);

@@ -3,6 +3,7 @@
 #include "core/display/tile_layout.h"
 #include "core/options/menu.h"
 #include "core/options/save_minimap.h"
+#include "core/lang/convert.h"
 #include "core/log.h"
 #include "games/zeus/site.h"
 
@@ -157,12 +158,17 @@ public:
     // y is the top of the letters (text_draw draws 3 pixels above its y).
     void Text(const char *t, int x, int y, co::Font f) override
     {
+        Draw(core::lang::ForGame(t).Get(), x, y, f);
+    }
+    int TextWidth(const char *t, co::Font f) override { return NameTextWidth(core::lang::ForGame(t).Get(), f); }
+    void Draw(const char *t, int x, int y, co::Font f) // the game's bytes
+    {
         Function<TextDraw_fn>(kTextDraw)(t, ox + x, oy + y + kTextDown, FontOf(f), 0, 0);
     }
-    int TextWidth(const char *t, co::Font f) override { return Function<TextWidth_fn>(kTextWidth)(t, FontOf(f)); }
+    int NameTextWidth(const char *t, co::Font f) override { return Function<TextWidth_fn>(kTextWidth)(t, FontOf(f)); }
     // A file's name with its '_' drawn: text_draw turns every '_' into a space (0x508900), so the pieces between
     // them go through text_draw and each '_' is its own glyph, put where text_draw would put a glyph (its top at the
-    // text's y, as Text's). text_get_width measures '_' as its glyph, so the default width is the drawn one.
+    // text's y, as Text's). text_get_width measures '_' as its glyph, so NameTextWidth's is the drawn one.
     void NameText(const char *t, int x, int y, co::Font f) override
     {
         const std::string s(t);
@@ -173,8 +179,8 @@ public:
             const size_t u = s.find('_', from);
             const std::string piece = s.substr(from, u == std::string::npos ? std::string::npos : u - from);
             if (!piece.empty()) {
-                Text(piece.c_str(), cx, y, f);
-                cx += TextWidth(piece.c_str(), f);
+                Draw(piece.c_str(), cx, y, f);
+                cx += NameTextWidth(piece.c_str(), f);
             }
             if (u == std::string::npos) {
                 break;
@@ -310,17 +316,17 @@ void DialogOrigin(int *x, int *y)
 
 int ConfirmTitleWidth(const char *text)
 {
-    return Function<TextWidth_fn>(kTextWidth)(text, FontId(kFontTitleWidth));
+    return Function<TextWidth_fn>(kTextWidth)(core::lang::ForGame(text).Get(), FontId(kFontTitleWidth));
 }
 
 int ConfirmTitleDrawWidth(const char *text)
 {
-    return Function<TextWidth_fn>(kTextWidth)(text, FontId(kFontConfirmTitle));
+    return Function<TextWidth_fn>(kTextWidth)(core::lang::ForGame(text).Get(), FontId(kFontConfirmTitle));
 }
 
 int ConfirmTextWidth(const char *text)
 {
-    return Function<TextWidth_fn>(kTextWidth)(text, FontId(kFontNormal));
+    return Function<TextWidth_fn>(kTextWidth)(core::lang::ForGame(text).Get(), FontId(kFontNormal));
 }
 
 } // namespace zeus::painter

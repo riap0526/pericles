@@ -131,14 +131,12 @@ int MessageKinds()
 
 std::string MessageName(int kind)
 {
-    const char *s = zeus::keys::GameText(kTextMessageKinds, kind);
-    return s ? s : "";
+    return zeus::keys::Words(kTextMessageKinds, kind);
 }
 
 std::string MessageModeName(int mode)
 {
-    const char *s = zeus::keys::GameText(kTextMessageModes, mode);
-    return s ? s : "";
+    return zeus::keys::Words(kTextMessageModes, mode);
 }
 
 int Message(int kind)
@@ -253,7 +251,7 @@ void __cdecl DifficultyStep()
 }
 std::string LevelName(int level)
 {
-    return Text(kTextDifficulty, level + 1);
+    return zeus::keys::Words(kTextDifficulty, level + 1);
 }
 bool AutoDefend()
 {

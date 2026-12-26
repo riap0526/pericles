@@ -3,15 +3,17 @@
 // share are in core/options/option_text and core/options/menu_text.
 #pragma once
 
+#include "core/lang/strings.h"
+
 namespace zeus::options_text {
 
 // Gives the core Pericles's own table (before the options window is built).
 void Register();
 
-extern const char *const kOptionsTitle;
+extern const core::lang::Str kOptionsTitle;
 
-// The message box when a custom adventure cannot be started: its title and the two texts (%s: the adventure's name).
-extern const char *const kAdventureCantStart, *const kAdventureMissing, *const kAdventureDamaged;
+// The message box when a custom adventure cannot be started: its title and the two texts ({0}: the adventure's name).
+extern const core::lang::Str kAdventureCantStart, kAdventureMissing, kAdventureDamaged;
 
 // The debug panel's note for a key Zeus itself uses, chosen for one of our key settings (core::ui::SetGameKeyNote;
 // registered by games/zeus/keys); nullptr when the game does not use it.
