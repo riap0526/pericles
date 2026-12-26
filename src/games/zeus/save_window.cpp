@@ -139,10 +139,10 @@ bool Confirm(co::SaveMode mode, const char *name)
     if (refused) {
         before.PutBack();
         if (zeus::notice::ShownOn(before.screen)) {
-            core::ui::notice::Post(r.text, true);
+            core::ui::notice::Post(*r.why, true);
         }
         else {
-            g_why = r.text;
+            g_why = core::lang::Tr(*r.why);
         }
     }
     if (refused) {
@@ -168,13 +168,13 @@ constexpr int kResumeTitle = 0, kLoadTitle = 3;
 
 struct Reason {
     int title;
-    const char *text;
+    const core::lang::Str *text;
 };
 
 void TellNow(void *p)
 {
     const Reason &r = *static_cast<const Reason *>(p);
-    zeus::game_menu::OkBox(zeus::keys::Words(293, r.title).c_str(), r.text);
+    zeus::game_menu::OkBox(zeus::keys::Words(293, r.title).c_str(), *r.text);
 }
 
 bool CanTell()
@@ -206,7 +206,7 @@ void __cdecl Resume_detour()
     }
     before.PutBack(); // before the box: it puts the screen it found back when it closes
     core_log("save window: Resume Adventure: \"%s\" not read; still at screen 0x%02x", r.path.c_str(), before.screen);
-    if (!Tell(Reason{kResumeTitle, r.text})) {
+    if (!Tell(Reason{kResumeTitle, r.why})) {
         before.PutBack();
         core_log("save window: Resume Adventure: the reason could not be shown; the player stays at the screen");
     }
@@ -216,7 +216,7 @@ void __cdecl Resume_detour()
 // read, which the first tick would save as the player's autosave. Before the next pass, so before any tick, the main
 // menu, where a start without a save is. The reason in the game's box once the menu has been drawn under it.
 constexpr int kFramesBeforeBox = 3;
-const char *g_startWhy = nullptr;
+const core::lang::Str *g_startWhy = nullptr;
 int g_startFrame = 0;
 
 void AfterStart()
@@ -225,7 +225,7 @@ void AfterStart()
     if (zeus::save_svx::TakeStartRefusal(&r)) {
         *kScreen = kMainMenu;
         *kRedraw = 1;
-        g_startWhy = CanTell() ? r.text : nullptr;
+        g_startWhy = CanTell() ? r.why : nullptr;
         g_startFrame = *kFrames;
         core_log("save window: the command line's \"%s\" not read: the main menu%s", r.path.c_str(),
                  g_startWhy ? ", with the reason in the game's box" : "");

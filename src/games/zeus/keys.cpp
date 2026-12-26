@@ -6,6 +6,7 @@
 #include "games/zeus/options_entry.h"
 #include "games/zeus/options_text.h"
 #include "games/zeus/options_window.h"
+#include "games/zeus/painter.h"
 
 #include "core/diag/guard.h"
 #include "core/input/keys.h"
@@ -341,7 +342,10 @@ const char *__cdecl LangGetString_detour(int group, int index)
     if (group == kPauseGroup && index == kTextPaused && core::diag::Enabled(g_banner)) {
         const char *text = nullptr;
         if (!core::diag::Guarded(g_banner,
-                                 [](void *p) { *static_cast<const char **>(p) = core::input::keys::PauseText(); },
+                                 [](void *p) {
+                                     *static_cast<const char **>(p) =
+                                         core::input::keys::PauseText(&zeus::painter::BannerTextWidth);
+                                 },
                                  &text)) {
             core_log("keys: the pause banner shows the game's own text from now on (an error)");
         }

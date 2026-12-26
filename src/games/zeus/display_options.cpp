@@ -233,6 +233,11 @@ void Text(const char *s, int x, int y, int width, dd::TextLook)
     Centered(s, x, y, width, co::Font::Normal);
 }
 
+int TextWidth(const char *s)
+{
+    return zeus::painter::Get().TextWidth(s, co::Font::Normal);
+}
+
 void EndDraw()
 {
     zeus::painter::BeginDraw(); // the clip back to the screen, as the game's own drawing ends
@@ -240,7 +245,7 @@ void EndDraw()
 }
 
 const dd::Game kGame(&Close, &DialogShown, &ScreenSize, &Hover, &DrawBehind, &Panel, &Button, &ArrowButton,
-                     &GameTextBox, &Text, &EndDraw);
+                     &GameTextBox, &Text, &TextWidth, &EndDraw);
 
 using Draw_fn = void(__cdecl *)();
 Draw_fn o_Draw;

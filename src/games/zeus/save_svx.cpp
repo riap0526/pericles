@@ -591,15 +591,15 @@ void WriteBody(void *p)
 // written. InUse: the file could not be opened or read. Restart: our reader is off in this run.
 enum class Refusal { None, LimitsOff, Newer, Damaged, DiskFull, InUse, Restart };
 
-const char *RefusalText(Refusal r)
+const core::lang::Str &RefusalText(Refusal r)
 {
     switch (r) {
-    case Refusal::LimitsOff: return Tr(notice::kSaveNeedsLargerLimits);
-    case Refusal::Newer: return Tr(notice::kSaveFromNewerVersion);
-    case Refusal::DiskFull: return Tr(notice::kSaveDiskFull);
-    case Refusal::InUse: return Tr(notice::kSaveInUse);
-    case Refusal::Restart: return Tr(notice::kSaveRestart);
-    default: return Tr(notice::kSaveDamaged);
+    case Refusal::LimitsOff: return notice::kSaveNeedsLargerLimits;
+    case Refusal::Newer: return notice::kSaveFromNewerVersion;
+    case Refusal::DiskFull: return notice::kSaveDiskFull;
+    case Refusal::InUse: return notice::kSaveInUse;
+    case Refusal::Restart: return notice::kSaveRestart;
+    default: return notice::kSaveDamaged;
     }
 }
 
@@ -729,7 +729,7 @@ void TakeBlocks(const unsigned char *data, size_t size, Blocks *out)
     if (out->scenario.size() != kScenarioSize) {
         out->scenario.clear();
         if (!out->refusal) {
-            out->refusal = Tr(notice::kSaveDamaged);
+            out->refusal = &notice::kSaveDamaged;
         }
     }
 }
@@ -762,15 +762,15 @@ bool g_startRefused = false;
 RefusedSave g_startRefusal;
 
 // Why a save was not read: kept for who asked for the read, else a notice.
-void TellRefusal(const std::string &path, const char *text)
+void TellRefusal(const std::string &path, const core::lang::Str &why)
 {
     if (g_holding) {
         g_refused = true;
         g_refusal.path = path;
-        g_refusal.text = text;
+        g_refusal.why = &why;
         return;
     }
-    notice::Post(text, true);
+    notice::Post(why, true);
 }
 
 int Refused(const LoadArgs &a)
@@ -896,7 +896,7 @@ int Load(const char *path, int parent)
     g_pending = Pending{};
     if (!done) {
         core_log("larger saves: \"%s\": the game did not read its blocks (it returned %d)", a.path.c_str(), r);
-        TellRefusal(a.path, Tr(notice::kSaveDamaged)); // the game has emptied some of its map already
+        TellRefusal(a.path, notice::kSaveDamaged); // the game has emptied some of its map already
         return r != 0 ? r : 1;
     }
     if ((parent & 0xff) != 0) {
@@ -1384,7 +1384,7 @@ bool ReadSave(const std::string &path, Blocks *out)
             r = Refuse(&a, Refusal::Restart, "reading .svx files is off in this run");
         }
         if (r != Refusal::None) {
-            out->refusal = RefusalText(r);
+            out->refusal = &RefusalText(r);
         }
         for (const svx::SectionView &s : a.file.sections) {
             if (s.kind == svx::Kind::Blocks && s.packing == svx::Packing::Raw) {
@@ -1393,15 +1393,15 @@ bool ReadSave(const std::string &path, Blocks *out)
             }
         }
         if (out->scenario.empty() && !out->refusal) {
-            out->refusal = Tr(notice::kSaveDamaged);
+            out->refusal = &notice::kSaveDamaged;
         }
     }
     else if (!rp::ReadAll(path, kMostFile, &a.data, &why)) {
-        out->refusal = Tr(notice::kSaveInUse);
+        out->refusal = &notice::kSaveInUse;
         a.why = why;
     }
     else if (!BlocksEnd(a.data.data(), a.data.size(), &end, &a.why)) {
-        out->refusal = Tr(notice::kSaveDamaged);
+        out->refusal = &notice::kSaveDamaged;
     }
     else {
         TakeBlocks(a.data.data(), a.data.size(), out);

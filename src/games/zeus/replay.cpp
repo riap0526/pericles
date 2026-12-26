@@ -189,7 +189,7 @@ Answer Damaged(const std::string &name)
 
 // The parent city's file holds the city this colony was founded from: the same adventure, the mission before it, and
 // the year and money the colony began with, which the game took from that city.
-bool HomeIsThere(const ms::Mission &colony, const char **refusal)
+bool HomeIsThere(const ms::Mission &colony, const core::lang::Str **refusal)
 {
     save_svx::Blocks b;
     if (!save_svx::ReadParent(&b)) {
@@ -237,17 +237,17 @@ void Decide(Plan *p)
         p->way = Way::Start;
         return;
     }
-    const char *refusal = p->start.refusal;
+    const core::lang::Str *refusal = p->start.refusal;
     const bool colony = p->mission.opening == ms::kColony;
     if (p->mission.opening == ms::kOwnMap || colony) {
         const bool inFile = pak.state == af::State::Ok && pak.map && pak.number == p->mission.number &&
                             pak.opening == p->mission.opening && episode == p->mission.number - 1;
-        const char *homeRefusal = nullptr;
+        const core::lang::Str *homeRefusal = nullptr;
         if (inFile && (!colony || HomeIsThere(p->mission, &homeRefusal))) {
             p->way = Way::Adventure;
         }
         else if (refusal || homeRefusal) {
-            Cannot(p, Answer::Other(refusal ? refusal : homeRefusal));
+            Cannot(p, Answer::Other(refusal ? *refusal : *homeRefusal));
         }
         else if (inFile) {
             Cannot(p, Answer::MissingCity());
@@ -260,7 +260,7 @@ void Decide(Plan *p)
         }
         return;
     }
-    Cannot(p, refusal ? Answer::Other(refusal) : Answer::MissingCity());
+    Cannot(p, refusal ? Answer::Other(*refusal) : Answer::MissingCity());
 }
 
 void DecideBody(void *p)
@@ -313,7 +313,7 @@ bool GameReplay()
     if (save_svx::TakeRefusal(&r)) {
         before.PutBack();
         core_log("replay: \"%s\" not read; still at screen 0x%02x", r.path.c_str(), before.screen);
-        Tell(r.text);
+        Tell(*r.why);
         return false;
     }
     return true;
@@ -360,7 +360,7 @@ void FromStart(const Plan &p)
     }
     if (!a.done) {
         core_log("replay: \"%s\" could not be put in place: %s", p.start.path.c_str(), a.why.c_str());
-        Tell(core::lang::Tr(core::ui::notice::kSaveDiskFull));
+        Tell(core::ui::notice::kSaveDiskFull);
         return;
     }
     // Without the adventure's file the game takes the kind of the adventure it read last: not for a tutorial's.
@@ -481,7 +481,7 @@ void KeepBody(void *)
     if (ok && (file.refusal || file.mission.size() != ms::kScenarioSize ||
                !ms::Same(m, ms::Read(file.mission.data())))) {
         ok = false;
-        why = file.refusal ? file.refusal : "it is another mission's (it was not written now)";
+        why = file.refusal ? file.refusal->english : "it is another mission's (it was not written now)";
     }
     ok = ok && ms::Keep(folder, m, file, &why);
     core_log("replay: the start of \"%s\", mission %d (year %d, money %d) %s%s", m.adventure.c_str(), m.number,

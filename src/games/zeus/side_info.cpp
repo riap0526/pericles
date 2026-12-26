@@ -219,9 +219,10 @@ bool Sanctuaries(sr::Block *out)
                            : Field<unsigned char>(b, 0x32) != 0 ? Willing(Field<int>(god, 0xc) - kWillingBase[g])
                            : Field<unsigned char>(b, 0xa8) != 0 ? mt::kSideAwaitingSacrifice
                                                                 : mt::kSideNeedsSacrifice;
-        out->rows.push_back(sr::Row{name, core::lang::Tr(word)});
+        out->rows.push_back(sr::Named(name, word));
     }
     out->title = core::lang::Tr(mt::kSideGods);
+    out->englishTitle = mt::kSideGods.english;
     return true;
 }
 
@@ -296,9 +297,10 @@ bool Heroes(sr::Block *out)
             Once(&said, "the heroes: no text for a hero", h, 0);
             return false;
         }
-        out->rows.push_back(sr::Row{name, core::lang::Tr(HeroStatus(record, h))});
+        out->rows.push_back(sr::Named(name, HeroStatus(record, h)));
     }
     out->title = core::lang::Tr(mt::kSideHeroes);
+    out->englishTitle = mt::kSideHeroes.english;
     return true;
 }
 

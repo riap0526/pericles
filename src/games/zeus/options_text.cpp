@@ -18,32 +18,35 @@ using core::options::option_text::Text;
 #define N(a) static_cast<int>(sizeof(a) / sizeof((a)[0]))
 
 CHOICES(kIntro,
-        {"play", "The game's intro movie plays when the game starts."},
-        {"skip", "The game starts at the main menu."});
+        {"play", "The game's intro movie plays when the game starts.", "Play"},
+        {"skip", "The game starts at the main menu.", "Skip"});
 
 CHOICES(kMenus,
         {"city", "In a fret border, with your city blurred around it. A picture of your own named "
-                 "menu_background.png or .bmp in Pericles's folder or the game folder is used instead of the city."},
-        {"panel", "In a fret border on the game's own panel pattern."},
-        {"framed", "In a fret border, black around it."},
-        {"original", "The game's own picture, black around it, as the game shows it on a wide screen."});
+                 "menu_background.png or .bmp in Pericles's folder or the game folder is used instead of the city.",
+         "City"},
+        {"panel", "In a fret border on the game's own panel pattern.", "Panel"},
+        {"framed", "In a fret border, black around it.", "Framed"},
+        {"original", "The game's own picture, black around it, as the game shows it on a wide screen.", "Original"});
 
 CHOICES(kWorldMap,
-        {"scaled", "Larger than its own size (see the scale below), in a fret border, over the background below."},
-        {"native", "At its own size, centered, over the background below."});
+        {"scaled", "Larger than its own size (see the scale below), in a fret border, over the background below.",
+         "Scaled"},
+        {"native", "At its own size, centered, over the background below.", "Native"});
 
 CHOICES(kWorldMapBackground,
         {"map", "The same map, blurred and darkened.", "Blurred map"},
-        {"city", "Your city as it was when you opened the map, standing still, as if the map were a window over it."});
+        {"city", "Your city as it was when you opened the map, standing still, as if the map were a window over it.",
+         "City"});
 
 CHOICES(kSidePanel,
         {"pericles", "Modeled on the side panel of Emperor: Rise of the Middle Kingdom. The minimap stays on the side "
-                     "panel, in a box shared with the messages (Tab switches them)."},
-        {"original", "Zeus's own side panel."});
+                     "panel, in a box shared with the messages (Tab switches them).", "Pericles"},
+        {"original", "Zeus's own side panel.", "Original"});
 
 CHOICES(kColorblind,
-        {"off", "Green: you can build here. Red: you can't build here."},
-        {"on", "Blue: you can build here. Dark gray: you can't build here."});
+        {"off", "Green: you can build here. Red: you can't build here.", "Off"},
+        {"on", "Blue: you can build here. Dark gray: you can't build here.", "On"});
 
 const Text kTexts[] = {
     {"ui", "intro_movie", "Whether the game plays its intro movie when it starts.", kIntro, N(kIntro), true},

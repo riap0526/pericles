@@ -98,7 +98,7 @@ void ChooseFile(const std::string &path);
 // read only (a read that never came leaves nothing behind once TakeRefusal is called).
 struct RefusedSave {
     std::string path; // the folder and the file that was to be read (its own extension)
-    const char *text = nullptr; // core/ui/notice_text
+    const core::lang::Str *why = nullptr; // core/ui/notice_text
 };
 void HoldRefusal();
 bool TakeRefusal(RefusedSave *out);
@@ -134,7 +134,7 @@ struct Blocks {
     std::vector<unsigned char> scenario; // 0x902928, 2032 bytes; empty when it cannot be read that far
     int year = 0, money = 0;             // of the city in it (0x91ec04, 0xfe6a64)
     bool ours = false;                   // our format
-    const char *refusal = nullptr;       // why a load would not take it (core/ui/notice_text); nullptr: it would
+    const core::lang::Str *refusal = nullptr; // why a load would not take it (core/ui/notice_text); nullptr: it would
 };
 // False: there is no such file.
 bool ReadSave(const std::string &path, Blocks *out);

@@ -331,6 +331,7 @@ void __cdecl GameFrame_detour()
     if (core::sim::panel_pause::Loop(kPause, &unused)) {
         zeus::fullscreen::WhilePaused(); // the panel's blur or brightness shows on a menu without game_frame
         core::sound::layer1::Refresh();  // our nature sounds follow a switch or volume changed meanwhile
+        core::diag::autorun::Frame();    // the smoke test's steps go on while a window of ours pauses the game
         return;
     }
     if (zeus::game_menu::OnLoop() && zeus::game_menu::IsOpen()) {

@@ -227,8 +227,8 @@ enum class Act { Continue, Replay, Load, Save, Delete, Options, MainMenu, Exit, 
 
 struct Item {
     Act act;
-    const char *label;  // ours, or nullptr: the game's text (group, index)
-    int group, index;
+    const char *english; // for the log
+    int group, index;    // the game's text, unless it is one of ours (Label)
     const Site *call;   // Act::Call: the editor File menu's function
     int param;          // ... and its button_param
 };
@@ -237,30 +237,30 @@ struct Item {
 // order; the game's texts for Load (1, 3), Save (1, 4), Delete (1, 6), Exit game (1, 5): Zeus's 5 and 6 are Emperor's
 // 6 and 5).
 const Item kGameItems[] = {
-    {Act::Continue, nullptr, 0, 0, nullptr, 0},       {Act::Replay, nullptr, 0, 0, nullptr, 0},
-    {Act::Load, nullptr, 1, 3, nullptr, 0},           {Act::Save, nullptr, 1, 4, nullptr, 0},
-    {Act::Delete, nullptr, 1, 6, nullptr, 0},         {Act::Options, nullptr, 0, 0, nullptr, 0},
-    {Act::MainMenu, nullptr, 0, 0, nullptr, 0},       {Act::Exit, nullptr, 1, 5, nullptr, 0},
+    {Act::Continue, "Continue", 0, 0, nullptr, 0},       {Act::Replay, "Replay map", 0, 0, nullptr, 0},
+    {Act::Load, "Load adventure", 1, 3, nullptr, 0},           {Act::Save, "Save adventure", 1, 4, nullptr, 0},
+    {Act::Delete, "Delete adventure", 1, 6, nullptr, 0},         {Act::Options, "Options", 0, 0, nullptr, 0},
+    {Act::MainMenu, "Exit to main menu", 0, 0, nullptr, 0},       {Act::Exit, "Exit game", 1, 5, nullptr, 0},
 };
 // The editors: Continue and that screen's File menu, the same order and the game's texts, with Options before the
 // item that leaves (as in the game's menu); no Exit game (leaving an editor goes through Return to Main Menu / Exit
 // Editor, which ask to save).
 const Item kCityMapItems[] = {
-    {Act::Continue, nullptr, 0, 0, nullptr, 0},       {Act::Call, nullptr, 7, 1, &kNewMap, 0},
-    {Act::Call, nullptr, 7, 2, &kRevertMap, 0},       {Act::Call, nullptr, 7, 3, &kSaveMap, 0},
-    {Act::Call, nullptr, 7, 4, &kImportCity, 0},      {Act::Options, nullptr, 0, 0, nullptr, 0},
-    {Act::Call, nullptr, 7, 5, &kEditorReturn, 0},
+    {Act::Continue, "Continue", 0, 0, nullptr, 0},       {Act::Call, "New map", 7, 1, &kNewMap, 0},
+    {Act::Call, "Revert map", 7, 2, &kRevertMap, 0},       {Act::Call, "Save map", 7, 3, &kSaveMap, 0},
+    {Act::Call, "Import map", 7, 4, &kImportCity, 0},      {Act::Options, "Options", 0, 0, nullptr, 0},
+    {Act::Call, "Return to Main Menu", 7, 5, &kEditorReturn, 0},
 };
 const Item kWorldMapItems[] = {
-    {Act::Continue, nullptr, 0, 0, nullptr, 0},       {Act::Call, nullptr, 7, 6, &kRevertMap, 0},
-    {Act::Call, nullptr, 7, 3, &kSaveMap, 0},         {Act::Call, nullptr, 7, 4, &kImportWorld, 0},
-    {Act::Options, nullptr, 0, 0, nullptr, 0},        {Act::Call, nullptr, 7, 5, &kEditorReturn, 0},
+    {Act::Continue, "Continue", 0, 0, nullptr, 0},       {Act::Call, "Revert Map", 7, 6, &kRevertMap, 0},
+    {Act::Call, "Save map", 7, 3, &kSaveMap, 0},         {Act::Call, "Import map", 7, 4, &kImportWorld, 0},
+    {Act::Options, "Options", 0, 0, nullptr, 0},        {Act::Call, "Return to Main Menu", 7, 5, &kEditorReturn, 0},
 };
 const Item kAdventureItems[] = {
-    {Act::Continue, nullptr, 0, 0, nullptr, 0},       {Act::Call, nullptr, 93, 1, &kNewAdv, 0},
-    {Act::Call, nullptr, 93, 2, &kLoadAdv, 0},        {Act::Call, nullptr, 93, 3, &kSaveSettings, 0},
-    {Act::Call, nullptr, 93, 4, &kSaveAs, 0},         {Act::Call, nullptr, 93, 5, &kCreateAdv, 1},
-    {Act::Options, nullptr, 0, 0, nullptr, 0},        {Act::Call, nullptr, 93, 6, &kEditorReturn, 0},
+    {Act::Continue, "Continue", 0, 0, nullptr, 0},       {Act::Call, "New Adventure", 93, 1, &kNewAdv, 0},
+    {Act::Call, "Load Adventure", 93, 2, &kLoadAdv, 0},        {Act::Call, "Save Settings", 93, 3, &kSaveSettings, 0},
+    {Act::Call, "Save As...", 93, 4, &kSaveAs, 0},         {Act::Call, "Create Adventure", 93, 5, &kCreateAdv, 1},
+    {Act::Options, "Options", 0, 0, nullptr, 0},        {Act::Call, "Exit Editor", 93, 6, &kEditorReturn, 0},
 };
 
 const Item *g_items = kGameItems; // the open menu's items
@@ -312,7 +312,7 @@ void PauseAct(int i)
         zeus::options_window::Open(zeus::options_window::kPageGeneral, 0);
         return;
     }
-    pm::Close(Label(it).c_str());
+    pm::Close(it.english);
     g_pending = &it;
     pm::Request(i);
 }
@@ -713,6 +713,11 @@ bool OnLoop()
 void OnPresent(unsigned long caller)
 {
     zeus::options_window::OnPresent(caller); // the options window, or the pause menu alone
+}
+
+bool OpenPauseForRun()
+{
+    return pm::Available() && OpenMenu(kGameItems);
 }
 
 void AttachForTest()

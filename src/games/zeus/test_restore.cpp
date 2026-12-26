@@ -2520,9 +2520,25 @@ bool SentOne(UINT m, WPARAM w)
     return g_keysSentCount == 1 && g_keysSent[0].m == m && g_keysSent[0].w == w;
 }
 
+// The pause banner measured in a language: image_group_get and text_get_width (see FakeImageGroupM, FakeTextWidthM).
+int g_bannerFont = 0, g_bannerLetter = 7;
+BYTE g_bannerEntry[8];
+BYTE *__fastcall FakeBannerGroup(void *, void *, int group)
+{
+    *reinterpret_cast<int *>(g_bannerEntry + 4) = group;
+    return g_bannerEntry;
+}
+int __cdecl FakeBannerWidth(const char *text, int font)
+{
+    g_bannerFont = font;
+    return static_cast<int>(std::strlen(text)) * g_bannerLetter;
+}
+
 void KeyBindings()
 {
     namespace k = core::input::keys;
+    Thunk(0x40fcf0, reinterpret_cast<void *>(&FakeBannerGroup));
+    Thunk(0x507da0, reinterpret_cast<void *>(&FakeBannerWidth));
     SetupKeys();
     Check(k::ActionCount() == 63, "keys: 63 actions (19 overlays, no F9, army groups 1-5, Tab)");
     g_keysSentCount = 0;
@@ -2613,6 +2629,11 @@ void KeyBindings()
     accents::See("banner", lang(13, 2));
     Check(std::strcmp(lang(13, 2), "Game paused ('Space' or 'P' key continues)") == 0,
           "keys: the pause banner: both keys");
+    g_bannerLetter = 12;
+    const char *const wide = lang(13, 2);
+    accents::Must(g_bannerFont == 2 && std::strstr(wide, "'Space' key"), "the pause banner wider than its panel: one key");
+    Check(g_bannerFont == 0 && std::strstr(wide, "'Space' or 'P' key"), "keys: the pause banner: the English is not measured");
+    g_bannerLetter = 7;
     BindKey("pause", "");
     accents::See("banner", lang(13, 2));
     Check(std::strcmp(lang(13, 2), "Game paused") == 0, "keys: the pause banner: no key");
@@ -3340,8 +3361,8 @@ void EscAndPause()
     ClickPauseItem(0, 8);
     Check(!pm::IsOpen() && !zeus::game_menu::OnLoop(), "pause menu: Continue: closed, nothing to run");
     // The one-button message box, of the game's own.
-    Check(zeus::game_menu::ShowMessage("A title", "A text.") && Trimmed(g_modalTitle) == "A title" &&
-              Trimmed(g_modalText) == "A text." && g_modalButtons == 0,
+    Check(zeus::game_menu::ShowMessage("A title", core::options::menu_text::kKeep) && Trimmed(g_modalTitle) == "A title" &&
+              Trimmed(g_modalText) == "Keep" && g_modalButtons == 0,
           "a message box: one button, both texts");
     // A long name: cut to the screen's width as it is at that moment (7 pixels a letter here).
     const std::string cafe = accents::On() ? accents::Game("Cafe") : "Caf\xe9"; // (a run with accents knows only its own)
@@ -8499,7 +8520,7 @@ int main(int argc, char **argv)
                 core_log_open(GetModuleHandleW(nullptr), "test_restore.log");
                 core::diag::InstallExceptionLog();
                 Setup();
-                accents::Begin();
+                accents::Begin("test_restore.log");
                 s.run();
                 if (accents::On()) { // what the scenario checks is English: only the conversions count
                     return accents::Result();

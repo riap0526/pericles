@@ -83,6 +83,7 @@ constexpr int kThumbSize = 26;
 // sizes the box by the title in group 6, drawing the title in group 7 (modal_dialog_draw 0x5a04f0) [confirmed:
 // decompilation].
 constexpr int kFontPak = 0;
+constexpr int kFontBanner = 2; // the pause banner's (0x58f5e4)
 constexpr int kFontNormal = 1, kFontTitle = 6, kFontConfirmTitle = 7, kFontTitleWidth = 6;
 constexpr int kFontLight = 3, kFontYellow = 9, kFontGold = 4, kFontSmall = 13;
 // Group 5: dark, the size of groups 1 and 3; on the inset it reads as a dimmed name.
@@ -327,6 +328,11 @@ int ConfirmTitleDrawWidth(const char *text)
 int ConfirmTextWidth(const char *text)
 {
     return Function<TextWidth_fn>(kTextWidth)(core::lang::ForGame(text).Get(), FontId(kFontNormal));
+}
+
+int BannerTextWidth(const char *text)
+{
+    return Function<TextWidth_fn>(kTextWidth)(core::lang::ForGame(text).Get(), FontId(kFontBanner));
 }
 
 } // namespace zeus::painter

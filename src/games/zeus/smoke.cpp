@@ -2,6 +2,7 @@
 
 #include "core/capture/city_picture.h"
 #include "core/log.h"
+#include "core/options/options_host.h"
 #include "core/options/save_host.h"
 #include "core/ui/side_extras.h"
 #include "core/settings/settings.h"
@@ -193,7 +194,7 @@ const char kActions[] =
     "win lose side_pause notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
     "message_kinds message_list display_options menu_logos "
     "preview_small preview_large preview_none colorblind_on colorblind_off save_load save_save save_delete box_ok box_yes_no "
-    "save_export_check replay replay_menu";
+    "save_export_check replay replay_menu options_next pause_menu";
 
 bool Action(const char *name, char *why, int size)
 {
@@ -290,6 +291,15 @@ bool Action(const char *name, char *why, int size)
             return false;
         }
         return zeus::save_svx::ExportCheckRun(&core::options::save_host::ExportFile, why, size);
+    }
+    // Our windows one after another (core/options/options_host.h NextForRun), and the pause menu.
+    if (std::strcmp(name, "options_next") == 0 || std::strcmp(name, "pause_menu") == 0) {
+        const bool pause = name[0] == 'p';
+        if (!(pause ? zeus::game_menu::OpenPauseForRun() : core::options::options_host::NextForRun())) {
+            std::snprintf(why, size, "%s: not available", name);
+            return false;
+        }
+        return true;
     }
     // The Display options dialog, which play reaches only when the options window cannot open.
     if (std::strcmp(name, "display_options") == 0) {

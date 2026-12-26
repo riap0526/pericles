@@ -57,6 +57,9 @@ void SetReplayCheck(core::options::replay::ReplayGame::Check_fn check);
 // (not attached). From the game's input pass, as the game opens its own.
 bool ShowMessage(const char *title, const core::options::NamedText &text);
 
+// For an automatic run: the pause menu of the city, opened as Esc opens it. False: not available.
+bool OpenPauseForRun();
+
 // Offline tests only (src/games/zeus/test_restore.cpp): Attach without the byte checks and the hook (the fakes are
 // thunks at the game's addresses), and input_update_mouse's detour.
 void AttachForTest();

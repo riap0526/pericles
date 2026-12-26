@@ -35,5 +35,7 @@ void DialogOrigin(int *x, int *y);
 int ConfirmTitleWidth(const char *text);
 int ConfirmTitleDrawWidth(const char *text); // the font the title is drawn in (group 7)
 int ConfirmTextWidth(const char *text);
+// A text's width (UTF-8) in the pause banner's font.
+int BannerTextWidth(const char *text);
 
 } // namespace zeus::painter
