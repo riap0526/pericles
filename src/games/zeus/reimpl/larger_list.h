@@ -109,7 +109,24 @@
     &::zeus::reimpl::kFloodReach13d, &::zeus::reimpl::kNearestRingTile,                                                \
     &::zeus::reimpl::kObjectiveMonumentsLocate, &::zeus::reimpl::kArmiesRecount,                                       \
     &::zeus::reimpl::kLaborAvailableRecalc, &::zeus::reimpl::kArmyMoraleLossOnDeath,                                   \
-    &::zeus::reimpl::kMonsterStatsLoad,
+    &::zeus::reimpl::kMonsterStatsLoad,                                                                                \
+    &::zeus::reimpl::kFigureRouteRemove, &::zeus::reimpl::kFigureRouteNextDirection,                                   \
+    &::zeus::reimpl::kCrossCountryMove, &::zeus::reimpl::kFigurePlaceAt, &::zeus::reimpl::kTileHeadsDropDead,          \
+    &::zeus::reimpl::kFigureDestNearTile, &::zeus::reimpl::kFigureDropTargetLinks,                                     \
+    &::zeus::reimpl::kFigureAttackNearTarget, &::zeus::reimpl::kMonsterNearestFigure,                                  \
+    &::zeus::reimpl::kMonsterNearestTile, &::zeus::reimpl::kHeroNearestGod,                                            \
+    &::zeus::reimpl::kHeroNearestMonsterExcept, &::zeus::reimpl::kHeroNearestMonsterOf,                                \
+    &::zeus::reimpl::kHeroFindOtherTarget, &::zeus::reimpl::kHeroTargetKinds5And1,                                     \
+    &::zeus::reimpl::kPriestChooseErrand, &::zeus::reimpl::kPriestAltarReserve, &::zeus::reimpl::kPriestAltarWait,     \
+    &::zeus::reimpl::kPriestAltarRelease, &::zeus::reimpl::kBuildingAltarPart,                                         \
+    &::zeus::reimpl::kCarrierGoNextBuilding, &::zeus::reimpl::kCarrierGoFirstBuilding,                                 \
+    &::zeus::reimpl::kFigureTurnBackIfFlag, &::zeus::reimpl::kSuperintendentSeekFire,                                  \
+    &::zeus::reimpl::kSuperintendentSeekIntruder, &::zeus::reimpl::kVendorGoHome,                                      \
+    &::zeus::reimpl::kVendorHomeOrDone, &::zeus::reimpl::kVendorHomeOrDoneB, &::zeus::reimpl::kFindFreeKind33,         \
+    &::zeus::reimpl::kWalkerAcceptsBuilding, &::zeus::reimpl::kHunterGoOwnedAnimal,                                    \
+    &::zeus::reimpl::kHunterGoReadyAnimal, &::zeus::reimpl::kFigureGoHomeWithAction,                                   \
+    &::zeus::reimpl::kCompaniesTimersUpdate, &::zeus::reimpl::kGodTurnSoldiersBack,                                    \
+    &::zeus::reimpl::kFigureNibbleAdd,
 
 // They read or write a table that moves, but no number of theirs passes the game's own count: the companies' table,
 // which gets no more records, or record 0 of the figures. Each takes the table's place where it uses it, and was

@@ -54,6 +54,11 @@
 #include "games/zeus/reimpl/figure/agora_targets.h"
 #include "games/zeus/reimpl/figure/army_recount.h"
 #include "games/zeus/reimpl/figure/attack_target.h"
+#include "games/zeus/reimpl/figure/figure_routes.h"
+#include "games/zeus/reimpl/figure/hero_targets.h"
+#include "games/zeus/reimpl/figure/priest_altar.h"
+#include "games/zeus/reimpl/figure/walker_orders.h"
+#include "games/zeus/reimpl/figure/company_orders.h"
 #include "games/zeus/reimpl/figure/monster_fight.h"
 #include "games/zeus/reimpl/map/map_walks.h"
 #include "games/zeus/reimpl/map/resource_tiles.h"
@@ -258,7 +263,24 @@
         &::zeus::reimpl::kDesirabilityUpdateTerrain, &::zeus::reimpl::kFloodReach13d, \
         &::zeus::reimpl::kNearestRingTile, &::zeus::reimpl::kTileNeighborsGrowthAtMost, \
         &::zeus::reimpl::kResourceTileFindNearest, &::zeus::reimpl::kResourceTileFindNearestIn, \
-        &::zeus::reimpl::kResourceTileExists
+        &::zeus::reimpl::kResourceTileExists, \
+        &::zeus::reimpl::kFigureRouteRemove, &::zeus::reimpl::kFigureRouteNextDirection, \
+        &::zeus::reimpl::kCrossCountryMove, &::zeus::reimpl::kFigurePlaceAt, &::zeus::reimpl::kTileHeadsDropDead, \
+        &::zeus::reimpl::kFigureDestNearTile, &::zeus::reimpl::kFigureDropTargetLinks, \
+        &::zeus::reimpl::kFigureAttackNearTarget, &::zeus::reimpl::kMonsterNearestFigure, \
+        &::zeus::reimpl::kMonsterNearestTile, &::zeus::reimpl::kHeroNearestGod, \
+        &::zeus::reimpl::kHeroNearestMonsterExcept, &::zeus::reimpl::kHeroNearestMonsterOf, \
+        &::zeus::reimpl::kHeroFindOtherTarget, &::zeus::reimpl::kHeroTargetKinds5And1, \
+        &::zeus::reimpl::kPriestChooseErrand, &::zeus::reimpl::kPriestAltarReserve, \
+        &::zeus::reimpl::kPriestAltarWait, &::zeus::reimpl::kPriestAltarRelease, \
+        &::zeus::reimpl::kBuildingAltarPart, &::zeus::reimpl::kCarrierGoNextBuilding, \
+        &::zeus::reimpl::kCarrierGoFirstBuilding, &::zeus::reimpl::kFigureTurnBackIfFlag, \
+        &::zeus::reimpl::kSuperintendentSeekFire, &::zeus::reimpl::kSuperintendentSeekIntruder, \
+        &::zeus::reimpl::kVendorGoHome, &::zeus::reimpl::kVendorHomeOrDone, &::zeus::reimpl::kVendorHomeOrDoneB, \
+        &::zeus::reimpl::kFindFreeKind33, &::zeus::reimpl::kWalkerAcceptsBuilding, \
+        &::zeus::reimpl::kHunterGoOwnedAnimal, &::zeus::reimpl::kHunterGoReadyAnimal, \
+        &::zeus::reimpl::kFigureGoHomeWithAction, &::zeus::reimpl::kCompaniesTimersUpdate, \
+        &::zeus::reimpl::kGodTurnSoldiersBack, &::zeus::reimpl::kFigureNibbleAdd
 
 // The matched functions (matched/) are in this build only with ZEUS_MATCHED: ddraw.dll when the build option is on,
 // the offline comparison always.

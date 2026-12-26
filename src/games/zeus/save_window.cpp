@@ -136,6 +136,7 @@ bool Confirm(co::SaveMode mode, const char *name)
     *kButton = 1;
     At<char>(kLastName)[0] = '\0';
     Function<Void_fn>(kConfirm)();
+    zeus::save_svx::ChooseFile(""); // the player's choice was for this load, also when the game read nothing
     zeus::save_svx::RefusedSave r;
     const bool refused = load && zeus::save_svx::TakeRefusal(&r);
     if (refused) {

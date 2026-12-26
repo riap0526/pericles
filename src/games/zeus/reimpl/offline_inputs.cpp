@@ -77,6 +77,7 @@
 #include "games/zeus/reimpl/offline_query_inputs.h"
 #include "games/zeus/reimpl/offline/offline_agora_inputs.h"
 #include "games/zeus/reimpl/offline/offline_army_inputs.h"
+#include "games/zeus/reimpl/offline/offline_order_inputs.h"
 #include "games/zeus/reimpl/offline/offline_city_inputs.h"
 #include "games/zeus/reimpl/offline/offline_event_inputs.h"
 #include "games/zeus/reimpl/offline/offline_site_inputs.h"
@@ -4140,7 +4141,8 @@ bool TargetInput(Feed &f, int which, Input *in)
             *f.At<u16>(at + 0x68) = static_cast<u16>(Pick(f, {0, 0, 0, 1, f.Rnd(0, 0xffff)}));
             f.Commit(at, kFigureSize);
         }
-        in->args[0] = f.Rnd(0, 1999);
+        // Every fourth number or so from the low end of the table, which an even spread over all of it hardly tries.
+        in->args[0] = f.Rnd(0, 3) ? f.Rnd(0, 1999) : f.Rnd(0, (1 << f.Rnd(1, 10)) - 1);
         in->args[1] = Pick(f, {f.Rnd(0, 40), f.Rnd(0, 300), 0x2710, 0x2711, f.Rnd(-2, 2)});
         return true;
     }
@@ -7603,6 +7605,43 @@ const core::reimpl::offline::Inputs kInputs[] = {
     {"res_find", AgoraSyntheticOf<kAgoraFind>, AgoraRealOf<kAgoraFind>},
     {"res_find_in", AgoraSyntheticOf<kAgoraFindIn>, AgoraRealOf<kAgoraFindIn>},
     {"res_exists", AgoraSyntheticOf<kAgoraExists>, AgoraRealOf<kAgoraExists>},
+    // The figures' routes, errands and targets (offline_order_inputs.cpp).
+    {"route_remove", OrderSyntheticOf<kOrderRoute>, OrderRealOf<kOrderRoute>},
+    {"route_next_dir", OrderSyntheticOf<kOrderDirection>, OrderRealOf<kOrderDirection>},
+    {"cross_move", OrderSyntheticOf<kOrderMove>, OrderRealOf<kOrderMove>},
+    {"place_at", OrderSyntheticOf<kOrderPlace>, OrderRealOf<kOrderPlace>},
+    {"tile_heads", OrderSyntheticOf<kOrderHeads>, OrderRealOf<kOrderHeads>},
+    {"dest_near_tile", OrderSyntheticOf<kOrderNearTile>, OrderRealOf<kOrderNearTile>},
+    {"unlink_target", OrderSyntheticOf<kOrderUnlink>, OrderRealOf<kOrderUnlink>},
+    {"attack_near", OrderSyntheticOf<kOrderAttack>, OrderRealOf<kOrderAttack>},
+    {"monster_near_fig", OrderSyntheticOf<kOrderMonster>, OrderRealOf<kOrderMonster>},
+    {"monster_near_tile", OrderSyntheticOf<kOrderMonsterTile>, OrderRealOf<kOrderMonsterTile>},
+    {"hero_god", OrderSyntheticOf<kOrderGod>, OrderRealOf<kOrderGod>},
+    {"hero_monster_not", OrderSyntheticOf<kOrderHero>, OrderRealOf<kOrderHero>},
+    {"hero_monster_of", OrderSyntheticOf<kOrderHero>, OrderRealOf<kOrderHero>},
+    {"hero_other", OrderSyntheticOf<kOrderHeroOther>, OrderRealOf<kOrderHeroOther>},
+    {"hero_target_4", OrderSyntheticOf<kOrderHeroKinds>, OrderRealOf<kOrderHeroKinds>},
+    {"priest_errand", OrderSyntheticOf<kOrderErrand>, OrderRealOf<kOrderErrand>},
+    {"altar_reserve", OrderSyntheticOf<kOrderAltar>, OrderRealOf<kOrderAltar>},
+    {"altar_wait", OrderSyntheticOf<kOrderAltar>, OrderRealOf<kOrderAltar>},
+    {"altar_release", OrderSyntheticOf<kOrderAltar>, OrderRealOf<kOrderAltar>},
+    {"altar_part", OrderSyntheticOf<kOrderAltarPart>, OrderRealOf<kOrderAltarPart>},
+    {"carrier_next", OrderSyntheticOf<kOrderCarrier>, OrderRealOf<kOrderCarrier>},
+    {"carrier_first", OrderSyntheticOf<kOrderCarrier>, OrderRealOf<kOrderCarrier>},
+    {"turn_back", OrderSyntheticOf<kOrderTurnBack>, OrderRealOf<kOrderTurnBack>},
+    {"seek_fire", OrderSyntheticOf<kOrderFire>, OrderRealOf<kOrderFire>},
+    {"seek_intruder", OrderSyntheticOf<kOrderIntruder>, OrderRealOf<kOrderIntruder>},
+    {"vendor_home", OrderSyntheticOf<kOrderVendor>, OrderRealOf<kOrderVendor>},
+    {"vendor_done", OrderSyntheticOf<kOrderVendor>, OrderRealOf<kOrderVendor>},
+    {"vendor_done_b", OrderSyntheticOf<kOrderVendor>, OrderRealOf<kOrderVendor>},
+    {"free_kind33", OrderSyntheticOf<kOrderFree33>, OrderRealOf<kOrderFree33>},
+    {"walker_accepts", OrderSyntheticOf<kOrderAccepts>, OrderRealOf<kOrderAccepts>},
+    {"hunter_owned", OrderSyntheticOf<kOrderOwned>, OrderRealOf<kOrderOwned>},
+    {"hunter_ready", OrderSyntheticOf<kOrderReady>, OrderRealOf<kOrderReady>},
+    {"go_home_action", OrderSyntheticOf<kOrderHome>, OrderRealOf<kOrderHome>},
+    {"company_timers", OrderSyntheticOf<kOrderCompanies>, OrderRealOf<kOrderCompanies>},
+    {"god_soldiers", OrderSyntheticOf<kOrderSoldiers>, OrderRealOf<kOrderSoldiers>},
+    {"nibble_add", OrderSyntheticOf<kOrderNibble>, OrderRealOf<kOrderNibble>},
 };
 const int kInputCount = static_cast<int>(sizeof kInputs / sizeof kInputs[0]);
 
@@ -7637,6 +7676,25 @@ const core::reimpl::offline::CalleeArgs kCalleeArgs[] = {
     {"population_highest_update", 0}, // 0x566930: no arguments (reached by a jump from 0x567639)
     {"building_class_raw", 1},      // 0x4e8d20 (building)
     {"cross_country_init", 6},    // 0x4d9980 (figure, x1, y1, x2, y2, flag); 0x18 after it (0x4d9bfa)
+    // What the figures' routes, errands and targets call: the figures of a tile, the monsters, the gods, the ways.
+    // free_tile_near (0x461c20) has no row: it is given the addresses of its caller's own two argument slots.
+    {"figure_tile_remove", 1},  // 0x4dca70 (figure); 4 after it (0x4d9765)
+    {"figure_tile_add", 1},     // 0x4dc860 (figure); its caller 0x4e3220 takes 4 off after it
+    {"closest_intruder", 3},    // 0x4cd710 (x, y, farthest); 0xc after it
+    {"service_any", 1},         // 0x4e9160 and the eight below (building); 4 after each (0x4e9310's places)
+    {"service_2", 1},
+    {"service_4", 1},
+    {"service_none", 0}, // 0x469300 reads none
+    {"service_9", 1},
+    {"service_a", 1},
+    {"service_b", 1},
+    {"service_c", 1},
+    {"service_d", 1},
+    {"route_reaches_water", 4}, // 0x58b560 (x, y, x2, y2); 0x10 after it
+    {"monster_figure_at", 1, core::reimpl::offline::CalleeThis::kCompared},     // 0x52f1d0 (place): ret 4, reads this
+    {"god_figure", 0, core::reimpl::offline::CalleeThis::kCompared},            // 0x4ea490: no arguments, reads this
+    {"model_is_altar", 1, core::reimpl::offline::CalleeThis::kCompared},        // 0x546550 (building): ret 4, this
+    {"god_followers_release", 1, core::reimpl::offline::CalleeThis::kNotRead},  // 0x4ef0f0 (figure): ret 4
     // The four of the gods, heroes and monsters: the callers set ecx to a fixed object just before each call.
     {"god_sanctuary_get", 0, core::reimpl::offline::CalleeThis::kCompared},    // 0x4e8bf0: no arguments, reads this
     {"god_sanctuary_active", 0, core::reimpl::offline::CalleeThis::kCompared}, // 0x4e9440: no arguments, hands this on
@@ -7798,7 +7856,9 @@ const core::reimpl::offline::BufferArg kBufferRows[] = {
     // (0x48a4f0, 0x4d0765, 0x48a4cc), a list of the game's
     // data (0xb16bb4, 0xdb6bb4, from 0xa3fdc4) or one their own caller gave them (0x4d7d10): the generators hand in a
     // buffer of 4000 entries (SpreadListFill), the most a caller gives.
-    {"flood_first_listed", 2, kSpreadListBytes, SpreadListFill},
+    // The first one's fourth argument is the number of entries: it reads them from the last to the first and no other
+    // (0x588b53 .. 0x588b79). 0x4d05f0's list has room for 300 only.
+    {"flood_first_listed", 2, kSpreadListBytes, SpreadListFill, false, 3, 4},
     {"flood_find_last", 2, kSpreadListBytes, SpreadListFill},
     {"flood_find_first", 2, kSpreadListBytes, SpreadListFill},
     // list5_has (0x40d820): its callers hand in five dwords of their caller's stack (0x40a6f5, 0x495caa, 0x56f516

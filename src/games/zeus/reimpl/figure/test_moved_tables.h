@@ -19,9 +19,10 @@ using namespace state_test;
 constexpr u32 kLitHouses = 0x91f5b8, kLitBuildings = 0x92e658, kLitBuildingSize = 0x118;
 constexpr u32 kLitArmies = 0xdb7b40, kLitArmySize = 0x9c, kLitFigures = 0xdbd788, kLitFigureSize = 0x184;
 constexpr u32 kLitHighest = 0x91ebf8;
+constexpr u32 kLitRoutes = 0xe7aec8, kLitRouteSize = 500, kLitOwners = 0xef4fe8;
 
 // How many records the tables have now (the models use these).
-inline u32 g_buildings = 4000, g_figures = 2000;
+inline u32 g_buildings = 4000, g_figures = 2000, g_routes = 1000;
 
 inline u32 Building(u32 n, u32 field)
 {
@@ -34,6 +35,14 @@ inline u32 Army(u32 n, u32 field)
 inline u32 Figure(u32 n, u32 field)
 {
     return kLitFigures + n * kLitFigureSize + field;
+}
+inline u32 Route(u32 n, u32 place)
+{
+    return kLitRoutes + n * kLitRouteSize + place;
+}
+inline u32 Owner(u32 n)
+{
+    return kLitOwners + n * 2;
 }
 
 // The same for the fakes, which run while the tables are at the other place: the table's present start first.
@@ -60,7 +69,10 @@ struct Span {
 constexpr Span kTables[] = {{kLitHouses, kLitHouses + 8000},
                             {kLitBuildings, kLitBuildings + 4000 * kLitBuildingSize},
                             {kLitArmies, kLitArmies + 100 * kLitArmySize},
-                            {kLitFigures, kLitFigures + 2000 * kLitFigureSize}};
+                            {kLitFigures, kLitFigures + 2000 * kLitFigureSize},
+                            {kLitRoutes, kLitRoutes + 1000 * kLitRouteSize},
+                            {kLitOwners, kLitOwners + 2000}};
+constexpr int kTableCount = static_cast<int>(sizeof kTables / sizeof kTables[0]);
 
 inline u8 *g_second = nullptr, *g_third = nullptr;
 inline long g_movedRuns = 0;
@@ -78,18 +90,19 @@ inline int WithMovedTables(const std::function<int()> &ours)
     std::memcpy(g_second, g_memory, kSize);
     std::memcpy(g_third, g_memory, kSize);
     const DWORD shift = reinterpret_cast<DWORD>(g_second) - reinterpret_cast<DWORD>(g_memory);
-    core::site::MovedRange moved[4];
-    for (int i = 0; i < 4; ++i) {
+    core::site::MovedRange moved[kTableCount];
+    for (int i = 0; i < kTableCount; ++i) {
         moved[i] = {kTables[i].from, kTables[i].to, shift};
         std::memset(Mem(kTables[i].from), 0x01, kTables[i].to - kTables[i].from);
     }
-    const core::site::EnlargedTable counts[] = {{kLitBuildings, g_buildings}, {kLitFigures, g_figures}};
+    const core::site::EnlargedTable counts[] = {{kLitBuildings, g_buildings}, {kLitFigures, g_figures},
+                                                {kLitRoutes, g_routes}, {kLitOwners, g_routes}};
     core::site::g_moved = moved;
-    core::site::g_movedCount = 4;
+    core::site::g_movedCount = kTableCount;
     core::site::g_movedLow = kTables[0].from;
-    core::site::g_movedHigh = kTables[3].to;
+    core::site::g_movedHigh = kTables[kTableCount - 1].to;
     core::site::g_enlarged = counts;
-    core::site::g_enlargedCount = 2;
+    core::site::g_enlargedCount = 4;
     const int answer = ours();
     core::site::g_moved = nullptr;
     core::site::g_movedCount = 0;

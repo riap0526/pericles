@@ -88,6 +88,11 @@ set(GAME_SOURCES
     src/games/zeus/reimpl/figure/army_recount.cpp
     src/games/zeus/reimpl/figure/attack_target.cpp
     src/games/zeus/reimpl/figure/monster_fight.cpp
+    src/games/zeus/reimpl/figure/figure_routes.cpp
+    src/games/zeus/reimpl/figure/hero_targets.cpp
+    src/games/zeus/reimpl/figure/priest_altar.cpp
+    src/games/zeus/reimpl/figure/walker_orders.cpp
+    src/games/zeus/reimpl/figure/company_orders.cpp
     src/games/zeus/reimpl/map/map_walks.cpp
     src/games/zeus/reimpl/map/resource_tiles.cpp
     src/games/zeus/anim_clock.cpp
@@ -871,6 +876,75 @@ macro(game_add_tests)
     target_include_directories(test_attack_and_fight PRIVATE src)
     target_link_options(test_attack_and_fight PRIVATE -static)
     target_link_libraries(test_attack_and_fight PRIVATE minhook)
+    # test_figure_routes: a figure's route, its steps and its place on the map, the companies' timers and two small ones, on a copy of the game's
+    # address range with fake original callees (no game, no DLL).
+    add_executable(test_figure_routes src/games/zeus/reimpl/figure/test_figure_routes.cpp
+        src/games/zeus/reimpl/adventure_queries.cpp src/games/zeus/reimpl/agora_vendor.cpp
+        src/games/zeus/reimpl/building/model_queries.cpp src/games/zeus/reimpl/building_queries.cpp
+        src/games/zeus/reimpl/calc_direction.cpp src/games/zeus/reimpl/event_god_queries.cpp
+        src/games/zeus/reimpl/event_loop_helpers.cpp src/games/zeus/reimpl/event_queries.cpp
+        src/games/zeus/reimpl/event_shared_helpers.cpp src/games/zeus/reimpl/figure/company_orders.cpp
+        src/games/zeus/reimpl/figure/figure_routes.cpp src/games/zeus/reimpl/figure/hero_targets.cpp
+        src/games/zeus/reimpl/figure/priest_altar.cpp src/games/zeus/reimpl/figure/walker_orders.cpp
+        src/games/zeus/reimpl/figure_errands.cpp src/games/zeus/reimpl/figure_targets.cpp
+        src/games/zeus/reimpl/legion_figure_jobs.cpp src/games/zeus/reimpl/route_flood.cpp
+        src/games/zeus/reimpl/war_and_moves.cpp
+        src/games/zeus/reimpl/day_slot_helpers.cpp
+        src/games/zeus/reimpl/figure_carriers.cpp
+        src/games/zeus/reimpl/figure_services.cpp
+        src/games/zeus/reimpl/storage_goods.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_figure_routes PRIVATE src)
+    target_link_options(test_figure_routes PRIVATE -static)
+    target_link_libraries(test_figure_routes PRIVATE minhook)
+    # test_hero_targets: whom a hero, a soldier or a citizen in danger looks for, on a copy of the game's
+    # address range with fake original callees (no game, no DLL).
+    add_executable(test_hero_targets src/games/zeus/reimpl/figure/test_hero_targets.cpp
+        src/games/zeus/reimpl/adventure_queries.cpp src/games/zeus/reimpl/agora_vendor.cpp
+        src/games/zeus/reimpl/building/model_queries.cpp src/games/zeus/reimpl/building_queries.cpp
+        src/games/zeus/reimpl/calc_direction.cpp src/games/zeus/reimpl/event_god_queries.cpp
+        src/games/zeus/reimpl/event_loop_helpers.cpp src/games/zeus/reimpl/event_queries.cpp
+        src/games/zeus/reimpl/event_shared_helpers.cpp src/games/zeus/reimpl/figure/company_orders.cpp
+        src/games/zeus/reimpl/figure/figure_routes.cpp src/games/zeus/reimpl/figure/hero_targets.cpp
+        src/games/zeus/reimpl/figure/priest_altar.cpp src/games/zeus/reimpl/figure/walker_orders.cpp
+        src/games/zeus/reimpl/figure_errands.cpp src/games/zeus/reimpl/figure_targets.cpp
+        src/games/zeus/reimpl/legion_figure_jobs.cpp src/games/zeus/reimpl/route_flood.cpp
+        src/games/zeus/reimpl/war_and_moves.cpp
+        src/games/zeus/reimpl/day_slot_helpers.cpp
+        src/games/zeus/reimpl/figure_carriers.cpp
+        src/games/zeus/reimpl/figure_services.cpp
+        src/games/zeus/reimpl/storage_goods.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_hero_targets PRIVATE src)
+    target_link_options(test_hero_targets PRIVATE -static)
+    target_link_libraries(test_hero_targets PRIVATE minhook)
+    # test_walker_orders: a walker's next errand and the priests' altar, on a copy of the game's
+    # address range with fake original callees (no game, no DLL).
+    add_executable(test_walker_orders src/games/zeus/reimpl/figure/test_walker_orders.cpp
+        src/games/zeus/reimpl/adventure_queries.cpp src/games/zeus/reimpl/agora_vendor.cpp
+        src/games/zeus/reimpl/building/model_queries.cpp src/games/zeus/reimpl/building_queries.cpp
+        src/games/zeus/reimpl/calc_direction.cpp src/games/zeus/reimpl/event_god_queries.cpp
+        src/games/zeus/reimpl/event_loop_helpers.cpp src/games/zeus/reimpl/event_queries.cpp
+        src/games/zeus/reimpl/event_shared_helpers.cpp src/games/zeus/reimpl/figure/company_orders.cpp
+        src/games/zeus/reimpl/figure/figure_routes.cpp src/games/zeus/reimpl/figure/hero_targets.cpp
+        src/games/zeus/reimpl/figure/priest_altar.cpp src/games/zeus/reimpl/figure/walker_orders.cpp
+        src/games/zeus/reimpl/figure_errands.cpp src/games/zeus/reimpl/figure_targets.cpp
+        src/games/zeus/reimpl/legion_figure_jobs.cpp src/games/zeus/reimpl/route_flood.cpp
+        src/games/zeus/reimpl/war_and_moves.cpp
+        src/games/zeus/reimpl/day_slot_helpers.cpp
+        src/games/zeus/reimpl/figure_carriers.cpp
+        src/games/zeus/reimpl/figure_services.cpp
+        src/games/zeus/reimpl/storage_goods.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_walker_orders PRIVATE src)
+    target_link_options(test_walker_orders PRIVATE -static)
+    target_link_libraries(test_walker_orders PRIVATE minhook)
     # test_labor_available: the people left to work, on a copy of the game's address range with fake
     # original callees (no game, no DLL).
     add_executable(test_labor_available src/games/zeus/reimpl/city/test_labor_available.cpp
@@ -910,6 +984,7 @@ macro(game_add_tests)
         src/games/zeus/reimpl/offline/offline_site_inputs.cpp
         src/games/zeus/reimpl/offline/offline_agora_inputs.cpp
         src/games/zeus/reimpl/offline/offline_army_inputs.cpp
+        src/games/zeus/reimpl/offline/offline_order_inputs.cpp
         src/games/zeus/reimpl/offline/offline_event_inputs.cpp
         src/core/reimpl/offline/offline.cpp src/core/reimpl/offline/code_map.cpp ${IMPORT_ARGS}
         src/core/reimpl/offline/self_test.cpp src/core/reimpl/reimpl.cpp

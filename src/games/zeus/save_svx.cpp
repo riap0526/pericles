@@ -97,6 +97,9 @@ constexpr uint32_t kSectionRecords = 4000;
 constexpr size_t kMostFile = 512u * 1024 * 1024;
 
 core::diag::Feature g_feature{"larger saves: .svx written and read (games/zeus/save_svx)"};
+core::diag::Feature g_menuFeature{"larger saves: .svx counted for the adventure's screen (games/zeus/save_svx)"};
+core::diag::Feature g_repairFeature{"larger saves: the route paths freed by an unfinished save made again "
+                                    "(games/zeus/save_svx)"};
 
 using SaveLoad_fn = int(__cdecl *)(const char *, int);
 using Warning_fn = void(__cdecl *)(int, int, int);
@@ -107,6 +110,8 @@ AdventureFinal_fn o_AdventureFinal;
 bool g_larger = false;  // the larger tables are in (else the game's own counts)
 bool g_writable = true; // false: a hook the larger tables need is missing, no game is saved
 std::string g_chosen;   // the save window's choice for the next load
+bool g_loads = true;    // false: the hook that keeps ours from the game is missing
+bool g_faultForTest = false;
 bool g_reads = true;    // false: a hook that reading or writing ours needs is missing, ours are only kept from the game
 // The parent city's file is not the one of the adventure in memory: it could not be written when its mission was won,
 // or a colony was read whose save has none. It is not read, and no colony's save takes it along.
@@ -396,13 +401,46 @@ void NotSaved(const char *path)
     }
 }
 
+// The game's writer frees the paths of its 232 routes before it opens the file (0x50e340) and makes them again at its end
+// (0x50e492): not when the file cannot be opened (0x50e3bf), and not when it is left halfway. A route without its path is
+// read through a null pointer (0x599740), so then the writer is run once more, into the null device.
+void RoutesAgainBody(void *game)
+{
+    (*static_cast<SaveWrite_fn *>(game))("NUL", 0);
+}
+
+void RoutesAgain(SaveWrite_fn game, const char *why)
+{
+    core::diag::Restore quiet;
+    quiet.Set(kWarnings.ptr(), 0); // no "Game saved"
+    const bool made = core::diag::Guarded(g_repairFeature, &RoutesAgainBody, &game, &quiet);
+    quiet.Undo();
+    core_log("larger saves: %s: %s", why,
+             made ? "the game's save was run once more, into no file, to make the route paths again"
+                  : "the game's save could not be run once more, the route paths may be missing");
+}
+
+// The game's own save, for when our writer is off.
+int GameWrite(const char *path, int parent)
+{
+    const SaveWrite_fn game = Original(o_SaveWrite, kSaveWrite);
+    const int wrote = game(path, parent);
+    if (wrote != 0) {
+        RoutesAgain(game, "the game could not open the file of its save");
+    }
+    return wrote;
+}
+
 struct WriteArgs {
     const char *path = "";
     int parent = 0;
     DWORD caller = 0;
     SaveWrite_fn game = nullptr;
+    core::diag::Restore *undo = nullptr; // the game's values put back when the write is abandoned
     bool stays = false; // the city has or had more than the game's counts (or that is not known)
     int result = 1;
+    bool inGame = false; // the game's own writer runs
+    bool placed = false; // our file has its name; it was read back before that
     bool told = false; // the game showed its own message already
     std::string why;
 };
@@ -434,10 +472,11 @@ bool WriteSteps(WriteArgs *a)
     };
 
     // The game's 139 blocks, without the parent city and without its "Game saved".
-    const char warnings = *kWarnings;
-    *kWarnings = 0;
+    a->undo->Set(kWarnings.ptr(), 0);
+    a->inGame = true;
     const int wrote = a->game(part.c_str(), 0);
-    *kWarnings = warnings;
+    a->inGame = false;
+    a->undo->Undo();
     lap(&ms[0]);
     std::vector<unsigned char> blocks;
     std::string why;
@@ -506,11 +545,14 @@ bool WriteSteps(WriteArgs *a)
     if (!rp::Write(target, file, parentFile, &why, &wt)) {
         return WriteFail(a, why);
     }
+    a->placed = true;
+    if (parentFile) {
+        g_parentStale = g_notParent = false;
+    }
     at = rp::Now();
     std::string other = "none";
     if (parentFile) {
         RetireParent(kParentFile, target);
-        g_parentStale = g_notParent = false;
     }
     else if (target != a->path) {
         other = rp::RemoveOther(a->path, a->caller == kPlayerSave);
@@ -561,6 +603,7 @@ const char *RefusalText(Refusal r)
 
 struct LoadArgs {
     std::string path; // the file read (after the choice between the game's own and ours)
+    std::string chosen; // the player's choice for this load (files::Pick)
     bool ours = false;
     Refusal refusal = Refusal::None;
     std::string why;
@@ -658,9 +701,11 @@ Refusal Prepare(LoadArgs *a)
 void PrepareBody(void *p)
 {
     LoadArgs *a = static_cast<LoadArgs *>(p);
+    if (g_faultForTest) {
+        *static_cast<volatile int *>(nullptr) = 1;
+    }
     const std::string path =
-        IsParent(a->path.c_str()) ? ParentFile() : files::Pick(a->path, g_chosen, kSaveNames);
-    g_chosen.clear();
+        IsParent(a->path.c_str()) ? ParentFile() : files::Pick(a->path, a->chosen, kSaveNames);
     a->path = path;
     a->ours = MayBeOurs(path);
     if (a->ours) {
@@ -689,6 +734,11 @@ void TakeBlocks(const unsigned char *data, size_t size, Blocks *out)
 
 void AfterBlocksBody(void *)
 {
+    // A city saved as having had more than the game's counts goes on as one; any other was cleared by the load. First: a
+    // fault below must not let it go for one of the game's size, which the game's own save would then cut short.
+    if (g_pending.stays) {
+        zeus::larger_tables::MarkLarger();
+    }
     for (size_t i = 0; i < g_pending.records.size(); ++i) {
         const svx::SectionView &s = g_pending.records[i];
         const core::site::LimitTable *t = TableOf(s.table);
@@ -699,10 +749,6 @@ void AfterBlocksBody(void *)
     // looks for it from the value before the load downwards (0 in a game just started, so -1 after the load). Raising
     // it to the file's would make the loops bounded by it (0x4118a0, 0x4118e0) reach figures they do not reach when
     // the game reads the same city from its own save.
-    // A city saved as having had more than the game's counts goes on as one; any other was cleared by the load.
-    if (g_pending.stays) {
-        zeus::larger_tables::MarkLarger();
-    }
 }
 
 // HoldRefusal: asked for the next read; holding during that read; what it left.
@@ -770,12 +816,13 @@ int GameLoad(const char *path, int parent)
     return r;
 }
 
-// Without our reader (off after a fault, or a fault while it decided): a file of ours must still not reach the game.
+// Without our reader (off after a fault, or a fault while it decided): a file of ours must still not reach the game, nor
+// the other file of its name in its place, which is another city (files::Pick).
 // Of the parent city it is the file that counts, not the name the game asks for: an older parent.dat, or none at all,
 // is another city or an empty one.
-int LoadWithoutUs(const char *path, int parent, const char *why)
+int LoadWithoutUs(const char *path, int parent, const std::string &chosen, const char *why)
 {
-    const std::string file = path && IsParent(path) ? ParentFile() : std::string(path ? path : "");
+    const std::string file = path && IsParent(path) ? ParentFile() : files::Pick(path ? path : "", chosen, kSaveNames);
     if (MayBeOurs(file)) {
         LoadArgs a;
         a.path = file;
@@ -789,16 +836,19 @@ int LoadWithoutUs(const char *path, int parent, const char *why)
 int Load(const char *path, int parent)
 {
     LoadArgs a;
+    const std::string chosen = std::exchange(g_chosen, std::string()); // for this load only, whatever comes of it
+    g_pending = Pending{}; // what a load that ended in an error left is not this city's
     if (!g_reads) {
-        return LoadWithoutUs(path, parent, "a hook that reading .svx files needs is missing");
+        return LoadWithoutUs(path, parent, chosen, "a hook that reading .svx files needs is missing");
     }
     if (!core::diag::Enabled(g_feature)) {
-        return LoadWithoutUs(path, parent, "reading .svx files is off after a fault");
+        return LoadWithoutUs(path, parent, chosen, "reading .svx files is off after a fault");
     }
     a.path = path ? path : "";
+    a.chosen = chosen;
     if (!core::diag::Guarded(g_feature, &PrepareBody, &a)) {
         g_pending = Pending{};
-        return LoadWithoutUs(path, parent, "a fault while checking it");
+        return LoadWithoutUs(path, parent, chosen, "a fault while checking it");
     }
     if (!a.ours) {
         return GameLoad(a.path.c_str(), parent);
@@ -962,9 +1012,10 @@ void AdventureFinalBody(void *)
 void __cdecl AdventureFinal_detour()
 {
     Original(o_AdventureFinal, kAdventureFinal)();
-    // The game looked for "*.sav" only; a player whose saves are all ours has saves too.
-    if (core::diag::Enabled(g_feature)) {
-        core::diag::Guarded(g_feature, &AdventureFinalBody, nullptr);
+    // The game looked for "*.sav" only; a player whose saves are all ours has saves too. Also while our reader is off: the
+    // load window then says why they are not read.
+    if (g_loads && core::diag::Enabled(g_menuFeature)) {
+        core::diag::Guarded(g_menuFeature, &AdventureFinalBody, nullptr);
     }
 }
 
@@ -995,7 +1046,7 @@ int GameParentSave()
 {
     const std::string part = std::string(kParentFile) + ".part";
     DeleteFileA(part.c_str());
-    const int written = Original(o_SaveWrite, kSaveWrite)(part.c_str(), 0);
+    const int written = GameWrite(part.c_str(), 0);
     std::string why = "the game could not write " + part;
     std::vector<unsigned char> bytes;
     size_t end = 0;
@@ -1039,7 +1090,7 @@ int GameSave(const char *path, int parent, zeus::larger_tables::Fit ever)
     if (ever == zeus::larger_tables::Fit::Fits && (!TakesParent(parent) || GameTakesParent())) {
         const double start = rp::Now();
         const bool home = path && IsParent(path);
-        const int written = home ? GameParentSave() : Original(o_SaveWrite, kSaveWrite)(path, parent);
+        const int written = home ? GameParentSave() : GameWrite(path, parent);
         if (written == 0) {
             core_log("larger tables: \"%s\" saved (the game's own save; %.1f ms; our writer is off after a fault%s)",
                      path ? path : "", rp::Now() - start, home ? "" : ", a file of ours of that name stays");
@@ -1189,6 +1240,7 @@ bool Attach(bool larger, bool writable)
         return false;
     }
     const bool loads = Install(kSaveLoad, &SaveLoad_detour, o_SaveLoad);
+    g_loads = loads;
     bool ok = loads;
     ok = core_hook_install(kAfterBlocks.name, reinterpret_cast<void *>(kAfterBlocks.address),
                            reinterpret_cast<void *>(&zeus_svx_after_blocks_detour), &g_zeusAfterBlocks) != 0 && ok;
@@ -1253,9 +1305,22 @@ int Write(const char *path, int parent, DWORD caller, SaveWrite_fn game, bool st
     a.caller = caller;
     a.game = game;
     a.stays = stays;
-    if (!core::diag::Enabled(g_feature) || !core::diag::Guarded(g_feature, &WriteBody, &a)) {
-        a.result = 1;
+    core::diag::Restore undo;
+    a.undo = &undo;
+    if (!core::diag::Enabled(g_feature) || !core::diag::Guarded(g_feature, &WriteBody, &a, &undo)) {
+        a.result = a.placed ? 0 : 1; // in place it was read back before, so it is this city
+        a.told = false;
         a.why = "the .svx writer is off after a fault";
+        if (a.placed) {
+            core_log("larger saves: \"%s\" saved; a fault after its file was in place", a.path);
+        }
+        if (a.inGame) {
+            RoutesAgain(game, "the game's save was left unfinished (its .part file may stay until the next save of that "
+                              "name)");
+        }
+    }
+    else if (a.told) {
+        RoutesAgain(game, "the game could not open the file of its save");
     }
     if (a.result != 0) {
         core_log("larger saves: \"%s\" NOT saved: %s; a file of that name stays as it was", a.path, a.why.c_str());
@@ -1544,9 +1609,15 @@ void SetLargerForTest(bool larger)
     g_larger = larger;
 }
 
+void SetPrepareFaultForTest(bool fault)
+{
+    g_faultForTest = fault;
+}
+
 void SetOnForTest()
 {
     g_feature.off = false;
+    g_repairFeature.off = false;
     g_parentStale = g_notParent = false;
 }
 

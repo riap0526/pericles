@@ -99,14 +99,19 @@ constexpr size_t kScenarioSize = 2032;
 std::string g_saved;
 int g_savedParent = -1, g_saveResult = 0;
 char g_warningsWhileSaving = -1;
-bool g_cut = false, g_faultAfterWrite = false;
+bool g_cut = false, g_faultAfterWrite = false, g_faultOnce = false;
+int g_savesAsked = 0;
 int __cdecl SaveWrite(const char *path, int parent)
 {
     g_saved = path;
     g_savedParent = parent;
     g_warningsWhileSaving = *kWarnings;
-    if (g_saveResult != 0) {
-        return g_saveResult;
+    ++g_savesAsked;
+    if (std::exchange(g_faultOnce, false)) {
+        *static_cast<volatile int *>(nullptr) = 1;
+    }
+    if (g_saveResult != 0 && std::strcmp(path, "NUL") != 0) {
+        return g_saveResult; // the file cannot be opened
     }
     std::vector<unsigned char> f(8 + 300 * 20, 0);
     Put32(f, 0, 321);
@@ -158,10 +163,15 @@ std::vector<unsigned char> Ours(const std::vector<unsigned char> &blocks, uint32
 // 0x50e66f, where save_svx puts the extra records in. Of a colony, asked with the parent city, the rest of the file (at
 // most 500,000 bytes) then becomes parent.dat (0x50e698).
 std::string g_loaded;
+bool g_faultWhileLoading = false; // before the blocks are in
+bool g_faultInRecords = false; // at the first of the extra records, a building
 bool g_parentDatLocked = false; // it cannot write parent.dat, and does not say so
 int __cdecl SaveLoad(const char *path, int parent)
 {
     g_loaded = path;
+    if (g_faultWhileLoading) {
+        *static_cast<volatile int *>(nullptr) = 1;
+    }
     const std::vector<unsigned char> f = Get(path);
     size_t head = 8 + 300 * 20;
     const size_t blocks = kBuildingTable.count * kBuildingTable.size;
@@ -173,7 +183,14 @@ int __cdecl SaveLoad(const char *path, int parent)
     }
     zeus_load_blocks(0);
     std::memcpy(Building(0), f.data() + head, std::min(blocks, f.size() - head));
+    DWORD access = 0;
+    if (g_faultInRecords) {
+        VirtualProtect(Building(4000), 1, PAGE_READONLY, &access);
+    }
     zeus_svx_after_blocks();
+    if (g_faultInRecords) {
+        VirtualProtect(Building(4000), 1, access, &access);
+    }
     if ((parent & 0xff) != 0 && *kMission - 1 >= 10 && !g_parentDatLocked) {
         const size_t from = std::min(head + blocks, f.size());
         Put("parent.dat", std::vector<unsigned char>(f.begin() + from, f.begin() + std::min(f.size(), from + 500000)));
@@ -193,8 +210,15 @@ bool ToldParentNotSaved()
 }
 
 int g_warning = -1, g_warnings = 0;
+bool g_faultInWarning = false;
 void __cdecl WarningShow(int id, int, int)
 {
+    if (g_faultInWarning) {
+        *static_cast<volatile int *>(nullptr) = 1;
+    }
+    if (*kWarnings == 0) { // the game's own first look (0x5231e0)
+        return;
+    }
     g_warning = id;
     ++g_warnings;
 }
@@ -931,11 +955,18 @@ void SvxFiles(void (*check)(bool ok, const char *what))
             "svx: the game's blocks cut short: not saved, the old .svx as it was");
     MakeLarger();
     g_saveResult = 1;
-    g_warnings = 0;
-    r = save(sav.c_str(), 1);
+    g_warnings = g_savesAsked = 0;
+    {
+        const char was = std::exchange(*kWarnings.ptr(), char{1});
+        r = save(sav.c_str(), 1);
+        g_check(r == 1 && Get(larger) == good && g_warnings == 0,
+                "svx: the game cannot write its blocks: not saved (its own message), the old .svx as it was");
+        g_check(g_savesAsked == 2 && g_saved == "NUL" && g_savedParent == 0 && g_warningsWhileSaving == 0 &&
+                    *kWarnings == 1,
+                "svx: ... and its writer runs once more, into no file, for the routes it freed");
+        *kWarnings = was;
+    }
     g_saveResult = 0;
-    g_check(r == 1 && Get(larger) == good && g_warnings == 0,
-            "svx: the game cannot write its blocks: not saved (its own message), the old .svx as it was");
 
     // Both there: the newer is read; the same second: the .svx.
     MakeLarger();
@@ -987,8 +1018,22 @@ void SvxFiles(void (*check)(bool ok, const char *what))
         g_saved.clear();
         r = save(sav.c_str(), 1);
         rp::SetFailForTest(rp::Step::None);
-        ok = r == 1 && Get(larger) == before && !rp::Exists(sav) && NoLeftovers("c");
+        ok = r == 1 && Get(larger) == before && !rp::Exists(sav) && NoLeftovers("c") && g_saved.empty();
         g_check(ok, "svx: a fault in our writer: that save is not written, the old file as it was");
+        // The game's own save from now on; its file cannot be opened.
+        for (const char *name : {sav.c_str(), kGameHome}) {
+            g_saveResult = 1;
+            g_savesAsked = 0;
+            r = save(name, 0);
+            g_saveResult = 0;
+            g_check(r == 1 && g_savesAsked == 2 && g_saved == "NUL",
+                    "svx: after it, the game cannot open the file: its writer runs once more, into no file");
+        }
+        save_svx::SetOnForTest();
+        rp::SetFailForTest(rp::Step::Fault);
+        save(sav.c_str(), 1); // off again, the parent city's file not taken for another one's
+        rp::SetFailForTest(rp::Step::None);
+        Told();
         const std::string asked = SaveInWindow(larger, "c");
         g_check(asked == "c", "svx: after it, the Save window still saves under the name of a .svx");
         r = save((dir + asked + ".sav").c_str(), 1);
@@ -1006,6 +1051,153 @@ void SvxFiles(void (*check)(bool ok, const char *what))
         g_check(r == 1 && g_loaded.empty() && Told() == core::ui::notice::kSaveRestart,
                 "svx: after it, a .svx is not read: told to restart the game");
         save_svx::SetOnForTest();
+    }
+    // Without our reader the file that counts is still the one it would have read: ours is refused, and the other one of
+    // the name, another city, is not read in its place.
+    enum class Off { Fault, Hook, Now };
+    for (const Off off : {Off::Fault, Off::Hook, Off::Now}) {
+        const std::string when = off == Off::Fault  ? "svx: our reader off after a fault: "
+                                 : off == Off::Hook ? "svx: a hook our reader needs is missing: "
+                                                    : "svx: a fault while it looks at the file: ";
+        const std::vector<unsigned char> games = GameCity(7);
+        if (off == Off::Now) {
+            save_svx::SetPrepareFaultForTest(true); // each load below is the first after a start
+        }
+        else if (off == Off::Fault) {
+            Fresh();
+            rp::SetFailForTest(rp::Step::Fault);
+            save((dir + "x.sav").c_str(), 1);
+            rp::SetFailForTest(rp::Step::None);
+        }
+        else {
+            save_svx::SetReadsForTest(false);
+        }
+        auto refused = [&] {
+            if (off == Off::Now) {
+                save_svx::SetOnForTest();
+            }
+            Told();
+            g_loaded.clear();
+            const int got = load(sav.c_str(), 0);
+            return got == 1 && g_loaded.empty() && Told() == core::ui::notice::kSaveRestart;
+        };
+        auto read = [&] {
+            if (off == Off::Now) {
+                save_svx::SetOnForTest();
+            }
+            Told();
+            g_loaded.clear();
+            const int got = load(sav.c_str(), 0);
+            return got == 0 && g_loaded == sav && Told().empty();
+        };
+        DeleteFileA(sav.c_str());
+        g_check(refused(), (when + "only the .svx there: refused, the game not sent to a file that is not there").c_str());
+        Put(sav, games);
+        SetTime(larger, -30);
+        SetTime(sav, -60);
+        g_check(refused(), (when + "the .svx the newer one: refused, not the .sav in its place").c_str());
+        SetTime(sav, 0);
+        save_svx::ChooseFile(larger);
+        g_check(refused(), (when + "the player's choice of the .svx: refused, not the newer .sav").c_str());
+        g_check(read(), (when + "... a choice is for one load: the newer .sav is read next").c_str());
+        SetTime(sav, -60);
+        save_svx::ChooseFile(sav);
+        g_check(read(), (when + "the player's choice of the older .sav: read by the game").c_str());
+        DeleteFileA(sav.c_str());
+        save_svx::SetPrepareFaultForTest(false);
+        save_svx::SetReadsForTest(true);
+        save_svx::SetOnForTest();
+    }
+    // A load of ours that ends in an error halfway: the next city read does not get its extra records.
+    {
+        static Game2_fn s_load;
+        static std::string s_path;
+        static core::diag::Feature outer{"test: a load inside another guarded call"};
+        s_load = load;
+        s_path = larger;
+        MakeLarger();
+        save(sav.c_str(), 1);
+        g_faultWhileLoading = true;
+        const bool whole = core::diag::Guarded(outer, [](void *) { s_load(s_path.c_str(), 0); }, nullptr);
+        g_faultWhileLoading = false;
+        Fresh();
+        Put(dir + "g.sav", GameCity(8));
+        r = load((dir + "g.sav").c_str(), 0);
+        g_check(!whole && r == 0 && Building(kCityByte)[0] == 8 && Building(4000)[0] == 0 && Figure(2000)[7] == 0,
+                "svx: a load that ended in an error: its extra records do not go into the next city read");
+        DeleteFileA((dir + "g.sav").c_str());
+        DeleteFileA((larger + ".part").c_str());
+        save_svx::SetOnForTest();
+        Told();
+    }
+    // A fault while the extra records are put in: the city still counts as one the game's own save would cut short.
+    {
+        MakeLarger();
+        save(sav.c_str(), 1);
+        g_faultInRecords = true;
+        r = load(sav.c_str(), 0);
+        g_faultInRecords = false;
+        g_check(Building(4000)[0] == 0 && Figure(2000)[7] == 0 && larger_tables::Ever() == larger_tables::Fit::Larger,
+                "svx: a fault while the extra records are put in: the city stays one past the game's counts");
+        save_svx::SetOnForTest();
+        Fresh();
+        Told();
+    }
+    // A fault in the game's own writing, which runs with its Warnings switch off: the switch is as the player has it.
+    for (const char warnings : {1, 0}) {
+        const char was = *kWarnings;
+        *kWarnings = warnings;
+        Fresh();
+        g_faultOnce = true;
+        g_warningsWhileSaving = -1;
+        g_warnings = g_savesAsked = 0;
+        r = save((dir + "x.sav").c_str(), 1);
+        g_check(g_savesAsked == 2 && g_saved == "NUL" && g_warnings == 0,
+                "svx: a fault in the game's own writing: it runs once more, into no file, for what it frees meanwhile");
+        ok = r == 1 && g_warningsWhileSaving == 0 && *kWarnings == warnings && !rp::Exists(dir + "x.svx") && NoLeftovers("x");
+        g_check(ok, warnings ? "svx: a fault in the game's own writing: not saved, the game's messages shown as before"
+                             : "svx: ... and still not shown when the player has them off");
+        g_faultAfterWrite = true; // the second time too
+        save_svx::SetOnForTest();
+        r = save((dir + "x.sav").c_str(), 1);
+        g_faultAfterWrite = false;
+        g_check(r == 1 && *kWarnings == warnings, "svx: ... and a fault that time too: the same");
+        g_warnings = 0;
+        save_svx::SetOnForTest();
+        r = save((dir + "x.sav").c_str(), 1);
+        g_check(r == 0 && g_warnings == warnings && *kWarnings == warnings,
+                warnings ? "svx: a save says \"Game saved\"" : "svx: ... not when the player has the messages off");
+        *kWarnings = was;
+        DeleteFileA((dir + "x.svx").c_str());
+        Told();
+    }
+    // A fault after our file has its name: it was read back before, so the city is saved.
+    {
+        const char was = std::exchange(*kWarnings.ptr(), char{1});
+        g_faultInWarning = true;
+        Fresh();
+        r = save((dir + "x.sav").c_str(), 1);
+        ok = r == 0 && Told().empty() && rp::Exists(dir + "x.svx") && NoLeftovers("x");
+        save_svx::SetOnForTest();
+        const int mission = std::exchange(*kMission.ptr(), 1);
+        ClearHomes();
+        Put(kGameHome, GameCity(20));
+        SetTime(kGameHome, -60);
+        Fresh();
+        Building(kCityByte)[0] = 21;
+        r = save_svx::SaveForTest(kGameHome, 0, kAfterMission);
+        g_faultInWarning = false;
+        g_check(ok && r == 0 && HomeRead(load) == 0 && Told() == core::ui::notice::kSaveRestart,
+                "svx: a fault after the file is in place: saved, no word of a save that failed");
+        // The game started again.
+        g_check(rp::Exists(kOurHome), "svx: ... the parent city too");
+        *kMission = mission;
+        *kWarnings = was;
+        save_svx::SetOnForTest();
+        g_check(HomeRead(load) == 21, "svx: ... which is the one read");
+        ClearHomes();
+        DeleteFileA((dir + "x.svx").c_str());
+        Told();
     }
 
     ParentCityFiles(save, load);
@@ -1117,6 +1309,13 @@ void SvxFiles(void (*check)(bool ok, const char *what))
         Put(folder + "x.svx", {1});
         adventureFinal();
         g_check(ok && *kAnySaves == 1, "svx: the adventure's screen counts a player's .svx (not a .svx.tmp) as a save");
+        rp::SetFailForTest(rp::Step::Fault);
+        save((dir + "x.sav").c_str(), 1);
+        rp::SetFailForTest(rp::Step::None);
+        Told();
+        adventureFinal();
+        g_check(*kAnySaves == 1, "svx: ... also while our reader is off: the load window says why it is not read");
+        save_svx::SetOnForTest();
         // Deleting the player: our files go with the game's, then the folder.
         Put(folder + "y-old1.svx", {1});
         Put(folder + "z.svx.part", {1});

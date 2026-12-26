@@ -193,6 +193,9 @@ const HeapUse kHeapUseRows[] = {
     {"model_stage", "monument_layouts"},    {"model_top_part", "monument_layouts"},
     {"model_workers", "monument_layouts"},  {"model_layer_a", "monument_layouts"},
     {"model_layer_b", "monument_layouts"},
+    // The altar among a sanctuary's parts: 0x546550 takes each part's model from the layout (0x53c200).
+    {"altar_part", "monument_layouts"},     {"altar_reserve", "monument_layouts"},
+    {"altar_wait", "monument_layouts"},     {"altar_release", "monument_layouts"},
 };
 
 } // namespace

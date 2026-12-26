@@ -147,6 +147,7 @@ const Detour *Detours(int *count);
 void SetAfterBlocksForTest(void *next);
 void SetLargerForTest(bool larger); // as Attach with the larger tables (true) or without (false) would
 void SetOnForTest();                // the writer and reader on again after a test's fault
+void SetPrepareFaultForTest(bool fault); // true: a load faults while it is decided what to read
 void SetReadsForTest(bool reads);   // false: as when a hook that reading ours needs is missing
 void SetWritableForTest(bool writable); // as Attach's writable: false when a hook the larger tables need is missing
 int SaveForTest(const char *path, int parent, DWORD caller); // the hook of save_game_write, called from there

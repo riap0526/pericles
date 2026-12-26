@@ -32,6 +32,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - A bug in the original game: custom adventures with different folder and .pak file names could be missing from the list, open as an empty black map or crash.
 - A bug in the original game: when about 40 or more custom adventures were installed, some were missing from the list. Up to 1,000 are now listed.
 - A bug in the original game: Replay map and Replay episode went back to the mission you had started most recently, even after you loaded a game from another mission.
+- A bug in the original game: after a save failed because its file couldn't be written, opening the world map could crash the game. This no longer happens.
 - A bug in the original game: some animations could freeze if you started the game after Windows had run for about 25 days without a restart. They now play normally.
 - A bug in the original game: closing the window while a message box was open left the game running in the background. The game now closes the box and exits.
 
