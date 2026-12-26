@@ -13,7 +13,7 @@ void Register();
 extern const core::lang::Str kOptionsTitle;
 
 // The message box when a custom adventure cannot be started: its title and the two texts ({0}: the adventure's name).
-extern const core::lang::Str kAdventureCantStart, kAdventureMissing, kAdventureDamaged;
+extern const core::lang::Str kAdventureCantStart, kAdventureMissing;
 
 // The debug panel's note for a key Zeus itself uses, chosen for one of our key settings (core::ui::SetGameKeyNote;
 // registered by games/zeus/keys); nullptr when the game does not use it.

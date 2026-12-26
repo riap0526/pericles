@@ -76,7 +76,6 @@ const Str kOptionsTitle{"options.title", "Pericles options"};
 
 const Str kAdventureCantStart{"menu.adventure_cant_start", "Can't start this adventure"};
 const Str kAdventureMissing{"menu.adventure_missing", "The file \"{0}.pak\" is missing from the Adventures folder."};
-const Str kAdventureDamaged{"menu.adventure_damaged", "The game can't read the file \"{0}.pak\". It may be damaged."};
 
 void Register()
 {

@@ -8,6 +8,7 @@
 
 #include "core/diag/guard.h"
 #include "core/log.h"
+#include "core/options/menu_text.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -22,7 +23,6 @@ using zeus::At;
 namespace zeus::options_text {
 const core::lang::Str kAdventureCantStart{"t.title", "title"};
 const core::lang::Str kAdventureMissing{"t.missing", "missing {0}"};
-const core::lang::Str kAdventureDamaged{"t.damaged", "damaged {0}"};
 } // namespace zeus::options_text
 
 namespace {
@@ -523,7 +523,7 @@ void ReadAndBegin()
     Check(g_messages.size() == 1 && g_messages[0] == "title|missing " + std::string(60, 'n') + "x",
           "missing: a long name handed on whole");
     start("Cut");
-    Check(g_begins == 0 && g_messages.size() == 1 && g_messages[0] == "title|damaged Cut", "damaged: said, not started");
+    Check(g_begins == 0 && g_messages.size() == 1 && g_messages[0] == "title|" + core::lang::Format(core::options::menu_text::kCampaignDamaged, "Cut"), "damaged: said, not started");
     g_messageShows = false;
     start("Cut");
     Check(g_begins == 1, "the box cannot be shown: the game's own way");

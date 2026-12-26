@@ -7,6 +7,7 @@
 #include "core/diag/guard.h"
 #include "core/lang/strings.h"
 #include "core/log.h"
+#include "core/options/menu_text.h"
 #include "core/options/named_text.h"
 #include "games/zeus/adventure_files.h"
 #include "games/zeus/game_menu.h"
@@ -249,7 +250,7 @@ void SayWhy(void *p)
 {
     BeginCall &c = *static_cast<BeginCall *>(p);
     const core::lang::Str &sentence =
-        c.state == af::State::Missing ? options_text::kAdventureMissing : options_text::kAdventureDamaged;
+        c.state == af::State::Missing ? options_text::kAdventureMissing : core::options::menu_text::kCampaignDamaged;
     c.shown = game_menu::ShowMessage(core::lang::Tr(options_text::kAdventureCantStart),
                                      core::options::NamedText(sentence, c.name));
 }

@@ -3489,7 +3489,7 @@ void OptionsMenus()
         const char *const name = "{0} %s";
         Check(core::lang::Format(ot::kAdventureMissing, name) ==
                       sentence("The file \"%s.pak\" is missing from the Adventures folder.", name) &&
-                  core::lang::Format(ot::kAdventureDamaged, name) ==
+                  core::lang::Format(core::options::menu_text::kCampaignDamaged, name) ==
                       sentence("The game can't read the file \"%s.pak\". It may be damaged.", name),
               "menus: an adventure's file missing or damaged: the sentences with its name");
     }

@@ -1057,7 +1057,8 @@ macro(game_add_tests)
     # missing and damaged files; real folders and files, the real detours on a copy of the game's address range
     # with fake game functions (no game, no DLL).
     add_executable(test_custom_adventures src/games/zeus/test_custom_adventures.cpp
-        src/games/zeus/custom_adventures.cpp src/games/zeus/adventure_files.cpp src/core/diag/guard.cpp
+        src/games/zeus/custom_adventures.cpp src/games/zeus/adventure_files.cpp src/core/options/menu_text.cpp
+        src/core/diag/guard.cpp
         src/core/log.cpp src/core/hook/hook.cpp)
     target_include_directories(test_custom_adventures PRIVATE src)
     target_compile_options(test_custom_adventures PRIVATE -fno-exceptions)
@@ -1069,7 +1070,7 @@ macro(game_add_tests)
         src/games/zeus/replay.cpp src/games/zeus/mission_start.cpp src/games/zeus/before_read.cpp
         src/games/zeus/adventure_files.cpp src/games/zeus/autosave.cpp src/games/zeus/save_svx.cpp
         src/core/options/replay.cpp src/core/options/menu_text.cpp src/core/options/save_files.cpp src/core/ui/notice_text.cpp
-        src/core/save/svx.cpp src/core/save/svx_files.cpp src/core/save/replace.cpp src/core/save/autosave.cpp
+        src/core/save/mission_start.cpp src/core/save/svx.cpp src/core/save/svx_files.cpp src/core/save/replace.cpp src/core/save/autosave.cpp
         src/core/settings/settings.cpp src/core/settings/ini_text.cpp src/core/config.cpp src/core/ui/hotkey.cpp
         src/core/platform/files.cpp src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/log.cpp src/core/game.cpp)
     target_include_directories(test_replay PRIVATE src)

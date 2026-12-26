@@ -46,10 +46,6 @@ bool g_menuAvailable = true, g_automatic = false, g_messageFaults = false;
 core::options::replay::ReplayGame::Check_fn g_check = nullptr;
 } // namespace
 
-namespace zeus::options_text {
-const core::lang::Str kAdventureDamaged{"t.damaged", "The game can't read the file \"{0}.pak\". It may be damaged."};
-} // namespace zeus::options_text
-
 namespace zeus::game_menu {
 bool Available()
 {
@@ -730,7 +726,7 @@ void Unreadable()
                                          zeus::save_svx::Blocks b;
                                          const bool there = zeus::save_svx::ReadSave(path, &b);
                                          out->bytes = b.bytes;
-                                         out->scenario = b.scenario;
+                                         out->mission = b.scenario;
                                          out->ours = b.ours;
                                          out->refusal = b.refusal;
                                          return there;

@@ -17,7 +17,6 @@
 #include "games/zeus/before_read.h"
 #include "games/zeus/game_menu.h"
 #include "games/zeus/mission_start.h"
-#include "games/zeus/options_text.h"
 #include "games/zeus/save_svx.h"
 
 #include <cstdio>
@@ -123,7 +122,7 @@ bool ReadSave(const std::string &path, ms::File *out)
         return false;
     }
     out->bytes = std::move(b.bytes);
-    out->scenario = std::move(b.scenario);
+    out->mission = std::move(b.scenario);
     out->ours = b.ours;
     out->refusal = b.refusal;
     return true;
@@ -174,32 +173,18 @@ void Tutorial(Plan *p, const std::string &name)
     }
 }
 
-// The name of a folder's last part, as Windows shows it (the game's own text for the maps' folder is in lower case).
-std::string FolderName(std::string path)
-{
-    while (!path.empty() && path.back() == '\\') {
-        path.pop_back();
-    }
-    const std::size_t cut = path.rfind('\\');
-    path = cut == std::string::npos ? path : path.substr(cut + 1);
-    if (!path.empty() && path[0] >= 'a' && path[0] <= 'z') {
-        path[0] = static_cast<char>(path[0] - 0x20);
-    }
-    return path;
-}
-
 void FromMapFile(Plan *p)
 {
     p->why = "a city from a map file";
     if (!Original(o_Available, kAvailable)()) {
         const char *folder = Function<Text_fn>(kMapFolder)();
-        Cannot(p, Answer::MissingFile(Text(kMapName, 64) + ".map", FolderName(folder ? folder : "")));
+        Cannot(p, Answer::MissingFile(Text(kMapName, 64) + ".map", core::options::replay::FolderName(folder ? folder : "")));
     }
 }
 
 Answer Damaged(const std::string &name)
 {
-    return Answer::Other(core::options::NamedText(options_text::kAdventureDamaged, name));
+    return Answer::Other(core::options::NamedText(core::options::menu_text::kCampaignDamaged, name));
 }
 
 // The parent city's file holds the city this colony was founded from: the same adventure, the mission before it, and
@@ -493,8 +478,8 @@ void KeepBody(void *)
     ms::File file;
     std::string why = "it is not there";
     bool ok = ReadSave(path, &file);
-    if (ok && (file.refusal || file.scenario.size() != ms::kScenarioSize ||
-               !ms::Same(m, ms::Read(file.scenario.data())))) {
+    if (ok && (file.refusal || file.mission.size() != ms::kScenarioSize ||
+               !ms::Same(m, ms::Read(file.mission.data())))) {
         ok = false;
         why = file.refusal ? file.refusal : "it is another mission's (it was not written now)";
     }
