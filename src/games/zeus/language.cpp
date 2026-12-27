@@ -142,6 +142,12 @@ const core::lang::glyphs::Game kGlyphGame{
     core::lang::glyphs::English{kEnglishFonts, static_cast<int>(sizeof(kEnglishFonts) / sizeof(kEnglishFonts[0])),
                                 kEnglishTable}};
 
+// The texts that are names to the game: 9: its window's title, by which it finds itself already running, the name a new
+// player starts with (a folder's name later), names of files, a web address; 53: the autosaves; 95: the fields of an
+// adventure's text file (0x428a30); 96: the file a new one is copied from.
+constexpr core::lang::originals::NameText kNames[] = {{9, 0},  {9, 5},   {9, 7},   {9, 10},
+                                                      {9, 11}, {53, -1}, {95, -1}, {96, 0}};
+
 } // namespace
 
 void RegisterSettings()
@@ -177,6 +183,11 @@ const Detour *Detours(int *count)
 const core::lang::GameFiles &Files()
 {
     return kGameFiles;
+}
+
+core::lang::originals::Names Names()
+{
+    return {kNames, static_cast<int>(sizeof(kNames) / sizeof(kNames[0]))};
 }
 
 } // namespace zeus::language

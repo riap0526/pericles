@@ -40,6 +40,8 @@ Tools that run Windows games on Linux or a Mac, such as **Proton** (Steam), **Wi
 
 Pericles is made and tested with the **English** *Zeus + Poseidon* as sold by **GOG** and **Steam**, `Zeus.exe` version 2.1.4.0 (both have the same `Zeus.exe`; its SHA256 is in the [README](../README.md#requirements)). They only sell the English edition. Other languages were only sold on the original retail CDs; those editions, and other releases, have not been tested: Pericles may work with them, but it may have problems, or some of its features may not work.
 
+To play the English edition in another language, you need a language pack. None is included yet, but you can [make one yourself](LANGUAGE_PACKS.md).
+
 With any `Zeus.exe` other than the tested one, Pericles shows "Untested Zeus.exe" at the top of the screen for 20 seconds at the start, and the log says which exe it is. Before changing the game, Pericles also checks that it knows the parts of `Zeus.exe` it is about to change. If it doesn't, it makes none of its game changes: you get the original game at its own 1024×768, shown in Pericles's window, and the log says so at the start. If you have another version, please tell us how it went, with the log.
 
 **Use an unmodified `Zeus.exe`.** An exe changed by another tool, such as a widescreen patch, may stop Pericles from working, or cause problems: Pericles only checks the parts it changes itself, not everything such a tool may have changed. If you have used one, restore the original exe (for example by reinstalling, or by verifying the game files in GOG Galaxy or Steam) before installing Pericles.

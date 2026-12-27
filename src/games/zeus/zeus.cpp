@@ -186,6 +186,7 @@ extern "C" void zeus_attach(void)
     // Before the C runtime's start, which loads the event messages.
     zeus::language::Attach(); // languages\<code>\: the game's texts in another language
     zeus::language_change::Attach(); // ... and the player choosing one while the game runs
+    zeus::language::AttachCheck(); // ... and its check, when its pack.ini asks for it
     if (core_hook_install(kDebugLog.name, reinterpret_cast<void *>(kDebugLog.address),
                           reinterpret_cast<void *>(&DebugLog_detour), reinterpret_cast<void **>(&o_DebugLog))) {
         core_log("zeus: the game's own log messages go to this log (\"zeus: game: ...\"; each text at most %d times)",

@@ -1,6 +1,7 @@
 #include "games/zeus/options_window.h"
 
 #include "core/log.h"
+#include "core/options/credits_page.h"
 #include "core/options/game_options.h"
 #include "core/options/hotkeys_page.h"
 #include "core/options/menu_text.h"
@@ -10,6 +11,7 @@
 #include "core/options/updates.h"
 #include "core/ui/hotkey.h"
 #include "games/zeus/keys.h"
+#include "games/zeus/credits.h"
 #include "games/zeus/options_text.h"
 #include "games/zeus/site.h"
 
@@ -70,6 +72,7 @@ std::vector<co::Page> BuildPages()
         Add(c.rows, "ui", "info_window");
         Add(c.rows, "ui", "minimap_picture_scale");
         core::options::updates::Rows(c.rows);
+        core::options::credits::Rows(c.rows, zeus::kHelpers);
         general.categories.push_back(std::move(c));
     }
     {

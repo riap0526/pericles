@@ -58,7 +58,7 @@ void Rebuilt()
 // (0x13898) into another, and the texts into two buffers it allocates.
 const core::lang::change::Game kGame{language::Files(), "Zeus_Text.eng", "Zeus_MM.eng", "Model\\Zeus eventmsg.txt",
                                      core::lang::change::Memory(0xf29f64, 0xf29f68, 0xf27f30, 0xf13c98, 0x916bc0, 0x5fbc38),
-                                     &Ready, &Rebuilt};
+                                     language::Names(), &Ready, &Rebuilt};
 
 } // namespace
 
