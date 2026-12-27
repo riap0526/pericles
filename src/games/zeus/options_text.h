@@ -15,6 +15,10 @@ extern const core::lang::Str kOptionsTitle;
 // The message box when a custom adventure cannot be started: its title and the two texts ({0}: the adventure's name).
 extern const core::lang::Str kAdventureCantStart, kAdventureMissing;
 
+// One sentence for the window of Ares's sanctuary while ares_defends is on (games/zeus/ares_sanctuary_text). It stands
+// between the game's own sentences about him, so it is written as they are.
+extern const core::lang::Str kAresFightsInvaders;
+
 // The debug panel's note for a key Zeus itself uses, chosen for one of our key settings (core::ui::SetGameKeyNote;
 // registered by games/zeus/keys); nullptr when the game does not use it.
 const char *GameKeyNote(unsigned vk, unsigned mods);

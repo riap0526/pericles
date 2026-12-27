@@ -7,6 +7,10 @@
 #   test_god_appear_rule games/zeus/god_appear_rule: which god plays the sound of appearing
 #   test_ares_defends games/zeus/ares_defends: Ares goes to the enemies on foot and the Dragon with him, or not (the
 #               setting off, hostile, other gods, no sanctuary, no enemies), the sound's flag, faults (no DLL)
+#   test_ares_left_hidden games/zeus/ares_left_hidden: Ares let out when no army he went with is on its way, never
+#               while one is, as in the original when switched off, faults (no DLL)
+#   test_ares_sanctuary_text games/zeus/ares_sanctuary_text: our sentence in the window of Ares's sanctuary only with the
+#               setting on and only there, translations, no room, faults (no DLL)
 #   test_god_attack_rule games/zeus/god_attack_rule: when a god's missile gets its attack sound (each attack and
 #               round, the game's own frame 0, no missile in the round, other figures) (no DLL)
 #   test_custom_adventures games/zeus/custom_adventures and adventure_files: custom adventures in folders of any
@@ -203,6 +207,8 @@ Run 'test_debug_log' 'emulated' @()
 Run 'test_anim_clock' 'emulated' @()
 Run 'test_god_appear_rule' 'emulated' @()
 Run 'test_ares_defends' 'emulated' @()
+Run 'test_ares_left_hidden' 'emulated' @()
+Run 'test_ares_sanctuary_text' 'emulated' @()
 Run 'test_god_attack_rule' 'emulated' @()
 Run 'test_custom_adventures' 'emulated' @()
 Run 'test_replay' 'emulated' @()

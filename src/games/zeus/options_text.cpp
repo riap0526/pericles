@@ -52,8 +52,8 @@ const Text kTexts[] = {
     {"ui", "intro_movie", "Whether the game plays its intro movie when it starts.", kIntro, N(kIntro), true},
     {"ui", "side_panel", "How the side panel looks.", kSidePanel, N(kSidePanel)},
     {"gameplay", "ares_defends",
-     "Ares walks to enemy soldiers in your city and fights them. When the Dragon is with him, it attacks them too. "
-     "You need a finished sanctuary to Ares with priests and regular sacrifices.",
+     "Ares walks to invaders and fights them. The Dragon helps if it is with him. You need a finished sanctuary to "
+     "Ares, priests and regular sacrifices. In the original game, he doesn't go after enemies.",
      nullptr, 0},
     {"ui", "remove_top_bar_strip", "Removes the white strip under the top bar for a cleaner look, as in some promotional "
                                    "materials from before the game's release.",
@@ -85,6 +85,8 @@ const Str kOptionsTitle{"options.title", "Pericles options"};
 
 const Str kAdventureCantStart{"menu.adventure_cant_start", "Can't start this adventure"};
 const Str kAdventureMissing{"menu.adventure_missing", "The file \"{0}.pak\" is missing from the Adventures folder."};
+
+const Str kAresFightsInvaders{"sanctuary.ares_defends", "Ares himself will hunt down enemy soldiers in your city."};
 
 void Register()
 {

@@ -31,6 +31,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - Gods often threw missiles without their attack sound: the original game plays it on one animation frame that gods at full speed skip. It now plays with each throw.
 - A bug in the original game: with several gods in your city, a god that appeared often played another god's sound, or no sound. Each god now plays its own.
 - A bug in the original game: over time, fewer people could be out in your city at once. Loading a city now brings the lost room back.
+- A bug in the original game: Ares disappeared for good if the army he joined came home without fighting. He now returns within a game month, even in older saves.
 - A bug in the original game: accented letters such as à, ä, è and ê showed as other letters. Fonts without a capital È or Ò show É or Ó.
 - A bug in the original game: accented letters and signs such as ß stood higher or lower than the letters around them. They now line up.
 - A bug in the original game: custom adventures with different folder and .pak file names could be missing from the list, open as an empty black map or crash.

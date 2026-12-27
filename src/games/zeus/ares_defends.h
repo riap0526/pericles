@@ -18,6 +18,9 @@ void RegisterSettings();
 // god_attack_sound's Attach: god_appear_sound hooks the fifth, god_engage_enter.
 void Attach();
 
+// The setting is on and nothing switched it off: he does go after them (games/zeus/ares_sanctuary_text says so).
+bool Active();
+
 // Around the game's god_engage_enter 0x4eaf90 (a god starts to fight or picks another enemy), called by
 // games/zeus/god_appear_sound, which hooks it: inside what that does for the sound, so a teleport taken back here is
 // none for the sound either.

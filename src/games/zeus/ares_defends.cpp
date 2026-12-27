@@ -465,6 +465,11 @@ void Attach()
     core_log("zeus: Ares defends the city: %s", g_setting ? "on" : "off (as in the original)");
 }
 
+bool Active()
+{
+    return On();
+}
+
 bool BeforeEnter(Entering &e, int figure)
 {
     if (!On()) {

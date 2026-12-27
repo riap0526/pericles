@@ -1,6 +1,8 @@
 // Zeus's game layer (zeus.h): the exe check, the game's own log messages, the keys the game must not see, and the
 // frames, simulation pace and animation timing (games/zeus/timing.h).
 #include "games/zeus/ares_defends.h"
+#include "games/zeus/ares_left_hidden.h"
+#include "games/zeus/ares_sanctuary_text.h"
 #include "games/zeus/box_close.h"
 #include "games/zeus/zeus.h"
 
@@ -207,6 +209,8 @@ extern "C" void zeus_attach(void)
     // The gods' attack sound with each missile (their animations move one step per tick: timing, above).
     zeus::god_attack_sound::Attach();
     zeus::ares_defends::Attach(); // [gameplay] ares_defends (after god_attack_sound: a hook of its sounds is shared)
+    zeus::ares_left_hidden::Attach(); // Ares back when the army he went with came home without a battle
+    zeus::ares_sanctuary_text::Attach(); // his sanctuary's window says that he fights invaders, with ares_defends on
     // The allies' flags at the original's pace; the map drawn with the game's own height (without it the map
     // reads past its picture on a screen higher than 768, so the logical resolution needs it).
     const bool mapHeight = zeus::world_map::Attach();
