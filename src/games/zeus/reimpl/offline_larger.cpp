@@ -14,6 +14,7 @@
 #include "core/hook/site.h"
 #include "games/zeus/limit_shift.h"
 #include "games/zeus/limit_tables.h"
+#include "games/zeus/reimpl/offline/offline_larger_hooks.h"
 #include "games/zeus/relocation.h"
 
 #include <cstdint>
@@ -343,6 +344,24 @@ constexpr Row kRows[] = {
     {"company_timers", -1, Of::kNone},
     {"god_soldiers", 0, Of::kFigure},
     {"nibble_add", 0, Of::kFigure},
+    {"route_mask", -1, Of::kNone},
+    {"enemy_grid", -1, Of::kNone},
+    {"market_supply", 0, Of::kBuilding},
+    {"agora_main", 0, Of::kBuilding},
+    {"storage_send_find", 0, Of::kBuilding},
+    {"goods_receiver", 3, Of::kBuilding},    // the building to leave out
+    {"workshop_receiver", 2, Of::kBuilding}, // the building to leave out
+    {"storage_can_send", 0, Of::kBuilding},
+    {"farm_fertile", 0, Of::kBuilding}, // __thiscall, this not read
+    {"building_fertile", 0, Of::kBuilding}, // __thiscall, this not read
+    {"industry_day", -1, Of::kNone},
+    {"incoming_goods", -1, Of::kNone}, // its first bytes hold a field the move changed
+    {"monument_5_6d", 0, Of::kBuilding}, // __thiscall, this not read
+    {"sanct_entrance", 0, Of::kBuilding},
+    {"altar_road_tile", 0, Of::kBuilding},
+    {"monuments_tick", -1, Of::kNone},
+    {"soldiers_count", -1, Of::kNone},
+    {"god_goods", -1, Of::kNone}, // the storages, reached from the table
 };
 constexpr int kRowCount = static_cast<int>(std::size(kRows));
 
@@ -474,8 +493,17 @@ void Renumber(unsigned char *(*at)(DWORD))
     g_at = nullptr;
 }
 
+core::reimpl::offline::Larger MakeLarger()
+{
+    core::reimpl::offline::Larger l{&Bytes, &Prepare, &Renumber, g_args.row, kRowCount};
+    l.hooks = LargerHooks(&l.hookCount);
+    l.hooksHold = &LargerHooksHold;
+    l.probes = HookProbes(&l.probeCount);
+    return l;
+}
+
 } // namespace
 
-const core::reimpl::offline::Larger kLarger{&Bytes, &Prepare, &Renumber, g_args.row, kRowCount};
+const core::reimpl::offline::Larger kLarger = MakeLarger();
 
 } // namespace zeus::reimpl::offline

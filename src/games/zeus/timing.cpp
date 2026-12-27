@@ -13,6 +13,7 @@
 #include "core/diag/report.h"
 #include "core/diag/stall.h"
 #include "core/diag/trace.h"
+#include "core/lang/change.h"
 #include "core/log.h"
 #include "core/output/sdl_output.h"
 #include "core/scroll/zoom.h"
@@ -327,6 +328,7 @@ const core::sim::panel_pause::PauseGame kPause("zeus", &OwnWindowOpen, &Paused, 
 
 void __cdecl GameFrame_detour()
 {
+    core::lang::change::OnLoop(); // a language the player chose, once the windows are closed
     int unused = 0;
     if (core::sim::panel_pause::Loop(kPause, &unused)) {
         zeus::fullscreen::WhilePaused(); // the panel's blur or brightness shows on a menu without game_frame

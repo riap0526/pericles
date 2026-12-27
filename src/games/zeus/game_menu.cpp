@@ -278,12 +278,18 @@ std::string Label(const Item &it) // UTF-8
     }
 }
 
-bool OpenMenu(const Item *items, int count)
+std::vector<std::string> Labels(const Item *items, int count)
 {
     std::vector<std::string> labels;
     for (int i = 0; i < count; ++i) {
         labels.emplace_back(Label(items[i]));
     }
+    return labels;
+}
+
+bool OpenMenu(const Item *items, int count)
+{
+    std::vector<std::string> labels = Labels(items, count);
     if (pm::IsOpen()) {
         return true;
     }
@@ -631,6 +637,11 @@ bool Escape(LPARAM lparam)
         return false;
     }
     return c.handled;
+}
+
+void TextsChanged()
+{
+    pm::SetTexts(Tr(mt::kPauseTitle), Labels(g_items, g_count));
 }
 
 bool IsOpen()

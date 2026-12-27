@@ -20,4 +20,12 @@ using core::site::Original;
 using core::site::Site;
 using core::site::Var;
 
+// A detour with the place where it keeps the function behind it: for the offline comparison, which leads the game's
+// entries through the detours itself.
+struct Lead {
+    const Site *site;
+    void *detour;
+    void **original;
+};
+
 } // namespace zeus

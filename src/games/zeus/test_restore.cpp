@@ -239,6 +239,8 @@
 #include "games/zeus/side_panel.h"
 #include "games/zeus/site.h"
 #include "games/zeus/language.h"
+#include "games/zeus/language_change.h"
+#include "../proxy/ddraw/language_change.h"
 #include "core/lang/pack.h"
 #include "games/zeus/smoke.h"
 #include "games/zeus/state_check.h"
@@ -402,7 +404,8 @@ LRESULT SendToGame(UINT m, WPARAM w, LPARAM)
 void SetKeyTranslator(KeyTranslator) {}
 void SetKeyStateFilter(KeyStateFilter) {}
 void AddActionKey(ActionKey *) {} // the pictures' keys (the scenarios ask through RequestCity / RequestMinimap)
-void SetModalInput(const ModalInput *) {} // games/zeus/game_menu: the pause menu's input (not under test here)
+const ModalInput *g_modalInput = nullptr; // games/zeus/game_menu: the windows' input
+void SetModalInput(const ModalInput *input) { g_modalInput = input; }
 } // namespace core::display
 
 namespace core::capture {
@@ -2632,7 +2635,10 @@ void KeyBindings()
     g_bannerLetter = 12;
     const char *const wide = lang(13, 2);
     accents::Must(g_bannerFont == 2 && std::strstr(wide, "'Space' key"), "the pause banner wider than its panel: one key");
-    Check(g_bannerFont == 0 && std::strstr(wide, "'Space' or 'P' key"), "keys: the pause banner: the English is not measured");
+    Check(g_bannerFont == 2 && std::strcmp(wide, "Game paused ('Space' key continues)") == 0,
+          "keys: the pause banner wider than its panel: one key, in English too");
+    g_bannerLetter = 14;
+    Check(std::strcmp(lang(13, 2), "Game paused") == 0, "keys: ... and none when that is too wide as well");
     g_bannerLetter = 7;
     BindKey("pause", "");
     accents::See("banner", lang(13, 2));
@@ -2659,6 +2665,9 @@ void *__fastcall FakeKeyedLoad(void *self, void *, const char *file, const void 
     g_keyedSelf = self;
     g_keyedFile = file;
     g_keyedNames = names;
+    DWORD *object = static_cast<DWORD *>(self); // something was loaded, for no names
+    object[1] = object[2] = 1;
+    object[3] = 0;
     return self;
 }
 
@@ -2697,7 +2706,7 @@ void LanguageFolder()
     PutFile(nl + "pack.ini", "[pack]\nformat = 1\nname = Nederlands\ngame = zeus\n");
     PutFile(nl + "Zeus_Text.eng", LangTextFile("Pauze", "Spel gepauzeerd \xe0 \xe8"));
     PutFile(nl + "Model\\Zeus eventmsg.txt", "PHRASE_fire \"Brand!\"\r\n");
-    core::lang::Setup(zeus::language::Files(), base, "nl-NL", nullptr);
+    core::lang::Setup(zeus::language::Files(), base, core::lang::kAuto, "nl-NL", nullptr);
     Check(core::lang::Current() == "nl", "language: the test folder chosen");
 
     int n = 0;
@@ -2712,7 +2721,7 @@ void LanguageFolder()
     Check(langLoad("Zeus_Editor_Text.eng", kEmpty) == 1 && std::strcmp(g_langText, "Zeus_Editor_Text.eng") == 0 &&
               g_langMessages == kEmpty,
           "language: entering the editor: its own file and the empty name as they are");
-    int object = 0;
+    DWORD object[5] = {};
     const int names = 0;
     Check(keyedLoad(&object, nullptr, "Model\\Zeus eventmsg.txt", &names) == &object && g_keyedSelf == &object &&
               g_keyedNames == &names && std::string(g_keyedFile) == nl + "Model\\Zeus eventmsg.txt",
@@ -2728,6 +2737,7 @@ void LanguageFolder()
     Check(g_langText == bad && std::strcmp(g_langMessages, "Zeus_MM.eng") == 0,
           "language: a fault: the game gets its own names");
     Check(LogContains("feature \"language folder (core/lang)\" switched off"), "language: ... the feature off");
+    Check(core::lang::Current() == "nl", "language: ... what the game has already stays, ours with it");
     langLoad("Zeus_Text.eng", "Zeus_MM.eng");
     Check(std::strcmp(g_langText, "Zeus_Text.eng") == 0, "language: ... and the game's files from then on");
 
@@ -2738,6 +2748,95 @@ void LanguageFolder()
     for (const std::string &dir : {nl + "Model", nl, base + "languages", base + "Model", base}) {
         RemoveDirectoryA(dir.c_str());
     }
+}
+
+// A fault before the game has loaded anything of the language: everything in English, ours too.
+void LanguageFolderFault()
+{
+    Thunk(0x50ada0, reinterpret_cast<const void *>(&FakeLangLoad));
+    Thunk(0x505770, reinterpret_cast<const void *>(&FakeKeyedLoad));
+    const std::string base = "test_restore_langfault_tmp\\", nl = base + "languages\\nl\\";
+    for (const std::string &d : {base, base + "languages", nl}) {
+        CreateDirectoryA(d.c_str(), nullptr);
+    }
+    PutFile(base + "Zeus_Text.eng", LangTextFile("Pause", "Game paused"));
+    PutFile(nl + "pack.ini", "[pack]\nformat = 1\nname = Nederlands\n");
+    PutFile(nl + "Zeus_Text.eng", LangTextFile("Pauze", "Spel gepauzeerd"));
+    core::lang::Setup(zeus::language::Files(), base, core::lang::kAuto, "nl-NL", nullptr);
+    Check(core::lang::Current() == "nl", "language, a fault at once: the test folder chosen");
+    int n = 0;
+    auto langLoad = reinterpret_cast<int(__cdecl *)(const char *, const char *)>(zeus::language::Detours(&n)[0].detour);
+    langLoad(reinterpret_cast<const char *>(16), "Zeus_MM.eng");
+    Check(core::lang::Current().empty(), "language, a fault at once: our texts in English, as the game's");
+    langLoad("Zeus_Text.eng", "Zeus_MM.eng");
+    Check(std::strcmp(g_langText, "Zeus_Text.eng") == 0, "language, a fault at once: the game's files");
+    for (const std::string &f : {nl + "pack.ini", nl + "Zeus_Text.eng", base + "Zeus_Text.eng"}) {
+        DeleteFileA(f.c_str());
+    }
+    for (const std::string &d : {nl, base + "languages", base}) {
+        RemoveDirectoryA(d.c_str());
+    }
+}
+
+// --- The language changed while the game runs (core/lang/change, games/zeus/language_change).
+int g_widthsMade = 0, g_buildWidthMade = 0, g_boxesClosed = 0;
+void __cdecl FakeMenuWidths()
+{
+    ++g_widthsMade;
+}
+std::string g_buildWidthIn; // the language the build submenus' width was measured in
+void __cdecl FakeBuildWidth()
+{
+    ++g_buildWidthMade;
+    g_buildWidthIn = core::lang::Current();
+}
+void __cdecl FakeBoxesReset()
+{
+    ++g_boxesClosed;
+}
+
+void LanguageRow()
+{
+    core_config_load(nullptr);
+    language_change::RunRow(zeus::language_change::TheGame(), &Check);
+    language_change::End();
+}
+
+void LanguageChange()
+{
+    Thunk(0x50ada0, reinterpret_cast<const void *>(&language_change::LangLoad));
+    Thunk(0x505770, reinterpret_cast<const void *>(&language_change::KeyedLoad));
+    int n = 0;
+    const zeus::Detour *detours = zeus::language::Detours(&n);
+    language_change::Detours d;
+    d.langLoad = reinterpret_cast<decltype(d.langLoad)>(detours[0].detour);
+    d.keyedLoad = reinterpret_cast<decltype(d.keyedLoad)>(detours[1].detour);
+    const core::lang::change::Game &game = zeus::language_change::TheGame();
+    language_change::Run(game, d, &Check, &LogContains);
+
+    // The game layer's own part: not while a question or a message is open; then the menus' widths, the boxes and the
+    // whole screen again.
+    Thunk(0x5127c0, reinterpret_cast<const void *>(&FakeMenuWidths));
+    Thunk(0x5127f0, reinterpret_cast<const void *>(&FakeBuildWidth));
+    Thunk(0x5233a0, reinterpret_cast<const void *>(&FakeBoxesReset));
+    language_change::Start(d, "english");
+    core::lang::change::AttachForTest(game, "test_language_change\\");
+    language_change::Choose("nl");
+    for (int screen : {0x54, 0x05}) {
+        At<unsigned char>(0xf2a6dd) = static_cast<unsigned char>(screen);
+        language_change::Loop();
+        Check(language_change::NotIn("en").empty() && g_widthsMade == 0 && g_buildWidthMade == 0,
+              screen == 0x54 ? "change: a question of the game is open: not yet" : "change: a message is open: not yet");
+    }
+    At<unsigned char>(0xf2a6dd) = 1;
+    At<char>(0xf2a6ce) = 0;
+    language_change::Loop();
+    Check(language_change::NotIn("nl").empty(), "change: closed: changed");
+    Check(g_widthsMade == 1 && g_boxesClosed == 1 && At<char>(0xf2a6ce) == 1,
+          "change: ... the menus' widths, the notice boxes, the whole screen");
+    Check(g_buildWidthMade == 1 && g_buildWidthIn == "nl", "change: ... the build submenus' width, in the new language");
+    language_change::RunWindow(&Check, &core::display::g_modalInput, &language_change::Loop);
+    language_change::End();
 }
 
 // --- The edition check of the accented letters (core/lang/glyphs CheckEdition with this game's English edition): the
@@ -3449,6 +3548,19 @@ void PutItem(DWORD at, short text, DWORD handler)
 
 // The Options and File menus (games/zeus/options_entry): our tables in the bars, our texts, the game's ON / OFF texts
 // for Autosave and Auto Defend, and an error that puts the game's tables back.
+int __cdecl FakeMenuWidth(int)
+{
+    return 1;
+}
+void *__fastcall NoImageGroup(void *, void *, int)
+{
+    return nullptr;
+}
+int __cdecl FakeLetterWidth(const char *text, int)
+{
+    return 8 * static_cast<int>(std::strlen(text));
+}
+
 void OptionsMenus()
 {
     namespace oe = zeus::options_entry;
@@ -3531,6 +3643,19 @@ void OptionsMenus()
           "menus: Autosave and Auto Defend: the text number in the game's own table");
     At<short>(0x5efd20 + 16 * 4 + 2) = 10; // the game's toggle writes OFF into its table
     Check(std::strcmp(oe::MenuText(2, 25, &FakeLangGI), "2,10") == 0, "menus: ... it follows the game's toggle");
+    // The drop-downs' widths: measured once for a language.
+    Thunk(0x512870, reinterpret_cast<const void *>(&FakeMenuWidth));
+    Thunk(0x507da0, reinterpret_cast<const void *>(&FakeLetterWidth));
+    Thunk(0x40fcf0, reinterpret_cast<const void *>(&NoImageGroup));
+    const auto before = core::lang::g_lookup.load();
+    const int options1 = oe::WidthForTest(2), file1 = oe::WidthForTest(1);
+    core::lang::g_lookup.store([](const core::lang::Str &) -> const char * { return "a text in another language, far wider"; });
+    Check(options1 > 1 && file1 > 1 && oe::WidthForTest(2) == options1 && oe::WidthForTest(1) == file1,
+          "menus: the drop-downs' widths are measured once");
+    oe::TextsChanged();
+    Check(oe::WidthForTest(2) > options1 && oe::WidthForTest(1) > file1, "menus: ... again in another language");
+    core::lang::g_lookup.store(before);
+    oe::TextsChanged();
     // An error in our texts (no game function to ask): the game's tables back, its texts from then on.
     Check(oe::MenuText(2, 25, nullptr) == nullptr && menu(0x5eff10).count == 7 &&
               menu(0x5eff10).items == menu(0x5eff40).items && menu(0x5eff00).count == 6 &&
@@ -8445,6 +8570,9 @@ const Scenario kScenarios[] = {
     {"debug_panel_list", &DebugPanelList},
     {"key_bindings_fault", &KeyBindingsFault},
     {"language_folder", &LanguageFolder},
+    {"language_folder_fault", &LanguageFolderFault},
+    {"language_change", &LanguageChange},
+    {"language_row", &LanguageRow},
     {"accented_letters", &AccentedLetters},
     {"letters_edition", &LettersEdition},
     {"overlay_keys", &OverlayKeys},
@@ -8559,7 +8687,7 @@ int main(int argc, char **argv)
         }
     }
     failed += accents::RunAgain({"options_menus", "setting_texts", "original_options", "difficulty_options", "display_dialog", "key_page", "key_bindings",
-                                 "esc_and_pause", "side_extras", "side_info", "notice_boxes", "save_refused"}, run);
+                                 "esc_and_pause", "side_extras", "side_info", "notice_boxes", "save_refused", "language_row"}, run);
     std::printf("RESULT: %s (%d scenario(s) failed)\n", failed ? "FAIL" : "PASS", failed);
     return failed ? 1 : 0;
 }

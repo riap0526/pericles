@@ -305,4 +305,19 @@ const Detour *Detours(int *count)
     return kDetours;
 }
 
+const Lead *Leads(int *count)
+{
+    static const Lead kLeads[] = {
+        {&kCreate, reinterpret_cast<void *>(&Create_detour), reinterpret_cast<void **>(&o_Create)},
+        {&kDelete, reinterpret_cast<void *>(&Delete_detour), reinterpret_cast<void **>(&o_Delete)},
+    };
+    *count = static_cast<int>(sizeof(kLeads) / sizeof(kLeads[0]));
+    return kLeads;
+}
+
+bool ExtraHolds()
+{
+    return core::diag::Enabled(g_extraFeature) && core::diag::Enabled(g_extraBackFeature);
+}
+
 } // namespace zeus::people_room

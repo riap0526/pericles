@@ -95,6 +95,14 @@ set(GAME_SOURCES
     src/games/zeus/reimpl/figure/company_orders.cpp
     src/games/zeus/reimpl/map/map_walks.cpp
     src/games/zeus/reimpl/map/resource_tiles.cpp
+    src/games/zeus/reimpl/map/enemy_routes.cpp
+    src/games/zeus/reimpl/map/route_mask.cpp
+    src/games/zeus/reimpl/building/market_supply.cpp
+    src/games/zeus/reimpl/building/goods_receivers.cpp
+    src/games/zeus/reimpl/city/industry_day.cpp
+    src/games/zeus/reimpl/building/monument_parts.cpp
+    src/games/zeus/reimpl/city/soldiers_count.cpp
+    src/games/zeus/reimpl/event/event_message_fill.cpp
     src/games/zeus/anim_clock.cpp
     src/games/zeus/diag.cpp
     src/games/zeus/state_check.cpp
@@ -120,6 +128,7 @@ set(GAME_SOURCES
     src/games/zeus/before_read.cpp
     src/games/zeus/keys.cpp
     src/games/zeus/language.cpp
+    src/games/zeus/language_change.cpp
     src/games/zeus/scroll_arrows.cpp
     src/games/zeus/painter.cpp
     src/games/zeus/game_menu.cpp
@@ -835,6 +844,120 @@ macro(game_add_tests)
     target_include_directories(test_resource_tiles PRIVATE src)
     target_link_options(test_resource_tiles PRIVATE -static)
     target_link_libraries(test_resource_tiles PRIVATE minhook)
+    # test_route_mask: who can walk on each tile of the map, on a copy of the game's address range with fake original
+    # callees, also with the building table moved and with more records (no game, no DLL).
+    add_executable(test_route_mask src/games/zeus/reimpl/map/test_route_mask.cpp
+        src/games/zeus/reimpl/map/route_mask.cpp src/games/zeus/reimpl/map/enemy_routes.cpp
+        src/games/zeus/reimpl/building/model_queries.cpp src/games/zeus/reimpl/adventure_queries.cpp
+        src/games/zeus/reimpl/building_queries.cpp src/games/zeus/reimpl/event_loop_helpers.cpp
+        src/games/zeus/reimpl/event_shared_helpers.cpp src/games/zeus/reimpl/figure_carriers.cpp
+        src/games/zeus/reimpl/figure_errands.cpp src/games/zeus/reimpl/figure_services.cpp
+        src/games/zeus/reimpl/figure_targets.cpp src/games/zeus/reimpl/storage_goods.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_route_mask PRIVATE src)
+    target_link_options(test_route_mask PRIVATE -static)
+    target_link_libraries(test_route_mask PRIVATE minhook)
+    # test_goods_receivers: who takes a good in the city and how much room its storages have, on a copy of the game's
+    # address range with fake original callees (no game, no DLL).
+    add_executable(test_goods_receivers src/games/zeus/reimpl/building/test_goods_receivers.cpp
+        src/games/zeus/reimpl/building/goods_receivers.cpp src/games/zeus/reimpl/agora_vendor.cpp
+        src/games/zeus/reimpl/building_queries.cpp src/games/zeus/reimpl/day_slot_helpers.cpp
+        src/games/zeus/reimpl/event_loop_helpers.cpp src/games/zeus/reimpl/event_shared_helpers.cpp
+        src/games/zeus/reimpl/figure_errands.cpp src/games/zeus/reimpl/figure_services.cpp
+        src/games/zeus/reimpl/goods_checks.cpp src/games/zeus/reimpl/storage_goods.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_goods_receivers PRIVATE src)
+    target_link_options(test_goods_receivers PRIVATE -static)
+    target_link_libraries(test_goods_receivers PRIVATE minhook)
+    # test_market_supply: where an agora's buyers go for more goods, on a copy of the game's address range with fake
+    # original callees, also with the building table and the candidates' tables moved and their rows longer (no game,
+    # no DLL).
+    add_executable(test_market_supply src/games/zeus/reimpl/building/test_market_supply.cpp
+        src/games/zeus/reimpl/building/market_supply.cpp src/games/zeus/reimpl/building/market_shortages.cpp
+        src/games/zeus/reimpl/agora_vendor.cpp src/games/zeus/reimpl/building_queries.cpp
+        src/games/zeus/reimpl/day_slot_helpers.cpp src/games/zeus/reimpl/event_loop_helpers.cpp
+        src/games/zeus/reimpl/event_shared_helpers.cpp src/games/zeus/reimpl/figure_errands.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/goods_checks.cpp
+        src/games/zeus/reimpl/route_flood.cpp src/games/zeus/reimpl/storage_goods.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_market_supply PRIVATE src)
+    target_link_options(test_market_supply PRIVATE -static)
+    target_link_libraries(test_market_supply PRIVATE minhook)
+    # test_event_message_fill: what an event asks of the city put into its message, a good nobody trades any more and
+    # a god's promised goods, on a copy of the game's address range with fake original callees (no game, no DLL).
+    add_executable(test_event_message_fill src/games/zeus/reimpl/event/test_event_message_fill.cpp
+        src/games/zeus/reimpl/event/event_message_fill.cpp src/games/zeus/reimpl/building/goods_receivers.cpp
+        src/games/zeus/reimpl/agora_vendor.cpp src/games/zeus/reimpl/building_queries.cpp
+        src/games/zeus/reimpl/day_slot_helpers.cpp src/games/zeus/reimpl/event_loop_helpers.cpp
+        src/games/zeus/reimpl/event_shared_helpers.cpp src/games/zeus/reimpl/figure_errands.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/goods_checks.cpp
+        src/games/zeus/reimpl/storage_goods.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_event_message_fill PRIVATE src)
+    target_link_options(test_event_message_fill PRIVATE -static)
+    target_link_libraries(test_event_message_fill PRIVATE minhook)
+    # test_industry_day: the day's count of the workplaces, the farms on fertile ground and the month's count of the goods
+    # on their way to each building, on a copy of the game's address range with fake original callees (no game, no DLL).
+    add_executable(test_industry_day src/games/zeus/reimpl/city/test_industry_day.cpp
+        src/games/zeus/reimpl/city/industry_day.cpp src/games/zeus/reimpl/goods_checks.cpp
+        src/games/zeus/reimpl/event_shared_helpers.cpp src/games/zeus/reimpl/event_loop_helpers.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/storage_goods.cpp
+        src/games/zeus/reimpl/building_queries.cpp src/games/zeus/reimpl/day_slot_helpers.cpp
+        src/games/zeus/reimpl/building_day.cpp src/games/zeus/reimpl/figure_errands.cpp
+        src/games/zeus/reimpl/figure_targets.cpp src/games/zeus/reimpl/figure_carriers.cpp
+        src/games/zeus/reimpl/agora_vendor.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_industry_day PRIVATE src)
+    target_link_options(test_industry_day PRIVATE -static)
+    target_link_libraries(test_industry_day PRIVATE minhook)
+    # test_monument_parts: the walk over the monuments every tick, a part's model, a sanctuary's entrance and its altar's
+    # road tile, on a copy of the game's address range with fake original callees (no game, no DLL).
+    add_executable(test_monument_parts src/games/zeus/reimpl/building/test_monument_parts.cpp
+        src/games/zeus/reimpl/building/monument_parts.cpp src/games/zeus/reimpl/building/model_queries.cpp
+        src/games/zeus/reimpl/building_queries.cpp src/games/zeus/reimpl/calc_direction.cpp
+        src/games/zeus/reimpl/event_loop_helpers.cpp src/games/zeus/reimpl/event_shared_helpers.cpp
+        src/games/zeus/reimpl/figure/figure_routes.cpp src/games/zeus/reimpl/figure/priest_altar.cpp
+        src/games/zeus/reimpl/figure_carriers.cpp src/games/zeus/reimpl/figure_errands.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/figure_targets.cpp
+        src/games/zeus/reimpl/legion_figure_jobs.cpp src/games/zeus/reimpl/storage_goods.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_monument_parts PRIVATE src)
+    target_link_options(test_monument_parts PRIVATE -static)
+    target_link_libraries(test_monument_parts PRIVATE minhook)
+    # test_soldiers_count: the companies of soldiers the houses can raise, on a copy of the game's address range with fake
+    # original callees (no game, no DLL).
+    add_executable(test_soldiers_count src/games/zeus/reimpl/city/test_soldiers_count.cpp
+        src/games/zeus/reimpl/city/soldiers_count.cpp src/games/zeus/reimpl/building_queries.cpp
+        src/games/zeus/reimpl/figure_services.cpp src/games/zeus/reimpl/house_day_jobs.cpp
+        src/games/zeus/reimpl/storage_goods.cpp ${ZEUS_MATCHED_OBJECTS}
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_soldiers_count PRIVATE src)
+    target_link_options(test_soldiers_count PRIVATE -static)
+    target_link_libraries(test_soldiers_count PRIVATE minhook)
+    # test_enemy_routes: the ways of an enemy army, the grid of them and the search over it, on a copy of the game's
+    # address range with fake original callees (no game, no DLL).
+    add_executable(test_enemy_routes src/games/zeus/reimpl/map/test_enemy_routes.cpp
+        src/games/zeus/reimpl/map/enemy_routes.cpp src/games/zeus/reimpl/building/model_queries.cpp
+        src/core/reimpl/reimpl.cpp src/core/hook/hook.cpp
+        src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp src/core/log.cpp src/core/platform/affinity.cpp
+        src/core/platform/exe_identity.cpp src/core/game.cpp src/core/ui/notice_text.cpp)
+    target_include_directories(test_enemy_routes PRIVATE src)
+    target_link_options(test_enemy_routes PRIVATE -static)
+    target_link_libraries(test_enemy_routes PRIVATE minhook)
     # test_map_walks: the terrain's desirability, a route flood and the nearest tile of a ring, on a copy of the game's address range with fake
     # original callees (no game, no DLL).
     add_executable(test_map_walks src/games/zeus/reimpl/map/test_map_walks.cpp
@@ -986,6 +1109,13 @@ macro(game_add_tests)
         src/games/zeus/reimpl/offline/offline_army_inputs.cpp
         src/games/zeus/reimpl/offline/offline_order_inputs.cpp
         src/games/zeus/reimpl/offline/offline_event_inputs.cpp
+        src/games/zeus/reimpl/offline/offline_enemy_inputs.cpp
+        src/games/zeus/reimpl/offline/offline_route_mask_inputs.cpp
+        src/games/zeus/reimpl/offline/offline_market_inputs.cpp
+        src/games/zeus/reimpl/offline/offline_receiver_inputs.cpp
+        src/games/zeus/reimpl/offline/offline_industry_inputs.cpp
+        src/games/zeus/reimpl/offline/offline_monument_inputs.cpp
+        src/games/zeus/reimpl/offline/offline_message_inputs.cpp
         src/core/reimpl/offline/offline.cpp src/core/reimpl/offline/code_map.cpp ${IMPORT_ARGS}
         src/core/reimpl/offline/self_test.cpp src/core/reimpl/reimpl.cpp
         src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/diag/trace.cpp src/core/diag/background.cpp
@@ -996,6 +1126,7 @@ macro(game_add_tests)
         # --larger: the move and the renumbering. After the DLL's objects: an inline function of core/hook/site.h they
         # do not inline is then theirs (the linker keeps the first copy), as without these.
         src/games/zeus/reimpl/offline/offline_city_inputs.cpp
+        src/games/zeus/reimpl/offline/offline_larger_hooks.cpp
         src/games/zeus/reimpl/offline_larger.cpp src/games/zeus/relocation.cpp src/games/zeus/larger_tables.cpp
         src/games/zeus/people_room.cpp src/core/sim/people_room.cpp src/games/zeus/limit_shift.cpp
         src/core/hook/relocate.cpp)
@@ -1109,7 +1240,7 @@ macro(game_add_tests)
         src/games/zeus/world_map.cpp
         src/games/zeus/intro.cpp
         src/games/zeus/keys.cpp src/core/input/keys.cpp
-        src/games/zeus/language.cpp src/core/lang/hooks.cpp src/core/lang/pack.cpp src/core/lang/eng_check.cpp src/core/lang/glyphs.cpp
+        src/games/zeus/language.cpp src/games/zeus/language_change.cpp src/core/lang/change.cpp src/core/lang/hooks.cpp src/core/lang/setting.cpp src/core/options/language_row.cpp src/core/lang/pack.cpp src/core/lang/eng_check.cpp src/core/lang/glyphs.cpp
         src/games/zeus/game_menu.cpp src/games/zeus/save_window.cpp src/games/zeus/painter.cpp src/core/options/pause_menu.cpp
         src/games/zeus/save_preview_host.cpp src/games/zeus/save_preview.cpp
         src/core/options/replay.cpp src/games/zeus/before_read.cpp

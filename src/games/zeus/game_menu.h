@@ -24,6 +24,8 @@ bool Escape(LPARAM lparam);
 
 // The pause menu is open (the game is paused and draws frames only).
 bool IsOpen();
+// Another language: the pause menu's texts again, open or not.
+void TextsChanged();
 
 // The game loop, before each pass while nothing of ours pauses it: a pending pause menu item. true: one was carried
 // out (the caller checks whether the pause menu is open again: a confirmation answered No).

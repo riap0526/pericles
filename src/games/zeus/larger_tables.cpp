@@ -335,4 +335,14 @@ const Detour *Detours(int *count)
     return kDetours;
 }
 
+const Lead *Leads(int *count)
+{
+    static const Lead kLeads[] = {
+        {&kRouteSlot, reinterpret_cast<void *>(&RouteSlot_detour), reinterpret_cast<void **>(&o_RouteSlot)},
+        {&kNearest, reinterpret_cast<void *>(&Nearest_detour), reinterpret_cast<void **>(&o_Nearest)},
+    };
+    *count = static_cast<int>(sizeof(kLeads) / sizeof(kLeads[0]));
+    return kLeads;
+}
+
 } // namespace zeus::larger_tables

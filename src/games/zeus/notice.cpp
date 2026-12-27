@@ -28,6 +28,8 @@ using zeus::Var;
 
 // city_warnings_draw 0x522ec0 (__cdecl, no arguments; game_frame 0x5137fa calls it every frame): draws the boxes and
 // clears those shown more than 15000 ms ago.
+// No arguments, ret: all five boxes empty, their places for this screen.
+const Site kReset{"centered_slots_reset", 0x5233a0, {0xa1, 0xb4, 0xa6, 0xf2, 0x00, 0x56, 0x05, 0x4c}};
 const Site kDraw{"city_warnings_draw", 0x522ec0, {0xa0, 0xdd, 0xa6, 0xf2, 0x00, 0x83, 0xec, 0x18}};
 // city_warning_show(id, arg, 0) 0x5231e0 (__cdecl, 3 arguments, ret; the callers add esp, 0xc): returns at once when
 // the warnings are off (warnings_on), on screen 0 or for id 0x12 in the editor; otherwise takes the first slot not in
@@ -84,6 +86,7 @@ Slot *SlotAt(int k)
     return At<Slot>(kSlots + k * kSlotSize);
 }
 
+bool g_resetKnown = true;   // kReset is the function we know
 int g_zoomSlot = -1;        // the box we made for the zoom (game thread)
 char g_zoomText[kTextSize]; // what that box holds (to tell it is still ours)
 
@@ -248,6 +251,15 @@ core::ui::notice::Game ZeusGame()
 
 } // namespace
 
+void CloseBoxes()
+{
+    using Void_fn = void(__cdecl *)();
+    if (g_resetKnown) {
+        Function<Void_fn>(kReset)();
+        g_zoomSlot = -1;
+    }
+}
+
 bool ShownOn(unsigned char screen)
 {
     return screen == 0x01 || screen == 0x12;
@@ -255,6 +267,7 @@ bool ShownOn(unsigned char screen)
 
 bool Attach()
 {
+    g_resetKnown = Matches(kReset);
     core::ui::notice::SetLogPrefix("zeus: notice"); // also on the caption line, when the boxes are not hooked
     const Site *sites[] = {&kDraw, &kShow, &kTextWidth, &kTextLength, &kTextCopy};
     for (const Site *s : sites) {

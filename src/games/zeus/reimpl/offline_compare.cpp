@@ -15,7 +15,8 @@ void SetNoticeFromFirstFrame(const char *, unsigned) {}
 } // namespace core::output
 namespace core::diag::autorun { // the script's side of the parameter scan
 void SetScanHooks(const ScanHooks &) {}
-// (The larger tables' game-side hooks, linked for --larger and never attached here.)
+// (The larger tables' game-side hooks are linked for --larger and never attached here; the comparison leads the game's
+// entries to four of them itself.)
 bool Requested()
 {
     return false;

@@ -5,6 +5,7 @@
 #include "core/lang/glyphs.h"
 #include "core/lang/hooks.h"
 #include "core/lang/pack.h"
+#include "core/lang/setting.h"
 
 namespace zeus::language {
 namespace {
@@ -142,6 +143,11 @@ const core::lang::glyphs::Game kGlyphGame{
                                 kEnglishTable}};
 
 } // namespace
+
+void RegisterSettings()
+{
+    core::lang::setting::Register(kGameFiles);
+}
 
 void Attach()
 {

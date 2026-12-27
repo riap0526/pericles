@@ -77,6 +77,13 @@
 #include "games/zeus/reimpl/offline_query_inputs.h"
 #include "games/zeus/reimpl/offline/offline_agora_inputs.h"
 #include "games/zeus/reimpl/offline/offline_army_inputs.h"
+#include "games/zeus/reimpl/offline/offline_enemy_inputs.h"
+#include "games/zeus/reimpl/offline/offline_route_mask_inputs.h"
+#include "games/zeus/reimpl/offline/offline_market_inputs.h"
+#include "games/zeus/reimpl/offline/offline_receiver_inputs.h"
+#include "games/zeus/reimpl/offline/offline_industry_inputs.h"
+#include "games/zeus/reimpl/offline/offline_monument_inputs.h"
+#include "games/zeus/reimpl/offline/offline_message_inputs.h"
 #include "games/zeus/reimpl/offline/offline_order_inputs.h"
 #include "games/zeus/reimpl/offline/offline_city_inputs.h"
 #include "games/zeus/reimpl/offline/offline_event_inputs.h"
@@ -7642,6 +7649,43 @@ const core::reimpl::offline::Inputs kInputs[] = {
     {"company_timers", OrderSyntheticOf<kOrderCompanies>, OrderRealOf<kOrderCompanies>},
     {"god_soldiers", OrderSyntheticOf<kOrderSoldiers>, OrderRealOf<kOrderSoldiers>},
     {"nibble_add", OrderSyntheticOf<kOrderNibble>, OrderRealOf<kOrderNibble>},
+    // The way of an enemy army over the map (offline_enemy_inputs.cpp).
+    {"enemy_flood", EnemyFloodSynthetic, EnemyFloodReal},
+    {"enemy_flood_call", EnemyFloodSynthetic, EnemyFloodReal},
+    {"enemy_grid", EnemyGridSynthetic, EnemyGridReal},
+    {"enemy_grid_all", EnemyGridAllSynthetic, EnemyGridAllReal},
+    {"enemy_grid_jump", EnemyGridAllSynthetic, EnemyGridAllReal},
+    // What an event asks of the city, a good nobody trades any more, a god's promised goods (offline_message_inputs.cpp).
+    {"event_msg_fill", MessageSyntheticOf<kMessageAsks>, MessageRealOf<kMessageAsks>},
+    {"trade_state_drop", MessageSyntheticOf<kMessageTrade>, MessageRealOf<kMessageTrade>},
+    {"god_goods", MessageSyntheticOf<kMessageGoods>, MessageRealOf<kMessageGoods>},
+    // The monuments' tick, a monument's parts, a sanctuary's entrance and altar, the companies the houses give
+    // (offline_monument_inputs.cpp).
+    {"monuments_tick", MonumentSyntheticOf<kMonumentTick>, MonumentRealOf<kMonumentTick>},
+    {"monument_5_6d", MonumentSyntheticOf<kMonumentModel>, MonumentRealOf<kMonumentModel>},
+    {"sanct_entrance", MonumentSyntheticOf<kMonumentEntrance>, MonumentRealOf<kMonumentEntrance>},
+    {"altar_road_tile", MonumentSyntheticOf<kMonumentAltar>, MonumentRealOf<kMonumentAltar>},
+    {"soldiers_count", MonumentSyntheticOf<kMonumentSoldiers>, MonumentRealOf<kMonumentSoldiers>},
+    // The day's count of the workplaces, the farms on fertile ground, the goods on their way to each building
+    // (offline_industry_inputs.cpp).
+    {"industry_day", IndustrySyntheticOf<kIndustryDay>, IndustryRealOf<kIndustryDay>},
+    {"farm_fertile", IndustrySyntheticOf<kIndustryFarm>, IndustryRealOf<kIndustryFarm>},
+    {"footprint_terrain", IndustrySyntheticOf<kIndustryTerrain>, IndustryRealOf<kIndustryTerrain>},
+    {"footprint_fertile", IndustrySyntheticOf<kIndustryFertile>, IndustryRealOf<kIndustryFertile>},
+    {"building_fertile", IndustrySyntheticOf<kIndustryGround>, IndustryRealOf<kIndustryGround>},
+    {"incoming_goods", IndustrySyntheticOf<kIndustryIncoming>, IndustryRealOf<kIndustryIncoming>},
+    // Who takes a storage's goods, and whether the storages have room (offline_receiver_inputs.cpp).
+    {"storage_send_find", TakerSyntheticOf<kTakerFind>, TakerRealOf<kTakerFind>},
+    {"goods_receiver", TakerSyntheticOf<kTakerAny>, TakerRealOf<kTakerAny>},
+    {"workshop_receiver", TakerSyntheticOf<kTakerWorkshop>, TakerRealOf<kTakerWorkshop>},
+    {"storage_can_send", TakerSyntheticOf<kTakerCanSend>, TakerRealOf<kTakerCanSend>},
+    {"storages_room", TakerSyntheticOf<kTakerRoom>, TakerRealOf<kTakerRoom>},
+    // Where a stall's buyer finds its goods (offline_market_inputs.cpp).
+    {"market_supply", MarketSupplySynthetic, MarketSupplyReal},
+    {"agora_main", AgoraMainSynthetic, AgoraMainReal},
+    // Who can walk on a tile (offline_route_mask_inputs.cpp).
+    {"route_mask", RouteMaskSynthetic, RouteMaskReal},
+    {"route_mask_all", RouteMaskAllSynthetic, RouteMaskAllReal},
 };
 const int kInputCount = static_cast<int>(sizeof kInputs / sizeof kInputs[0]);
 
@@ -7717,6 +7761,19 @@ const core::reimpl::offline::CalleeArgs kCalleeArgs[] = {
     {"sound_stub", 1},                // 0x5a3d00; 4 after it (0x4de5ca)
     // 0x569610: no arguments; its caller sets ecx to 0xfe6a58 (0x4865b0), written before it is read (0x569622).
     {"wage_level_nearest", 0, core::reimpl::offline::CalleeThis::kNotRead},
+    // 0x546530 and 0x5463b0 (building): ret 4; both hand ecx on to 0x53c200, which reads it (0x53c201).
+    {"model_says_9c", 1, core::reimpl::offline::CalleeThis::kCompared},
+    {"model_says_8c", 1, core::reimpl::offline::CalleeThis::kCompared},
+    {"trade_city_any_3c", 2},  // 0x460e30 (good, flag); 8 after it (0x5bad45)
+    {"trade_city_any_18", 2},  // 0x460f10 (good, flag); 8 after it (0x5bad64)
+    {"storages_add_goods", 4}, // 0x489230 (good, loads, flag, flag); 0x10 after it (0x488a73, 0x4e6829)
+    // 0x534d60 (building): ret 4 (0x534f3c); this is read (0x534d6a) and handed on.
+    {"pyramid_lifts_update", 1, core::reimpl::offline::CalleeThis::kCompared},
+    // 0x546570 (building): ret 4 (0x54658d); ecx is handed on to 0x53c200, which reads it (0x53c201).
+    {"model_is_entrance", 1, core::reimpl::offline::CalleeThis::kCompared},
+    {"palace_road_tile", 0}, // 0x4a3d40: no arguments; ecx is written before it is read (0x4a3d43)
+    {"goods_not_needed", 1}, // 0x4873f0 (building); 4 after it (0x48ac19, 0x5b44d6)
+    {"building_count_stocks", 1}, // 0x40f630 (building): cdecl, reads [esp+4] only, ecx is written first
 };
 const int kCalleeArgCount = static_cast<int>(sizeof kCalleeArgs / sizeof kCalleeArgs[0]);
 
@@ -7846,6 +7903,10 @@ const core::reimpl::offline::ThisObjects kObjectRows[] = {
     // The harvest's two: the same object as orchard_flag's; the second only hands this on.
     {"harvest_months", 0xdb68aa, 0, 1},
     {"harvest_mark", 0xdb68aa, 0, 1},
+    {"event_msg_fill", 0x9173f4, 124, 150}, // an event, as 0x474500's (the same three callers, whose own callers are not all read, and 0x4757b0's result)
+    {"god_goods", 0xef5dd8, 52, 14},        // the one call site 0x4e6b53: from 0xef5dd8 to 0xef60b0 in steps of 52
+    {"monuments_tick", 0xfe5100, 0, 1}, // the models' manager: its one call site 0x513b25
+    {"soldiers_count", 0xfe6a58, 0, 1}, // the city: its one call site 0x4838e2 (set at 0x4838d3)
 };
 // A message, 60 bytes: 0x47581c and nine more give a record of the messages' list, 0x5219d2 may give one of its
 // caller's. Of the message only the word at +0x28 is read.
@@ -7933,6 +7994,15 @@ const core::reimpl::offline::BufferArg kBufferRows[] = {
     {"soldier_next_bld", 1, 4, BufferBytesFill},
     {"soldier_next_bld", 2, 4, BufferBytesFill},
     {"soldier_next_bld", 3, 4, BufferBytesFill},
+    // event_msg_fill (0x4745e0): a message content, 42 bytes: a local of three callers' frames, or one in the messages'
+    // list (0xfd3848 + 60 * n, declared; not made here); written up to +0x17, and +0x16 read back after it is written.
+    {"event_msg_fill", 0, kMessageContentBytes, MessageContentFill},
+    // altar_road_tile (0x4ea450): x and y, dwords of its callers' frames, only written (0x4ea47c, 0x4ea486).
+    {"altar_road_tile", 1, 4, BufferBytesFill, true},
+    {"altar_road_tile", 2, 4, BufferBytesFill, true},
+    // market_supply (0x40ead0): the five numbers its callers leave empty, and their byte "the distances are there".
+    {"market_supply", 2, 20, BufferBytesFill},
+    {"market_supply", 3, 1, MarketFloodedFill},
 };
 
 } // namespace
@@ -8079,9 +8149,27 @@ constexpr core::reimpl::offline::PairedValue kTerrainContextRows[] = {
     {0x637098, 0x637098}, {0x11, 0x11}, kMinusOneCell, {0, 0}, // 0x4a028e, 0x4a03a6
     {0x634fc0, 0x634fc0}, {0x30, 0x30}, kByteCell,     {0, 0}, // 0x520872
 };
+// enemy_flood (0x502ee0): the target and the limit come only as the three call sites give them.
+constexpr core::reimpl::offline::PairedValue kEnemyFloodRows[] = {
+    {-2, -2}, {-2, -2}, {100000, 100000},   // 0x5001c7
+    {-1, -1}, {-1, -1}, {600, 600},         // 0x502913
+    {0, 225}, {0, 225}, {100000, 100000},   // 0x58bbfe, from 0x4d8430 and 0x4e28f9: taken to be a tile of the map (not checked there)
+};
+// market_supply (0x40ead0): the goods of one mode only. 0x40a701 takes both from a row of 0x5e8578 (its last row is also
+// 0x5e86b0's): the low byte of the mode is the row's +0x18, its upper bytes are the slot's (0x40a6ea .. 0x40a6ff), which
+// are 0; 0x495cb3 and 0x56f524 push 2 and 0xf.
+constexpr core::reimpl::offline::PairedValue kMarketSupplyRows[] = {
+    {0, 0}, {0, 0},     // 0x40a701
+    {1, 1}, {8, 0xb},   // 0x40a701: 0xa, 9, 8, 0xb
+    {2, 2}, {0xf, 0xf}, // 0x40a701, 0x495cb3, 0x56f524
+};
 const core::reimpl::offline::PairedArgs kPairedArgRows[] = {
+    {"market_supply", {1, 4}, 2, kMarketSupplyRows,
+     static_cast<int>(sizeof kMarketSupplyRows / sizeof kMarketSupplyRows[0] / 2)},
     {"terrain_img_ctx", {0, 1, 2, 3}, 4, kTerrainContextRows,
      static_cast<int>(sizeof kTerrainContextRows / sizeof kTerrainContextRows[0] / 4)},
+    {"enemy_flood", {2, 3, 5}, 3, kEnemyFloodRows,
+     static_cast<int>(sizeof kEnemyFloodRows / sizeof kEnemyFloodRows[0] / 3)},
 };
 
 // The event searches (0x46d3e0, 0x46d520, 0x46d480) are called in loops: first with 0, then with the event the previous call
@@ -8109,6 +8197,16 @@ const core::reimpl::offline::CallSite kSlotTileIndexSites[] = {
 const core::reimpl::offline::CallSite kFindInCornerSites[] = {
     {0x4a85e4, "push 0 at 0x4a85da (argument 4) and at 0x4a85d8 (argument 5); only the four before them are pushed after"},
 };
+// footprint_terrain (0x4aa4f0), footprint_fertile (0x4aa5a0): the table of a square's tiles (0x5f1560) has 6 rows of 6;
+// a wider or higher square reads past them. Every call gives 3 and 3.
+const core::reimpl::offline::CallSite kFootprintTerrainSites[] = {
+    {0x4aa5b9, "0x4aa5a0 hands its own width and height on (0x4aa5a4, 0x4aa5a0; pushed at 0x4aa5b6, 0x4aa5b1); its one "
+               "call (0x4aa5f7) pushes 3 and 3 (0x4aa5d6, 0x4aa5d4)"},
+    {0x4aa629, "push 3 at 0x4aa608 (width) and at 0x4aa606 (height)"},
+};
+const core::reimpl::offline::CallSite kFootprintFertileSites[] = {
+    {0x4aa5f7, "push 3 at 0x4aa5d6 (width) and at 0x4aa5d4 (height)"},
+};
 const core::reimpl::offline::ArgRange kArgRangeRows[] = {
     {"bld_slot_tile", 6, 0, 3, kSlotTileIndexSites,
      static_cast<int>(sizeof kSlotTileIndexSites / sizeof kSlotTileIndexSites[0])},
@@ -8116,6 +8214,10 @@ const core::reimpl::offline::ArgRange kArgRangeRows[] = {
      static_cast<int>(sizeof kFindInCornerSites / sizeof kFindInCornerSites[0]), true},
     {"res_find_in", 5, 0, 0, kFindInCornerSites,
      static_cast<int>(sizeof kFindInCornerSites / sizeof kFindInCornerSites[0]), true},
+    {"footprint_terrain", 2, 0, 6, kFootprintTerrainSites, 2},
+    {"footprint_terrain", 3, 0, 6, kFootprintTerrainSites, 2},
+    {"footprint_fertile", 2, 0, 6, kFootprintFertileSites, 1},
+    {"footprint_fertile", 3, 0, 6, kFootprintFertileSites, 1},
 };
 
 } // namespace

@@ -5,6 +5,7 @@
 #include "core/options/hotkeys_page.h"
 #include "core/options/menu_text.h"
 #include "core/options/options_host.h"
+#include "core/options/language_row.h"
 #include "core/options/setting_rows.h"
 #include "core/options/updates.h"
 #include "core/ui/hotkey.h"
@@ -61,6 +62,10 @@ std::vector<co::Page> BuildPages()
     co::Page general = NewPage(Str{"options.page.general", "General"});
     {
         co::Category c = NewCategory(Str{"options.category.general", "General"});
+        if (core::options::language_row::Offered()) {
+            Add(c.rows, "ui", "language");
+            core::options::language_row::Names(c.rows);
+        }
         Add(c.rows, "ui", "intro_movie");
         Add(c.rows, "ui", "info_window");
         Add(c.rows, "ui", "minimap_picture_scale");

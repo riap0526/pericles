@@ -17,6 +17,9 @@ namespace zeus::options_entry {
 // (the screenshots). False (logged): the game's menus stay as they are.
 bool Attach();
 
+// Another language: the drop-downs' widths are measured again the next time one opens.
+void TextsChanged();
+
 // lang_get_string's detour (games/zeus/keys) asks this first: our text for (group, index), or nullptr (the game's).
 // original: the game's lang_get_string (Autosave and Auto Defend show the game's own ON / OFF texts).
 const char *MenuText(int group, int index, const char *(__cdecl *original)(int group, int index));
@@ -24,5 +27,6 @@ const char *MenuText(int group, int index, const char *(__cdecl *original)(int g
 // Offline tests only (src/games/zeus/test_restore.cpp): our tables in without the checks, the hook and the main menu's
 // patch (the bars and tables are the test's, at the game's addresses).
 void AttachForTest(bool shots, bool pauseMenu);
+int WidthForTest(int group); // the drop-down's width in tiles, as the game asks for it
 
 } // namespace zeus::options_entry

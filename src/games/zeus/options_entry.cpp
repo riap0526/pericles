@@ -440,6 +440,11 @@ void FileIn()
 
 } // namespace
 
+void TextsChanged()
+{
+    g_optionsWidth = g_fileWidth = 0;
+}
+
 bool Attach()
 {
     // The game's own fault, fixed whether our menus are in or not.
@@ -486,6 +491,11 @@ const char *MenuText(int group, int index, const char *(__cdecl *original)(int g
         return nullptr;
     }
     return c.result;
+}
+
+int WidthForTest(int group)
+{
+    return Width_detour(group);
 }
 
 void AttachForTest(bool shots, bool pauseMenu)

@@ -60,6 +60,14 @@
 #include "games/zeus/reimpl/figure/walker_orders.h"
 #include "games/zeus/reimpl/figure/company_orders.h"
 #include "games/zeus/reimpl/figure/monster_fight.h"
+#include "games/zeus/reimpl/map/enemy_routes.h"
+#include "games/zeus/reimpl/map/route_mask.h"
+#include "games/zeus/reimpl/building/market_supply.h"
+#include "games/zeus/reimpl/building/goods_receivers.h"
+#include "games/zeus/reimpl/city/industry_day.h"
+#include "games/zeus/reimpl/city/soldiers_count.h"
+#include "games/zeus/reimpl/building/monument_parts.h"
+#include "games/zeus/reimpl/event/event_message_fill.h"
 #include "games/zeus/reimpl/map/map_walks.h"
 #include "games/zeus/reimpl/map/resource_tiles.h"
 #include "games/zeus/reimpl/building/harvest.h"
@@ -280,7 +288,23 @@
         &::zeus::reimpl::kFindFreeKind33, &::zeus::reimpl::kWalkerAcceptsBuilding, \
         &::zeus::reimpl::kHunterGoOwnedAnimal, &::zeus::reimpl::kHunterGoReadyAnimal, \
         &::zeus::reimpl::kFigureGoHomeWithAction, &::zeus::reimpl::kCompaniesTimersUpdate, \
-        &::zeus::reimpl::kGodTurnSoldiersBack, &::zeus::reimpl::kFigureNibbleAdd
+        &::zeus::reimpl::kGodTurnSoldiersBack, &::zeus::reimpl::kFigureNibbleAdd, \
+        &::zeus::reimpl::kEnemyRouteFlood, &::zeus::reimpl::kEnemyRouteFloodCall, \
+        &::zeus::reimpl::kEnemyRouteGridUpdate, &::zeus::reimpl::kEnemyRouteGridRebuild, \
+        &::zeus::reimpl::kEnemyRouteGridRebuildJump, \
+        &::zeus::reimpl::kEventMessageFill, \
+        &::zeus::reimpl::kResourceTradeStateDrop, &::zeus::reimpl::kGodDeliverPendingGoods, \
+        &::zeus::reimpl::kMonumentsTick, &::zeus::reimpl::kMonumentPartIs5Or6d, \
+        &::zeus::reimpl::kSanctuaryEntrancePart, &::zeus::reimpl::kSanctuaryAltarRoadTile, \
+        &::zeus::reimpl::kCitySoldiersCount, \
+        &::zeus::reimpl::kIndustryDayCount, &::zeus::reimpl::kFarmOnFertileGround, \
+        &::zeus::reimpl::kFootprintHasTerrain, &::zeus::reimpl::kFootprintIsFertile, \
+        &::zeus::reimpl::kBuildingOnFertileGround, &::zeus::reimpl::kIncomingGoodsCount, \
+        &::zeus::reimpl::kStorageFindGoodToSend, &::zeus::reimpl::kGoodsReceiverExists, \
+        &::zeus::reimpl::kWorkshopReceiverExists, &::zeus::reimpl::kStorageCanSendGood, \
+        &::zeus::reimpl::kStoragesRoomForGood, \
+        &::zeus::reimpl::kMarketFindSupply, &::zeus::reimpl::kAgoraMainOf, \
+        &::zeus::reimpl::kRouteMaskUpdate, &::zeus::reimpl::kRouteMaskRebuild
 
 // The matched functions (matched/) are in this build only with ZEUS_MATCHED: ddraw.dll when the build option is on,
 // the offline comparison always.

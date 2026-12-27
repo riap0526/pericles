@@ -170,6 +170,14 @@
 #   test_market_shortages the same for the goods a market's vendors are short of and a monument's flags of the goods it got (no DLL)
 #   test_agora_targets the same for the two agoras' targets for a walker (no DLL)
 #   test_resource_tiles the same for the nearest tile with a resource by the way to it (no DLL)
+#   test_route_mask the same for who can walk on each tile of the map (no DLL)
+#   test_goods_receivers the same for who takes a good in the city and how much room its storages have (no DLL)
+#   test_market_supply the same for where an agora's buyers go for more goods (no DLL)
+#   test_event_message_fill the same for what an event asks of the city in its message, a good nobody trades any more and a god's promised goods (no DLL)
+#   test_industry_day the same for the day's count of the workplaces, the farms on fertile ground and the goods on their way to each building (no DLL)
+#   test_soldiers_count the same for the companies of soldiers the houses can raise (no DLL)
+#   test_monument_parts the same for the walk over the monuments, a part's model, a sanctuary's entrance and its altar's road tile (no DLL)
+#   test_enemy_routes the same for the ways of an enemy army, their grid and the search over it (no DLL)
 #   test_map_walks the same for the terrain's desirability, a route flood and the nearest tile of a ring (no DLL)
 #   test_army_recount the same for the recount of the companies and their spirit when a man is lost (no DLL)
 #   test_attack_and_fight the same for the building a soldier attacks next, the monsters' numbers and the end of a fight (no DLL)
@@ -243,6 +251,14 @@ Run 'test_monument_goals' 'emulated' @()
 Run 'test_market_shortages' 'emulated' @()
 Run 'test_agora_targets' 'emulated' @()
 Run 'test_resource_tiles' 'emulated' @()
+Run 'test_route_mask' 'emulated' @()
+Run 'test_goods_receivers' 'emulated' @()
+Run 'test_market_supply' 'emulated' @()
+Run 'test_event_message_fill' 'emulated' @()
+Run 'test_industry_day' 'emulated' @()
+Run 'test_soldiers_count' 'emulated' @()
+Run 'test_monument_parts' 'emulated' @()
+Run 'test_enemy_routes' 'emulated' @()
 Run 'test_map_walks' 'emulated' @()
 Run 'test_army_recount' 'emulated' @()
 Run 'test_attack_and_fight' 'emulated' @()
@@ -263,6 +279,8 @@ if (-not ($zeusExe -and (Test-Path $zeusExe))) { $script:notRun += "offline_comp
 else {
     "  the game's exe: $zeusExe"
     Run 'offline_compare' 'emulated' @('--exe', (Resolve-Path $zeusExe).Path)
+    # The hooks the larger tables put in front of the game's functions, each with itself: twice from the same state.
+    Run 'offline_compare' 'emulated' @('--exe', (Resolve-Path $zeusExe).Path, '--larger', '--larger-hooks')
 }
 # Moving the limit tables: the mechanism always; the list on the player's own Zeus.exe 2.1.4.0 when -GamePath has it.
 if ($zeusExe -and (Test-Path $zeusExe)) { Run 'test_relocation' 'emulated' @('--exe', (Resolve-Path $zeusExe).Path) }

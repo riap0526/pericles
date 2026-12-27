@@ -196,6 +196,20 @@ const HeapUse kHeapUseRows[] = {
     // The altar among a sanctuary's parts: 0x546550 takes each part's model from the layout (0x53c200).
     {"altar_part", "monument_layouts"},     {"altar_reserve", "monument_layouts"},
     {"altar_wait", "monument_layouts"},     {"altar_release", "monument_layouts"},
+    // The ways over a monument: 0x546530 and 0x5463b0 ask the model of the part.
+    {"enemy_grid", "monument_layouts"},     {"enemy_grid_all", "monument_layouts"},
+    {"enemy_grid_jump", "monument_layouts"},
+    // Who can walk on a tile: the group table of image pack 5, the tile's small object, the monument part's model.
+    {"route_mask", "image_packs"},      {"route_mask", "tile_objects"},
+    {"route_mask", "monument_layouts"}, {"route_mask_all", "image_packs"},
+    {"route_mask_all", "tile_objects"}, {"route_mask_all", "monument_layouts"},
+    // The small objects on the map's tiles, read by 0x4aa4f0 for fertile ground.
+    {"industry_day", "tile_objects"},      {"farm_fertile", "tile_objects"},
+    {"footprint_terrain", "tile_objects"}, {"footprint_fertile", "tile_objects"},
+    {"building_fertile", "tile_objects"},
+    {"monuments_tick", "monument_layouts"}, {"monument_5_6d", "monument_layouts"},
+    {"sanct_entrance", "monument_layouts"}, {"altar_road_tile", "monument_layouts"},
+    {"soldiers_count", "monument_layouts"},
 };
 
 } // namespace

@@ -75,5 +75,7 @@ void SetStoreForTest(void *next, void *skip);
 void SetLoadForTest(void *next);
 void SetRowForTest(void *next, void *refused);
 const Detour *Detours(int *count);
+// The hooks of figure_route_slot and of the routing to the nearest of many, for the offline comparison.
+const Lead *Leads(int *count);
 
 } // namespace zeus::larger_tables

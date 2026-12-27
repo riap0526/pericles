@@ -126,7 +126,17 @@
     &::zeus::reimpl::kWalkerAcceptsBuilding, &::zeus::reimpl::kHunterGoOwnedAnimal,                                    \
     &::zeus::reimpl::kHunterGoReadyAnimal, &::zeus::reimpl::kFigureGoHomeWithAction,                                   \
     &::zeus::reimpl::kCompaniesTimersUpdate, &::zeus::reimpl::kGodTurnSoldiersBack,                                    \
-    &::zeus::reimpl::kFigureNibbleAdd,
+    &::zeus::reimpl::kFigureNibbleAdd,                                                                                 \
+    &::zeus::reimpl::kEnemyRouteGridUpdate,                                                                            \
+    &::zeus::reimpl::kGodDeliverPendingGoods,                                                                          \
+    &::zeus::reimpl::kMonumentsTick, &::zeus::reimpl::kMonumentPartIs5Or6d, &::zeus::reimpl::kSanctuaryEntrancePart,   \
+    &::zeus::reimpl::kSanctuaryAltarRoadTile, &::zeus::reimpl::kCitySoldiersCount,                                     \
+    &::zeus::reimpl::kIndustryDayCount, &::zeus::reimpl::kFarmOnFertileGround,                                         \
+    &::zeus::reimpl::kBuildingOnFertileGround, &::zeus::reimpl::kIncomingGoodsCount,                                   \
+    &::zeus::reimpl::kStorageFindGoodToSend, &::zeus::reimpl::kGoodsReceiverExists,                                    \
+    &::zeus::reimpl::kWorkshopReceiverExists, &::zeus::reimpl::kStorageCanSendGood,                                    \
+    &::zeus::reimpl::kMarketFindSupply, &::zeus::reimpl::kAgoraMainOf,                                                 \
+    &::zeus::reimpl::kRouteMaskUpdate,
 
 // They read or write a table that moves, but no number of theirs passes the game's own count: the companies' table,
 // which gets no more records, or record 0 of the figures. Each takes the table's place where it uses it, and was
@@ -207,7 +217,12 @@
     &::zeus::reimpl::kEventCityAttitudeClass, &::zeus::reimpl::kEventFillMessage, &::zeus::reimpl::kEventMessageTitle, \
     &::zeus::reimpl::kEventMessageFirst, &::zeus::reimpl::kMonumentKindHasVariant,                                     \
     &::zeus::reimpl::kTileNeighborsGrowthAtMost, &::zeus::reimpl::kBuildingTypeIsAgora,                                \
-    &::zeus::reimpl::kNbrSameHeight,
+    &::zeus::reimpl::kNbrSameHeight, &::zeus::reimpl::kEnemyRouteFlood, &::zeus::reimpl::kEnemyRouteFloodCall,         \
+    &::zeus::reimpl::kEnemyRouteGridRebuild, &::zeus::reimpl::kEnemyRouteGridRebuildJump,                              \
+    &::zeus::reimpl::kEventMessageFill, &::zeus::reimpl::kResourceTradeStateDrop,                                      \
+    &::zeus::reimpl::kFootprintHasTerrain, &::zeus::reimpl::kFootprintIsFertile,                                       \
+    &::zeus::reimpl::kStoragesRoomForGood,                                                                             \
+    &::zeus::reimpl::kRouteMaskRebuild,
 
 // The matched functions (matched/), in the builds that have them (replaced_list.h).
 #if defined(ZEUS_MATCHED)

@@ -62,5 +62,8 @@ long ExtraNumbers();
 bool ChooseForTest(bool automatic);
 
 const Detour *Detours(int *count);
+// The hooks AttachExtra installs, for the offline comparison; and whether both of their features are still on.
+const Lead *Leads(int *count);
+bool ExtraHolds();
 
 } // namespace zeus::people_room

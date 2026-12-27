@@ -22,6 +22,7 @@
 #include "games/zeus/intro.h"
 #include "games/zeus/keys.h"
 #include "games/zeus/language.h"
+#include "games/zeus/language_change.h"
 #include "games/zeus/autosave.h"
 #include "games/zeus/message_list.h"
 #include "games/zeus/people_room.h"
@@ -157,6 +158,7 @@ extern "C" void zeus_register_settings(void)
     zeus::keys::RegisterSettings();  // [keys], one setting per action
     zeus::side_panel::RegisterSettings(); // [ui] side_panel
     core::ui::side_extras::RegisterSettings(); // [ui] side_extras
+    zeus::language::RegisterSettings(); // [ui] language
     // The settings file this version ships: an older file gets its descriptions.
     core::settings::SetTemplate(zeus::kIniTemplate);
 }
@@ -179,6 +181,7 @@ extern "C" void zeus_attach(void)
     core_log("zeus: Zeus.exe 2.1.4.0 recognized");
     // Before the C runtime's start, which loads the event messages.
     zeus::language::Attach(); // languages\<code>\: the game's texts in another language
+    zeus::language_change::Attach(); // ... and the player choosing one while the game runs
     if (core_hook_install(kDebugLog.name, reinterpret_cast<void *>(kDebugLog.address),
                           reinterpret_cast<void *>(&DebugLog_detour), reinterpret_cast<void **>(&o_DebugLog))) {
         core_log("zeus: the game's own log messages go to this log (\"zeus: game: ...\"; each text at most %d times)",

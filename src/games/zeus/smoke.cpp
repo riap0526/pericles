@@ -1,6 +1,7 @@
 #include "games/zeus/smoke.h"
 
 #include "core/capture/city_picture.h"
+#include "core/lang/setting.h"
 #include "core/log.h"
 #include "core/options/options_host.h"
 #include "core/options/save_host.h"
@@ -194,7 +195,7 @@ const char kActions[] =
     "win lose side_pause notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
     "message_kinds message_list display_options menu_logos "
     "preview_small preview_large preview_none colorblind_on colorblind_off save_load save_save save_delete box_ok box_yes_no "
-    "save_export_check replay replay_menu options_next pause_menu";
+    "save_export_check replay replay_menu options_next pause_menu language_next";
 
 bool Action(const char *name, char *why, int size)
 {
@@ -291,6 +292,14 @@ bool Action(const char *name, char *why, int size)
             return false;
         }
         return zeus::save_svx::ExportCheckRun(&core::options::save_host::ExportFile, why, size);
+    }
+    // The next language (core/lang/setting.h), as chosen in the options window; the windows open now stay open.
+    if (std::strcmp(name, "language_next") == 0) {
+        if (!core::lang::setting::NextForRun()) {
+            std::snprintf(why, size, "language_next: no language in the languages folder");
+            return false;
+        }
+        return true;
     }
     // Our windows one after another (core/options/options_host.h NextForRun), and the pause menu.
     if (std::strcmp(name, "options_next") == 0 || std::strcmp(name, "pause_menu") == 0) {
