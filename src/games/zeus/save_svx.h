@@ -50,6 +50,10 @@
 // at the adventure's screen (0x4fdf34). There, adventure_final (0x4fdef0) also counts a player's ".svx" files as saves.
 // Deleting a player deletes our files in the player's folder too, as the game deletes its "*.sav" there (0x5869df).
 //
+// A file whose own name the game cannot have (core/save/file_names, StandIn) is ours to read and write: the game gets
+//   its ".sav" as a copy, "<name>.sav.part", as it gets the game's save in a ".svx". Without our reader or writer such
+//   a file is not read, and nothing is saved under such a name.
+//
 // "/sg=<file>" on the command line: cmdline_parse (0x5c32e0) leaves a file out that is not there or is no ".sav". It
 // takes a ".svx" too, and a ".sav" of which only the ".svx" is there (0x5c338b, 0x5c33a8), while our reader is on.
 //
@@ -67,6 +71,9 @@
 namespace zeus::save_svx {
 
 using SaveWrite_fn = int(__cdecl *)(const char *, int);
+
+// As things are now, files known to the game by a name that stands for them are read and written.
+bool StandIns();
 
 // The places hooked or patched here have their known bytes (before anything moves).
 bool SitesMatch();

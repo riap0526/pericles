@@ -5,6 +5,7 @@
 #include "games/zeus/save_window.h"
 
 #include "core/diag/guard.h"
+#include "core/lang/originals.h"
 #include "core/log.h"
 #include "core/options/save_host.h"
 #include "core/ui/notice.h"
@@ -93,7 +94,10 @@ std::string CityName()
         const char *own = reinterpret_cast<const char *>(city + kCityOwnName);
         return std::string(own, strnlen(own, kOwnNameSize));
     }
-    const char *name = zeus::keys::GameText(21, city[kCityNameNumber]);
+    const char *name = core::lang::originals::Text(21, city[kCityNameNumber]);
+    if (!name) {
+        name = zeus::keys::GameText(21, city[kCityNameNumber]);
+    }
     return name ? name : "";
 }
 
@@ -297,7 +301,8 @@ bool Attach()
                                         &zeus::game_menu::AskSaveOver);
     static const sh::SaveGame kGame(zeus::game_menu::Pause(), &Folder, &CityName, &LastName, &Texts, &Confirm,
                                     co::save_files::ExtraLetters{kLetters, 1252}, co::Font::Title, &Frame, ".svx",
-                                    &zeus::save_svx::Classify, &zeus::save_svx::ChooseFile, &kExport, &Refused);
+                                    &zeus::save_svx::Classify, &zeus::save_svx::ChooseFile, &kExport,
+                                    &zeus::save_svx::StandIns, &Refused);
     sh::Attach(kGame);
     if (!Install(kLoad, &Load_detour, o_Load) || !Install(kSave, &Save_detour, o_Save) ||
         !Install(kDelete, &Delete_detour, o_Delete)) {
@@ -323,6 +328,11 @@ void MenuSave()
 void MenuDelete()
 {
     Function<Void_fn>(kDelete)();
+}
+
+std::string CityNameForTest()
+{
+    return CityName();
 }
 
 bool ConfirmForTest(co::SaveMode mode, const char *name)

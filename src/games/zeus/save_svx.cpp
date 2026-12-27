@@ -6,6 +6,7 @@
 #include "core/lang/strings.h"
 #include "core/log.h"
 #include "core/save/autosave.h"
+#include "core/save/file_names.h"
 #include "core/save/replace.h"
 #include "core/save/svx.h"
 #include "core/save/svx_files.h"
@@ -31,6 +32,8 @@ namespace rp = core::save::replace;
 namespace files = core::save::svx_files;
 namespace notice = core::ui::notice;
 using core::lang::Tr;
+using core::save::file_names::IsStandIn;
+using core::save::file_names::Unclear;
 
 const char (&kMark)[9] = zeus::save_preview::kLargerMark;
 const files::Pair kSaveNames{".sav", files::kSave};
@@ -825,7 +828,7 @@ int GameLoad(const char *path, int parent)
 int LoadWithoutUs(const char *path, int parent, const std::string &chosen, const char *why)
 {
     const std::string file = path && IsParent(path) ? ParentFile() : files::Pick(path ? path : "", chosen, kSaveNames);
-    if (MayBeOurs(file)) {
+    if (MayBeOurs(file) || Unclear(file) || (IsStandIn(file) && rp::Exists(file))) {
         LoadArgs a;
         a.path = file;
         a.refusal = Refusal::Restart;
@@ -833,6 +836,21 @@ int LoadWithoutUs(const char *path, int parent, const std::string &chosen, const
         return Refused(a);
     }
     return GameLoad(file.c_str(), parent);
+}
+
+// The game's own save under a name that stands for it: the game reads a copy.
+int LoadCopy(LoadArgs *a, int parent)
+{
+    const std::string part = a->path + ".part";
+    bool read = false;
+    if (!rp::Copy(a->path, part, kMostFile, &read, &a->why)) {
+        a->refusal = read ? Refusal::DiskFull : Refusal::InUse;
+        return Refused(*a);
+    }
+    const int r = GameLoad(part.c_str(), parent);
+    DeleteFileA(part.c_str());
+    core_log("larger saves: \"%s\" given to the game as a copy (it returned %d)", a->path.c_str(), r);
+    return r;
 }
 
 int Load(const char *path, int parent)
@@ -852,8 +870,13 @@ int Load(const char *path, int parent)
         g_pending = Pending{};
         return LoadWithoutUs(path, parent, chosen, "a fault while checking it");
     }
+    if (Unclear(a.path)) { // whichever file it is, it may not be the player's
+        a.refusal = Refusal::Restart;
+        a.why = "its name for the game is not that of one file only";
+        return Refused(a);
+    }
     if (!a.ours) {
-        return GameLoad(a.path.c_str(), parent);
+        return IsStandIn(a.path) && rp::Exists(a.path) ? LoadCopy(&a, parent) : GameLoad(a.path.c_str(), parent);
     }
     if (a.refusal != Refusal::None) {
         return Refused(a);
@@ -1026,11 +1049,13 @@ void __cdecl AdventureFinal_detour()
 void RemoveOursBody(void *p)
 {
     const std::string folder = std::string(static_cast<const char *>(p)) + "\\";
-    const files::Removed r = files::RemoveOurs(folder, {".svx", ".svx.tmp", ".svx.part", ".svc", ".svc.tmp"});
+    // Also what is left of the game's own: those whose names it could not have.
+    const files::Removed r = files::RemoveOurs(folder, {".svx", ".svx.tmp", ".svx.part", ".svx.part.tmp", ".sav",
+                                                        ".sav.tmp", ".sav.part", ".sav.part.tmp", ".svc", ".svc.tmp"});
     if (!r.deleted && !r.kept) {
         return;
     }
-    core_log("larger saves: the player's folder \"%s\" is deleted: %d file(s) of ours deleted%s", folder.c_str(),
+    core_log("larger saves: the player's folder \"%s\" is deleted: %d file(s) the game left deleted%s", folder.c_str(),
              r.deleted, r.kept ? ", some could not be" : "");
 }
 
@@ -1089,6 +1114,12 @@ bool GameTakesParent()
 
 int GameSave(const char *path, int parent, zeus::larger_tables::Fit ever)
 {
+    if (path && IsStandIn(path)) { // the game would write a file of that name
+        core_log("larger tables: \"%s\" was not saved: our writer is off after a fault, and the game cannot write a file of "
+                 "that file's own name", path);
+        NotSaved(path);
+        return 1;
+    }
     if (ever == zeus::larger_tables::Fit::Fits && (!TakesParent(parent) || GameTakesParent())) {
         const double start = rp::Now();
         const bool home = path && IsParent(path);
@@ -1416,6 +1447,11 @@ bool ReadSave(const std::string &path, Blocks *out)
 bool ReadParent(Blocks *out)
 {
     return !g_parentStale && ReadSave(ParentFile(), out);
+}
+
+bool StandIns()
+{
+    return g_reads && g_loads && g_writable && core::diag::Enabled(g_feature);
 }
 
 void Classify(const std::string &path, core::options::save_files::Entry *e)

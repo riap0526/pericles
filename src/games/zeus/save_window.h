@@ -18,7 +18,9 @@ void MenuLoad();
 void MenuSave();
 void MenuDelete();
 
-// For the offline test (src/games/zeus/test_restore.cpp): the hand-over to the game's dialog code.
+// For the offline test (src/games/zeus/test_restore.cpp): the city's name for a save, and the hand-over to the game's
+// dialog code.
+std::string CityNameForTest();
 bool ConfirmForTest(core::options::SaveMode mode, const char *name);
 bool RefusedForTest(std::string *why); // what the save window asks after it
 void ResumeForTest();                  // the hook of the adventure screen's "Resume Adventure" button

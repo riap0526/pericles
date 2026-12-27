@@ -20,6 +20,7 @@
 #include "core/capture/city_picture.h"
 #include "core/diag/guard.h"
 #include "core/display/city_strips.h"
+#include "core/lang/originals.h"
 #include "core/log.h"
 #include "core/scroll/picture.h"
 #include "games/zeus/limit_tables.h"
@@ -305,8 +306,9 @@ const unsigned char *CityName()
                                                static_cast<size_t>(c->index) * kCityStride;
                             c->text = city[kCityTextAt];
                             if (c->text != 0xff) {
+                                const char *name = core::lang::originals::Text(kCityNameGroup, c->text);
                                 c->name = reinterpret_cast<const unsigned char *>(
-                                    Function<LangGetString_fn>(kLangGetString)(kCityNameGroup, c->text));
+                                    name ? name : Function<LangGetString_fn>(kLangGetString)(kCityNameGroup, c->text));
                             }
                             else if (std::memchr(city + kCityNameAt, 0, kCityNameSize) != nullptr) {
                                 c->name = city + kCityNameAt;

@@ -3,6 +3,7 @@
 
 #include "core/diag/guard.h"
 #include "core/options/save_window.h"
+#include "core/save/file_names.h"
 #include "core/save/replace.h"
 #include "core/save/svx.h"
 #include "core/ui/notice.h"
@@ -240,14 +241,11 @@ int __cdecl RouteSlot(int, int *route)
 // file's name: the name it asks the game to save under ("" when the Save button does nothing).
 std::string SaveInWindow(const std::string &path, const std::string &name)
 {
-    core::options::save_files::Entry e;
-    e.name = name;
-    e.file = name + ".svx";
+    core::options::save_files::Entry e = core::options::save_files::Named(std::wstring(name.begin(), name.end()) + L".svx", 50);
     e.size = Get(path).size();
-    e.openable = true;
     save_svx::Classify(path, &e);
     core::options::SaveWindow w;
-    w.SetNameRules({}, 1252, 50);
+    w.SetNameRules({}, 1252, 50, 0);
     w.Open(core::options::SaveMode::Save, {e}, core::options::save_files::Order::Newest, name);
     w.Key(VK_RETURN, false);
     const core::options::SaveRequest r = w.Take();
@@ -356,6 +354,134 @@ bool NoLeftovers(const std::string &name)
         }
     }
     return true;
+}
+
+// Files whose own names the game cannot have: it knows each by a name that stands for it. Beside the one that is read and
+// written there is another whose name differs in one letter; it keeps its bytes.
+void OtherNames(Game2_fn save, Game2_fn load)
+{
+    namespace fn = core::save::file_names;
+    namespace notice = core::ui::notice;
+    const std::string dir = kDir;
+    const std::wstring at = fn::FromAnsi(dir), own = L"\u0e01\U0001f3db", second = L"\u0e02\U0001f3db";
+    const std::string in = fn::StandIn(dir, own), sav = dir + in + ".sav", larger = dir + in + ".svx",
+                      beside = dir + fn::StandIn(dir, second) + ".sav";
+    auto there = [&](const std::wstring &name) { return GetFileAttributesW((at + name).c_str()) != INVALID_FILE_ATTRIBUTES; };
+    const std::vector<unsigned char> other = GameCity(8);
+    Put(beside, other);
+    g_check(!in.empty() && there(second + L".sav") && save_svx::StandIns(), "names: a file the game cannot name beside another");
+
+    // Saved over a .sav of that name.
+    Fresh();
+    Put(sav, {1, 2, 3});
+    Told();
+    int r = save(sav.c_str(), 1);
+    g_check(r == 0 && there(own + L".svx") && !there(own + L".sav") && !there(fn::FromAnsi(in) + L".svx") &&
+                !there(fn::FromAnsi(in) + L".sav") && NoLeftovers(in) && Get(beside) == other,
+            "names: saved: the .svx has the file's own name, its .sav goes, the other file stays");
+    r = load(sav.c_str(), 0);
+    g_check(r == 0 && g_loaded == larger + ".part" && NoLeftovers(in), "names: the .svx read back");
+    const std::vector<unsigned char> good = Get(larger);
+    DeleteFileW((at + own + L".svx").c_str());
+
+    // The game's own .sav: a copy for the game.
+    const std::vector<unsigned char> games = GameCity(9);
+    Put(sav, games);
+    Fresh();
+    r = load(sav.c_str(), 0);
+    auto copyGone = [&] { return !rp::Exists(sav + ".part") && !rp::Exists(sav + ".part.tmp"); };
+    g_check(r == 0 && g_loaded == sav + ".part" && Building(kCityByte)[0] == 9 && copyGone() && Get(sav) == games && there(own + L".sav"),
+            "names: a .sav read by the game from a copy, which is gone after it; the file as it was");
+    for (rp::Step step : {rp::Step::Create, rp::Step::ReadBack, rp::Step::Replace}) {
+        Building(kCityByte)[0] = 0x77;
+        g_loaded.clear();
+        Told();
+        rp::SetFailForTest(step);
+        r = load(sav.c_str(), 0);
+        rp::SetFailForTest(rp::Step::None);
+        const std::string what = std::string("names: the copy fails at ") + rp::StepName(step) + ": not read, the city as it was, told";
+        g_check(r == 1 && g_loaded.empty() && Building(kCityByte)[0] == 0x77 && copyGone() &&
+                    Told() == notice::kSaveDiskFull.english, what.c_str());
+    }
+    {
+        const HANDLE held = CreateFileW((at + own + L".sav").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        g_loaded.clear();
+        Told();
+        r = load(sav.c_str(), 0);
+        CloseHandle(held);
+        g_check(r == 1 && g_loaded.empty() && Told() == notice::kSaveInUse.english, "names: ... open in another program: told so");
+    }
+
+    // A colony's: the parent city in it counts, as of any .sav, not the one of whatever was played before.
+    {
+        const int mission = *kMission;
+        const std::vector<unsigned char> home = GameCity(20);
+        std::vector<unsigned char> colony = GameCity(43);
+        colony.insert(colony.end(), home.begin(), home.end());
+        const std::vector<unsigned char> carried(home.begin(), home.begin() + std::min<size_t>(home.size(), 500000));
+        ClearHomes();
+        Fresh();
+        Building(kCityByte)[0] = 33;
+        *kMission = 1;
+        save(kGameHome, 0);
+        const bool before = rp::Exists(kOurHome) && HomeRead(load) == 33;
+        Put(sav, colony);
+        *kMission = 11;
+        Told();
+        r = load(sav.c_str(), 1);
+        const bool ok = before && r == 0 && g_loaded == sav + ".part" && Building(kCityByte)[0] == 43 && Get(kGameHome) == carried &&
+                        !rp::Exists(kOurHome) && Told().empty() && copyGone();
+        g_check(ok && HomeRead(load) == 20, "names: a colony's .sav: its own parent city counts, though the game read a copy");
+        *kMission = mission;
+        ClearHomes();
+        Put(sav, games);
+    }
+
+    // A file that has the name for the game as its own, come since: neither is read, nor given to the game.
+    Put(dir + "own.sav", games);
+    MoveFileA((dir + "own.sav").c_str(), sav.c_str());
+    g_loaded.clear();
+    Told();
+    r = load(sav.c_str(), 0);
+    g_check(there(fn::FromAnsi(in) + L".sav") && r == 1 && g_loaded.empty() && Told() == notice::kSaveRestart.english,
+            "names: a file has it as its own name since: not read, the game is not given it");
+    save_svx::SetReadsForTest(false);
+    r = load(sav.c_str(), 0);
+    g_check(r == 1 && g_loaded.empty() && Told() == notice::kSaveRestart.english, "names: ... nor with our reader off");
+    save_svx::SetReadsForTest(true);
+    DeleteFileA(sav.c_str());
+
+    // Our writer off after a fault: neither a file of the game's name for it, nor the city lost without a word.
+    Fresh();
+    rp::SetFailForTest(rp::Step::Fault);
+    save((dir + "x.sav").c_str(), 1);
+    rp::SetFailForTest(rp::Step::None);
+    Told();
+    g_saved.clear();
+    r = save(sav.c_str(), 1);
+    g_check(!save_svx::StandIns() && r == 1 && g_saved.empty() && Told() == notice::kGameNotSaved.english && Get(sav) == games &&
+                !there(fn::FromAnsi(in) + L".sav"), "names: our writer off: not saved under a name of ours, told so");
+    g_loaded.clear();
+    r = load(sav.c_str(), 0);
+    g_check(r == 1 && g_loaded.empty() && Told() == notice::kSaveRestart.english, "names: our reader off: not read, told to restart");
+    save_svx::SetOnForTest();
+    save_svx::SetReadsForTest(false);
+    g_check(!save_svx::StandIns(), "names: a hook our reader needs is missing: none are given");
+    save_svx::SetReadsForTest(true);
+
+    // The player deleted: what the game could not delete goes too.
+    const std::string folder = dir + "Someone\\";
+    CreateDirectoryA(folder.c_str(), nullptr);
+    for (const wchar_t *tail : {L".sav", L".svx"}) {
+        CloseHandle(CreateFileW((fn::FromAnsi(folder) + own + tail).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr));
+    }
+    Put(folder + in + ".sav.part", {1});
+    Put(folder + "b.sav.tmp", {1});
+    Put(folder + in + ".sav.part.tmp", {1});
+    g_check(save_svx::RemoveFolderForTest((dir + "Someone").c_str()) != 0, "names: deleting a player deletes these files too");
+    DeleteFileW((at + own + L".sav").c_str());
+    DeleteFileW((at + second + L".sav").c_str());
+    Told();
 }
 
 // Every way the parent city's file is written and read: which file there is after it, and which city the game gets.
@@ -1460,6 +1586,7 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     g_check(ok && routeSlot(5, &route) == 1 && larger_tables::Ever() == larger_tables::Fit::Larger,
             "svx: a route number past the game's makes the city larger, even when it is given back at once");
 
+    OtherNames(save, load);
     for (const char *name : {"c.sav", "c.svx"}) {
         DeleteFileA((dir + name).c_str());
     }

@@ -3059,6 +3059,20 @@ void LanguageRow()
     language_change::End();
 }
 
+int __cdecl PlayerCityThree()
+{
+    return 3;
+}
+void SetCityThree(int number, const char *own)
+{
+    unsigned char *city = reinterpret_cast<unsigned char *>(0x8fbac0 + 3 * 0x23c + zeus::g_imageShift);
+    std::memset(city, 0, 0x23c);
+    city[3] = own ? 0xff : static_cast<unsigned char>(number);
+    if (own) {
+        std::memcpy(city + 0x1f9, own, std::min<size_t>(std::strlen(own) + 1, 0x23c - 0x1f9));
+    }
+}
+
 void LanguageChange()
 {
     Thunk(0x50ada0, reinterpret_cast<const void *>(&language_change::LangLoad));
@@ -3093,6 +3107,14 @@ void LanguageChange()
           "change: ... the menus' widths, the notice boxes, the whole screen");
     Check(g_buildWidthMade == 1 && g_buildWidthIn == "nl", "change: ... the build submenus' width, in the new language");
     language_change::RunWindow(&Check, &core::display::g_modalInput, &language_change::Loop);
+    Thunk(0x4621e0, reinterpret_cast<const void *>(&PlayerCityThree));
+    Thunk(0x507bf0, reinterpret_cast<const void *>(&language_change::GameText));
+    zeus::keys::GameTextForTest();
+    language_change::RunNames(game, d,
+                              {&zeus::save_window::CityNameForTest, &SetCityThree,
+                               {{0x40992d, {0xe8, 0x2e, 0xe7, 0x0f, 0x00, 0x8b, 0x3d, 0x60}, 197, 1, "Olaf"}},
+                               0x508060, 0xf13a60, &zeus::language_change::Attach},
+                              &Check);
     language_change::End();
 }
 

@@ -1,6 +1,7 @@
 // See language_change.h.
 #include "games/zeus/language_change.h"
 
+#include "core/lang/originals.h"
 #include "core/log.h"
 #include "core/options/options_host.h"
 #include "core/options/save_host.h"
@@ -19,6 +20,11 @@ const Site kMenuWidths{"menu_popup_widths_init", 0x5127c0, {0x56, 0x57, 0x33, 0x
 // each line's button. The game calls it once, when it first asks where a part of the screen is (0x512780).
 const Site kBuildWidth{"build_submenu_width_init", 0x5127f0, {0x6a, 0x1c, 0xe8, 0x89, 0x00, 0x00, 0x00, 0x8b}};
 bool g_widthsKnown = true, g_buildWidthKnown = true; // they are the functions we know
+
+// In the function of a click on the list of names a player can take (0x409920): the call of lang_text_select 0x508060,
+// after which the text at 0xf13a60 is copied into the player's name.
+const Site kClickedName{"the call for a name taken from the list", 0x40992d, {0xe8, 0x2e, 0xe7, 0x0f, 0x00, 0x8b, 0x3d, 0x60}};
+constexpr DWORD kSelectedText = 0xf13a60;
 
 const Var<unsigned char> kGameScreen{0xf2a6dd};
 const Var<char> kRedraw{0xf2a6ce}; // screen_redraw
@@ -69,6 +75,7 @@ void Attach()
                  kBuildWidth.name, static_cast<unsigned long>(kBuildWidth.address));
     }
     core::lang::change::Attach(kGame);
+    core::lang::originals::AttachName(kClickedName, kSelectedText);
 }
 
 const core::lang::change::Game &TheGame()
