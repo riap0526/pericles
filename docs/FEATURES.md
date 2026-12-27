@@ -16,7 +16,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
   This covers every building and person, and changes nothing in `Zeus.exe`. An earlier community patch (2018) changed 70 bytes of `Zeus.exe` so that 20 kinds of people move on every simulation step: they no longer stall, but run faster than designed, and the buildings stay too fast.
 
-- **Any resolution.** The game runs at your screen's resolution divided by the display scale (100–250 % in 5 % steps, or *Auto*, which makes it 1080 pixels high on bigger screens, e.g. 1920×1080 on a 2560×1440 monitor). The side panel and top bar reach the edges of the screen, the city fills the rest, and dialogs are centered. Without Pericles, the game starts at its own 1024×768 as before.
+- **Any resolution.** The game runs at your screen's resolution divided by the display scale (100–300 % in 5 % steps, or *Auto*, which makes it 1080 pixels high on bigger screens, e.g. 1920×1080 on a 2560×1440 monitor). The smallest size is 1024×720. A scale that would make the game smaller is lowered to the largest one that fits: 150 % on a 1920×1080 screen, 200 % on 2560×1440 and 300 % on 3840×2160. From 720 to 767 pixels high, the side panel's box with the minimap and the messages is a little shorter. The side panel and top bar reach the edges of the screen, the city fills the rest, and dialogs are centered. Without Pericles, the game starts at its own 1024×768 as before.
 
 - **Every screen uses the display scale.** Menus, briefings and loading screens get bigger along with the city. They are shown in a frame instead of stretched, and only made smaller if they don't fit. Around the menus you can have a blurred, darkened picture of the last city you played (or a picture of your own, see [MENU_BACKGROUND.md](MENU_BACKGROUND.md)), the game's own panel pattern, a fret border with black around, or black like the original (*Menu screens*).
 
@@ -27,6 +27,8 @@ Everything here works in *Zeus* and in *Poseidon* alike.
   ![The world map at its normal size](../screenshots/world-map.webp)
 
 - **Windowed mode**: F5 or Alt+Enter. You can move, resize and maximize the window, and the game adjusts to the new size. The window's size and position are remembered. You can also keep the mouse cursor inside the window.
+
+- **The white strip under the top bar is removed.** To bring it back, turn off *Remove strip under the top bar* (Options > General > Interface).
 
 - **Information window position.** You can choose where a building's information window opens: as in the original, in the center, or next to the cursor (default).
 
@@ -106,7 +108,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 - **Master volume and mute** for all music and sounds (Options > Audio). The game's own volume settings are kept.
 - **Music and sounds pause when you switch away** (Alt+Tab, clicking another window, minimizing) and continue where they left off when you come back. The original stops them and starts a different song (you can switch back to that).
 - **Ambient sounds at a steady rate**, about one every two seconds on any computer and at any resolution. In the original, the rate depends on how fast the game runs (you can switch back to that).
-- **Nature sounds without stutters.** The game's 3D sounds (wind, bells and others) made the city stop for about a fifth of a second every ten seconds or so. Pericles turns the game's 3D sound off and plays these sounds itself, the way the game designed them, recreated in stereo: one comes down from above, moves around you for a while and rises away again, about every 30 seconds, at the ambient sounds volume. On by default; you can turn it off in Options > Audio > Nature sounds.
+- **Nature sounds without stutters.** The game's 3D sounds (wind, bells and others) made the city stop for about a fifth of a second every ten seconds or so. Pericles turns the game's 3D sound off and plays these sounds itself, recreated in stereo, about every 30 seconds. Each one fades in, moves around you and fades out, as the game designed it. The Ambient sounds slider also sets their volume. On by default; you can turn them off in Options > Audio > Nature sounds.
 
 ## Languages
 

@@ -30,6 +30,7 @@ const core_game_info kZeus = {
     "https://github.com/riap0526/pericles/releases/latest",
     &zeus_before_hooks, // the limit tables, before any hook (off unless the environment asks for it)
     kExeLabel.key,
+    720, // the lowest city screen: the sidebar's box gives the rows (core/display/city_layout RowsShort)
 };
 
 } // namespace

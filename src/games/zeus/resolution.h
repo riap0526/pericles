@@ -13,7 +13,7 @@ namespace zeus::resolution {
 // Returns false (nothing installed) if anything does not match the known build.
 bool Attach(const core_config *cfg);
 
-// [ui] info_window: registered before the settings file is loaded (games/zeus/zeus.cpp).
+// [ui] info_window, remove_top_bar_strip: registered before the settings file is loaded (games/zeus/zeus.cpp).
 void RegisterSettings();
 
 // The video.resolution or video.scale setting changed (game thread): the next OnLoop switches to it. False when it
@@ -41,6 +41,12 @@ SidebarMark MarkWorldSidebar();
 void WorldSidebarFiller(const SidebarMark &mark);
 void WideTopBar();
 
+// For games/zeus/world_map: the first row of the map area on the screen, the same as the city's (30, or 25 without the
+// light strip under the top bar).
+int MapTop();
+// A size the game lays out itself; 1024x768 only while the strip under the top bar stays.
+bool GameSize(int w, int h);
+
 // Called each time a sidebar has been drawn and the space on it filled (nullptr: nothing): where the inset panel is
 // (empty: none), and whether it is the sidebar of a city being played (not the campaign map's, not an editor's).
 void SetAfterSidebar(void (*after)(const RECT &panel, bool controls));
@@ -59,5 +65,7 @@ void SetAfterConfigLoad(void (*after)());
 const Detour *Detours(int *count);
 void InstalledForTest(const core_config *cfg);
 bool FrontEndForTest();
+void HideStripForTest(bool hide); // [ui] remove_top_bar_strip
+void LookBelowBarForTest();       // OnLoop's look at the screen, alone
 
 } // namespace zeus::resolution

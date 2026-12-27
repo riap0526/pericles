@@ -66,6 +66,7 @@
 #include "core/diag/guard.h"
 #include "core/display/city_layout.h"
 #include "core/display/logical_size.h"
+#include "core/display/map_screen.h"
 #include "core/display/moved_rect.h"
 #include "core/display/window_move.h"
 #include "core/display/resolution_switch.h"
@@ -144,7 +145,12 @@ constexpr int kGroupTopBar = 0x6b; // Zeus_Interface entry 1231, 838x30: its rig
 constexpr int kMinW = 1024;               // the game's largest size
 constexpr int kSidebarWidth = 186;        // the sidebar (1024 - 838)
 constexpr int kSidebarX2Offset = 0x78;    // sidebar_x2 - sidebar_x
-constexpr int kTopBar = 0x1e;             // the city viewport starts below the top bar
+constexpr int kTopBar = 0x1e;             // the game's city viewport starts below the top bar's picture
+constexpr int kTopBarShort = 25;          // the picture's rows down to its dark line (22..24); below it a pale edge
+// drag_select_box_valid 0x433a60: a selection box that starts above the city is none (cmp edi, 0x1e; the 30 is the
+// operand's one byte).
+constexpr DWORD kDragTop = 0x433a65;
+const BYTE kDragTopBytes[] = {0x83, 0xff, 0x1e};
 constexpr int kTileW = 0x3a, kTileH = 0x1e;
 constexpr int kViewCols = 231, kViewRows = 457; // the view grid 0x7d3bec (0x449f30 fills 0xe7 x 457)
 
@@ -284,9 +290,21 @@ int __cdecl ConfigLoad_detour()
 // ---------------------------------------------------------------------------------------------
 // Sidebar and city viewport
 
+bool g_stripHidden = true; // [ui] remove_top_bar_strip
+bool g_shortBarOk = false; // drag_select_box_valid's row can be changed
+
+// The top bar without the light strip under its dark line is wanted, and every part of it works.
+bool ShortBar()
+{
+    return g_stripHidden && g_shortBarOk && core::diag::Enabled(g_bars);
+}
+
+// The sizes the game lays out itself. 1024x768 is one of them only while the strip stays: the game's own layout has it.
+// The front-end screens' frame and the size the game goes back to after an error are 1024x768 too, always the game's.
 bool StandardSize(int w, int h)
 {
-    return (w == 640 && h == 480) || (w == 800 && h == 600) || (w == 1024 && h == 768);
+    return (w == 640 && h == 480) || (w == 800 && h == 600) ||
+           (w == kMinW && h == 768 && !(ShortBar() && switching::SwitchingOn() && !switching::FrontEnd()));
 }
 
 void LayoutFallBack(const char *what)
@@ -310,6 +328,35 @@ bool g_wideViewport = false; // the last viewport was the one without a sidebar
 bool OurLayout(int w, int h)
 {
     return !(StandardSize(w, h) || w < 1024) && core::diag::Enabled(g_layout);
+}
+
+// The first row of the city and of the world map and the campaign map as we show them: 25 with [ui]
+// remove_top_bar_strip = on (the top bar without the light strip under its dark line, whose rows the city or the map
+// takes), the game's 30 with off, at the game's own sizes and when any part of it fails.
+bool ApplyStrip(int, const char *value, bool initial)
+{
+    g_stripHidden = std::strcmp(value, "off") != 0;
+    if (!initial) {
+        *kRedraw = 1; // the maps; the city is laid out again by OnLoop
+    }
+    return true;
+}
+
+int g_viewTop = 0; // the last viewport's (0: none yet)
+
+int CityTop()
+{
+    return ShortBar() && OurLayout(*kModeWidth, *kModeHeight) ? kTopBarShort : kTopBar;
+}
+
+void SetDragTop(int top)
+{
+    const BYTE row = static_cast<BYTE>(top);
+    BYTE *at = reinterpret_cast<BYTE *>(kDragTop + 2 + g_imageShift);
+    if (g_shortBarOk && *at != row && !core::site::PatchCode(kDragTop + 2 + g_imageShift, &row, 1)) {
+        g_shortBarOk = false; // OnLoop lays the city out again, below the whole bar
+        core_log("zeus: resolution: the selection box's first row could not be changed; the top bar stays 30 rows");
+    }
 }
 
 void UpdateCityExtent()
@@ -358,7 +405,8 @@ void SetViewport(int cols, int rows)
     const int maxCols = kViewCols - 11, maxRows = kViewRows - 30;
     if (cols > maxCols) cols = maxCols;
     if (rows > maxRows) rows = maxRows;
-    Function<ViewportInit_fn>(kViewportInit)(0xe4, 0xe4, 0, kTopBar, cols, rows, kTileW, kTileH);
+    g_viewTop = CityTop();
+    Function<ViewportInit_fn>(kViewportInit)(0xe4, 0xe4, 0, g_viewTop, cols, rows, kTileW, kTileH);
     // The map's view range (view_clamp's limits, set when a map is loaded): a viewport larger than it shows the
     // outside of the map, logged as Emperor's layer does.
     const int mapCols = *kMapColMax - *kMapColMin, mapRows = *kMapRowMax - *kMapRowMin;
@@ -384,17 +432,18 @@ void Viewport(ViewportCall c, ViewportCall at1024)
             &c)) {
         return;
     }
+    g_viewTop = kTopBar;
     Function<ViewportInit_fn>(kViewportInit)(0xe4, 0xe4, 0, kTopBar, at1024.cols, at1024.rows, kTileW, kTileH);
     LayoutFallBack("the city viewport could not be set");
 }
 
-// As many half rows as reach the screen's bottom (the clip, (rows - 1) x 15 + 30, is >= the height): the city
+// As many half rows as reach the screen's bottom (the clip, (rows - 1) x 15 + the city's top, is >= the height): the city
 // is drawn down to the bottom and up to 14 rows into the spare rows below the screen (core/ddraw/surface_memory),
 // as Emperor's small tiles do (its ViewportSmall_detour). The old (h - 30) / 15 + 1 left 0..14 rows black. The game's
 // own sizes keep the game's own rows (480, 600, 768 -> 31, 39, 50; StandardSize).
 int Rows(int h)
 {
-    return (h - kTopBar + 14) / 15 + 1;
+    return (h - CityTop() + 14) / 15 + 1;
 }
 
 // After a viewport (ours or the game's): the extent and the spare rows the city may draw into (the canary's
@@ -403,6 +452,7 @@ int Rows(int h)
 void AfterViewport(bool wide)
 {
     g_wideViewport = wide;
+    SetDragTop(g_viewTop);
     UpdateCityExtent();
     const int h = *kModeHeight;
     core::display::ApplySpareRows("zeus: resolution: ", *kCityClipBottom, OurLayout(*kModeWidth, h) ? h : 0, 15, h);
@@ -435,6 +485,7 @@ void __cdecl ViewportWide_detour()
     const int w = *kModeWidth, h = *kModeHeight;
     if (StandardSize(w, h) || w < 1024) {
         core::scroll::zoom::ResetView(); // the game's own sizes: no zoom
+        g_viewTop = kTopBar;
         Original(o_ViewportWide, kViewportWide)();
     }
     else {
@@ -443,7 +494,7 @@ void __cdecl ViewportWide_detour()
             core::scroll::zoom::ResetView(); // the editors: no zoom
         }
         else {
-            core::scroll::zoom::ViewFor(w, h - kTopBar, kTileW + 2, kTileH / 2, &cols, &rows); // zoom
+            core::scroll::zoom::ViewFor(w, h - CityTop(), kTileW + 2, kTileH / 2, &cols, &rows); // zoom
         }
         Viewport({cols, rows}, {17, 50});
     }
@@ -456,6 +507,7 @@ void __cdecl ViewportNarrow_detour()
     const int w = *kModeWidth, h = *kModeHeight;
     if (StandardSize(w, h) || w < 1024) {
         core::scroll::zoom::ResetView(); // the game's own sizes: no zoom
+        g_viewTop = kTopBar;
         Original(o_ViewportNarrow, kViewportNarrow)();
     }
     else {
@@ -467,7 +519,7 @@ void __cdecl ViewportNarrow_detour()
             core::scroll::zoom::ResetView();
         }
         else {
-            core::scroll::zoom::ViewFor(*kSidebarX, h - kTopBar, kTileW + 2, kTileH / 2, &cols, &rows);
+            core::scroll::zoom::ViewFor(*kSidebarX, h - CityTop(), kTileW + 2, kTileH / 2, &cols, &rows);
         }
         Viewport({cols, rows}, {14, 50});
     }
@@ -524,12 +576,81 @@ const Var<int> kClipBottom{0xf139b0}, kClipTop{0xf139b4}, kClipRight{0xf139b8}, 
 // seen in a mockup), repeated left of the whole bar so that no dark end meets a light one.
 constexpr int kBarSectionX = 158, kBarSectionW = 240;
 
+// What is on the screen under the top bar, also under a dialog: the city, a map (the world map, the campaign map, the
+// editor's world map) or the adventure editor's own screen. A dialog's own screen does not tell; it keeps the answer of
+// the screen it was opened on, which OnLoop saw.
+enum class Below { City, Map, Editor };
+// Looked at once a frame, before the game's (OnLoop): the game's input may change the screen in the middle of a frame,
+// with the old one still drawn, and the top bar is drawn after it.
+Below g_below = Below::City;
+
+void LookBelowBar()
+{
+    switch (*kGameScreen) {
+    case 0x14: // the world map
+    case 0x15: // the editor's
+    case 0x2d: // its name box
+    case 0x34: // the campaign map
+        g_below = Below::Map;
+        break;
+    case 0x57: // the editor's own screen
+        g_below = Below::Editor;
+        break;
+    case 0x01: // the city, its units
+    case 0x20:
+    case 0x48:
+        g_below = Below::City;
+        break;
+    default:
+        break;
+    }
+}
+
+// The rows of the top bar to draw: down to what is below it. A map the game draws itself (at its own sizes, or after an
+// error) starts at row 30, so the bar follows the map as it is shown, not the setting.
+int BarRows()
+{
+    switch (g_below) {
+    case Below::City:
+        return CityTop();
+    case Below::Map: {
+        const int top = core::display::map_screen::ShownTop();
+        return top > 0 && top < kTopBar ? top : kTopBar;
+    }
+    default:
+        return kTopBar;
+    }
+}
+
+// The game's own drawing, its lower rows left to the city.
+struct BarCall {
+    core::diag::Restore r;
+    int a, b, rows;
+};
+
 // top_bar_draw 0x59ebe0: the top bar (838 px, its right end at the sidebar) at x 0 at 1024, cropped at 800, at
 // x -360 at 640; nothing at any other width. Wider than 1024: tiled from the sidebar to the left edge (Emperor's
 // FrameBars_detour). frame_top_panel draws it only when a value changed, so this is not every frame; the world map
 // draws it too (frame_top_panel is also called by world_map_draw 0x599da0).
 void __cdecl TopBarDraw_detour(int a, int b)
 {
+    const int rows = core::diag::Enabled(g_bars) ? BarRows() : kTopBar;
+    if (*kModeWidth <= 1024 && rows != kTopBar) {
+        BarCall c{{}, a, b, rows};
+        if (!core::diag::Guarded(
+                g_bars,
+                [](void *p) {
+                    auto &c = *static_cast<BarCall *>(p);
+                    c.r.Set(kClipBottom.ptr(), *kClipBottom < c.rows ? *kClipBottom : c.rows);
+                    Original(o_TopBarDraw, kTopBarDraw)(c.a, c.b);
+                    c.r.Undo();
+                },
+                &c, &c.r)) {
+            core_log("zeus: resolution: the top bar is drawn the game's way after an error");
+            Original(o_TopBarDraw, kTopBarDraw)(a, b);
+        }
+        return;
+    }
     if (*kModeWidth <= 1024 || !core::diag::Enabled(g_bars)) {
         Original(o_TopBarDraw, kTopBarDraw)(a, b);
         return;
@@ -555,13 +676,18 @@ void __cdecl TopBarDraw_detour(int a, int b)
                     first -= kBarSectionW;
                 }
                 r.Save(kClipLeft.ptr());
-                const int left = *kClipLeft;
+                r.Save(kClipBottom.ptr());
+                const int left = *kClipLeft, rows = BarRows();
+                if (rows < *kClipBottom && rows != kTopBar) {
+                    *kClipBottom = rows;
+                }
                 for (int x = first; x < whole; x += kBarSectionW) {
                     *kClipLeft = x > left ? x : left; // the section's columns start at x
                     DrawImage(id, x - kBarSectionX, 0);
                 }
-                r.Undo();
+                *kClipLeft = left;
                 DrawImage(id, whole, 0);
+                r.Undo();
             },
             &r, &r)) {
         core_log("zeus: resolution: the top bar is no longer drawn after an error");
@@ -792,8 +918,58 @@ void WorldBelow(const core::display::Surface16 &s, int x, int h, core::diag::Res
     }
 }
 
+// The image groups of a sidebar's picture, as the drawing of each picks them: on Poseidon's maps (science_names(1)) one of
+// Poseidon's pack, else one of Zeus's. In both, a group the pack does not have is its first one.
+struct PictureGroups {
+    int poseidon, zeus;
+};
+constexpr PictureGroups kCityPicture{0x45, 0x39};        // sidebar_draw 0x517b10, sidebar_draw_units 0x525280
+constexpr PictureGroups kWorldPicture{0x63, 0x00};       // 0x597e60, the campaign map's 0x421c70
+constexpr PictureGroups kEditorCityPicture{0x64, 0xde};  // editor_city_sidebar_draw 0x51e6c0
+constexpr PictureGroups kEditorWorldPicture{0x65, 0xc0}; // editor_world_map_sidebar 0x5c2800
+const Site kScienceNames{"science_names", 0x4200f0, {0x8b, 0x0d, 0xe0, 0xa4, 0x6a, 0x00, 0xb8, 0x01}};
+using ScienceNames_fn = bool(__cdecl *)(int flag); // the answer in al
+const Var<int> kPoseidonGroups{0x15479bc}, kPoseidonGroupCount{0x15545f0};
+bool g_lowPictures = false; // science_names is as expected
+
+int PictureImage(const PictureGroups &g)
+{
+    if (!Function<ScienceNames_fn>(kScienceNames)(1)) {
+        return GroupImage(g.zeus);
+    }
+    const BYTE *groups = reinterpret_cast<const BYTE *>(static_cast<DWORD>(*kPoseidonGroups));
+    if (!groups) {
+        return -1;
+    }
+    return *reinterpret_cast<const int *>(groups + (*kPoseidonGroupCount >= g.poseidon ? 8 * g.poseidon : 0) + 4) +
+           0xd0000;
+}
+
+// A sidebar as the game has it on a screen of 720 to 767 rows: its picture ends below the screen, so the picture's lower
+// rows are missing there and with them its frame's lower line. The line and what is under it are drawn at the screen's
+// end, over the picture; the edge (the first columns) stays as it is.
+void KeepFrameEnd(const core::display::Surface16 &s, int x, int h, const Edge &edge, const PictureGroups &groups,
+                  core::diag::Restore &r)
+{
+    const int id = g_lowPictures ? PictureImage(groups) : -1;
+    int w, rows;
+    if (id < 0) {
+        return;
+    }
+    ImageSize(id, &w, &rows);
+    if (w != kSidebarWidth || rows != kBackdropH) {
+        return;
+    }
+    const Picture pic = PictureOf(FrameTop(s, x));
+    const int up = kBackdropH - h, line = pic.frameTop + pic.frameH - 1 - up;
+    r.Set(kClipLeft.ptr(), x + edge.w);
+    r.Set(kClipTop.ptr(), line);
+    DrawImage(id, x, -up);
+    r.Undo();
+}
+
 // panel: where the panel is, empty when there is none (768 high and lower, the stone).
-void DrawFiller(core::diag::Restore &r, const Edge &edge, space::Place place, RECT *panel)
+void DrawFiller(core::diag::Restore &r, const Edge &edge, space::Place place, const PictureGroups &groups, RECT *panel)
 {
     const core::display::Surface16 s = Screen();
     const int w = *kModeWidth, h = *kModeHeight, x = *kSidebarX;
@@ -804,9 +980,14 @@ void DrawFiller(core::diag::Restore &r, const Edge &edge, space::Place place, RE
     // Left of the city's sidebar, between the city's clip and the sidebar: drawn by smooth scrolling's picture;
     // marble only when that is not working (else this would show for a frame under the city on every redraw).
     if (&edge == &kCityEdge && !zeus::scroll::Working() && *kCityClipRight > 0 && *kCityClipRight < x) {
-        Plain(s, RECT{*kCityClipRight, kTopBar, x, h}, r);
+        Plain(s, RECT{*kCityClipRight, CityTop(), x, h}, r);
     }
     if (h <= kBackdropH) {
+        const bool ours = &edge == &kWorldEdge ? zeus::side_panel::WorldLayout()
+                                               : place == space::Place::City && zeus::side_panel::Active();
+        if (h < kBackdropH && !ours) {
+            KeepFrameEnd(s, x, h, edge, groups, r);
+        }
         return;
     }
     if (&edge == &kCityEdge && zeus::side_panel::Active()) {
@@ -878,7 +1059,7 @@ Void_fn o_WorldSidebars;
 
 bool Wanted(int w, int h)
 {
-    return !(StandardSize(w, h) || w < 1024) && (w > kMinW || h > kBackdropH) && core::diag::Enabled(g_filler);
+    return !(StandardSize(w, h) || w < 1024) && core::diag::Enabled(g_filler);
 }
 
 void (*g_afterSidebar)(const RECT &panel, bool controls) = nullptr;
@@ -892,19 +1073,20 @@ void TellAfterSidebar(const RECT &panel, bool controls)
 }
 
 // The space of the sidebar just drawn filled where it is to be (wanted), then told to who draws on it.
-void Filler(bool wanted, const Edge &edge, space::Place place, bool controls)
+void Filler(bool wanted, const Edge &edge, space::Place place, const PictureGroups &groups, bool controls)
 {
     struct Ctx {
         const Edge *edge;
         space::Place place;
+        const PictureGroups *groups;
         RECT panel;
         core::diag::Restore r;
-    } c{&edge, place, {}, {}};
+    } c{&edge, place, &groups, {}, {}};
     if (wanted && !core::diag::Guarded(
                       g_filler,
                       [](void *p) {
                           Ctx &c = *static_cast<Ctx *>(p);
-                          DrawFiller(c.r, *c.edge, c.place, &c.panel);
+                          DrawFiller(c.r, *c.edge, c.place, *c.groups, &c.panel);
                       },
                       &c, &c.r)) {
         core_log("zeus: resolution: the space below and right of the sidebar is no longer filled after an error");
@@ -916,14 +1098,15 @@ void Filler(bool wanted, const Edge &edge, space::Place place, bool controls)
 void __cdecl WorldSidebars_detour()
 {
     Original(o_WorldSidebars, kWorldSidebars)();
-    Filler(Wanted(*kModeWidth, *kModeHeight), kWorldEdge, space::Place::World, true);
+    Filler(Wanted(*kModeWidth, *kModeHeight), kWorldEdge, space::Place::World, kWorldPicture, true);
 }
 
 // After the city's sidebar (or an editor's city's). On the world map it is drawn under the map's own.
 void CityFiller(space::Place place, bool controls)
 {
     if (*kGameScreen != kScreenWorldMap) {
-        Filler(Wanted(*kModeWidth, *kModeHeight), kCityEdge, place, controls);
+        Filler(Wanted(*kModeWidth, *kModeHeight), kCityEdge, place,
+               place == space::Place::Editor ? kEditorCityPicture : kCityPicture, controls);
     }
 }
 
@@ -965,7 +1148,7 @@ void __fastcall EditorCitySidebar_detour(void *self, void * /*edx*/)
 void __cdecl EditorWorldSidebar_detour()
 {
     Original(o_EditorWorldSidebar, kEditorWorldSidebar)();
-    Filler(Wanted(*kModeWidth, *kModeHeight), kCityEdge, space::Place::Editor, false);
+    Filler(Wanted(*kModeWidth, *kModeHeight), kCityEdge, space::Place::Editor, kEditorWorldPicture, false);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -975,7 +1158,7 @@ void __cdecl EditorWorldSidebar_detour()
 // heights 480, 600 and 768 only (768: x 0xbc; y 0x2f8 - rows x 16 while the cursor is above y 0x18d, else 0x20); any
 // other height keeps the top left corner. Kinds 0x39 (granary), 0x3a, 0x3d, 0x3e (storehouses) at (0, 0x20), 0x7d at
 // (0, 0x2d). Ours: original = the game's rule at any height, moved with the centre of the city area; centered /
-// cursor = core::ui::info_window::Position in the city area (0, 30) .. (sidebar_x, height); a window opened on the
+// cursor = core::ui::info_window::Position in the city area (0, CityTop) .. (sidebar_x, height); a window opened on the
 // world map (the screen under it 0x14) in the middle, whatever the setting (as Emperor's China map).
 // The four kinds the game keeps at (0, 0x20) draw parts at fixed y (the employee
 // panel, the granary's and storehouse's list and its buttons), so for them the game keeps its place and the window is
@@ -1039,7 +1222,7 @@ void PlaceInfo(core::diag::Restore &r)
     const InfoMode mode = core::ui::info_window::Current();
     if (mode != InfoMode::Original) {
         const bool map = *kInfoPrevScreen == kScreenWorldMap;
-        const core::ui::info_window::Area a{0, kTopBar, *kSidebarX, h}; // the city reaches the bottom
+        const core::ui::info_window::Area a{0, CityTop(), *kSidebarX, h}; // the city reaches the bottom
         POINT p = core::ui::info_window::Position(map ? InfoMode::Centered : mode, a, *kInfoCols * 16,
                                                   *kInfoRows * 16, *kMouseX, *kMouseY);
         if (mode == InfoMode::Cursor && !map && g_infoOpen) { // the same place, kept inside the area for the new size
@@ -1204,6 +1387,12 @@ void AttachCityLayout()
           Install(kTopBarDraw, &TopBarDraw_detour, o_TopBarDraw))) {
         core::diag::Disable(g_bars, "its sites do not match or the hook could not be installed");
     }
+    g_shortBarOk = std::memcmp(reinterpret_cast<const BYTE *>(kDragTop + g_imageShift), kDragTopBytes,
+                               sizeof(kDragTopBytes)) == 0;
+    if (!g_shortBarOk) {
+        core_log("zeus: resolution: the selection box's first row at 0x%lx does not match; the top bar stays 30 rows",
+                 static_cast<unsigned long>(kDragTop));
+    }
     const bool fill = Matches(kFillRect) && Install(kFillRect, &FillRect_detour, o_FillRect);
     const bool panel = Matches(kMessagePanel) && Install(kMessagePanel, &MessagePanel_detour, o_MessagePanel);
     if (!fill || !panel) {
@@ -1211,6 +1400,7 @@ void AttachCityLayout()
     }
     // The filler draws the inset panel's tiles with image_draw (image_group_get, image_get_size).
     const bool images = draw && Matches(kImageGroup) && Matches(kImageSize);
+    g_lowPictures = images && Matches(kScienceNames);
     const bool side = images && Matches(kSidebarDraw) && Install(kSidebarDraw, &SidebarDraw_detour, o_SidebarDraw);
     const bool units =
         images && Matches(kSidebarUnits) && Install(kSidebarUnits, &SidebarUnits_detour, o_SidebarUnits);
@@ -1264,6 +1454,22 @@ void RegisterSettings()
         Type::Choice, "cursor", Effect::Live, true, true, 0, 0, 0, nullptr, iw::kChoices, iw::kChoiceLabels,
         iw::kChoiceCount});
     iw::Watch(i, "zeus: resolution: "); // the choices and the mode are the core's (shared with Yongle)
+    const int strip = core::settings::Register(Item{
+        "ui", "remove_top_bar_strip", "Remove strip under the top bar",
+        "on (default): the white strip under the top bar is removed; the city, the world map and the campaign map start "
+        "right below the bar. off: the strip stays, as in the original game.",
+        Type::Bool, "on", Effect::Live, true, true, 0, 0, 0, nullptr, nullptr, nullptr, 0});
+    core::settings::OnChange(strip, &ApplyStrip);
+}
+
+int MapTop()
+{
+    return CityTop();
+}
+
+bool GameSize(int w, int h)
+{
+    return StandardSize(w, h);
 }
 
 // The campaign map draws its sidebar only while its adventure record is there (0x42b480(..., 1) != 0, 0x421c70):
@@ -1277,7 +1483,7 @@ SidebarMark MarkWorldSidebar()
     SidebarMark m{false, 0};
     const core::display::Surface16 s = Screen();
     const int x = *kSidebarX + kMarkX, h = *kModeHeight;
-    if (!Wanted(*kModeWidth, h) || h <= kBackdropH || !s.px || x < 0 || x >= s.w || kMarkY >= s.h) {
+    if (!Wanted(*kModeWidth, h) || h == kBackdropH || !s.px || x < 0 || x >= s.w || kMarkY >= s.h) {
         return m;
     }
     WORD *p = reinterpret_cast<WORD *>(s.px + static_cast<size_t>(kMarkY) * s.pitch) + x;
@@ -1304,7 +1510,7 @@ void WorldSidebarFiller(const SidebarMark &m)
             return;
         }
     }
-    Filler(true, kWorldEdge, space::Place::World, false);
+    Filler(true, kWorldEdge, space::Place::World, kWorldPicture, false);
 }
 
 void SetAfterSidebar(void (*after)(const RECT &panel, bool controls))
@@ -1327,6 +1533,16 @@ void OnBackground()
 void OnLoop()
 {
     switching::OnLoop();
+    LookBelowBar();
+    // [ui] remove_top_bar_strip changed, a part of the short top bar failed, or a front-end screen gave way to a city of
+    // the same 1024x768 (or the other way round): the city from its new first row, everything drawn.
+    if (g_viewTop != 0 && g_viewTop != CityTop()) {
+        core_log("zeus: resolution: the city now starts at row %d", CityTop());
+        if (!core::scroll::zoom::LayOutAgain("the city's first row changed")) {
+            RelayoutCity();
+        }
+        *kRedraw = 1;
+    }
     if (*kGameScreen != kScreenInfo) {
         g_infoOpen = false; // the next window is placed anew
     }
@@ -1398,6 +1614,19 @@ void InstalledForTest(const core_config *cfg)
     switching::InstalledForTest(Game(), cfg);
     zeus::zoom::SetRelayout(&RelayoutCity);
     g_modeScreensOk = true; // the help and the goals at a mode change: the test's fakes at their sites
+    g_lowPictures = true;
+    g_shortBarOk = std::memcmp(reinterpret_cast<const BYTE *>(kDragTop + g_imageShift), kDragTopBytes,
+                               sizeof(kDragTopBytes)) == 0;
+}
+
+void LookBelowBarForTest()
+{
+    LookBelowBar();
+}
+
+void HideStripForTest(bool hide)
+{
+    g_stripHidden = hide;
 }
 
 bool FrontEndForTest()

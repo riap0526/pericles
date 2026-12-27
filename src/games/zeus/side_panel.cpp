@@ -201,6 +201,7 @@ struct Patch {
     int size;
     BYTE game[9], ours[9];
     const void *call = nullptr;
+    bool low = false; // ours is a row (a short) at the sidebar's lower end: up by as many rows as the screen is short of
 };
 // `push 0x11; push 0x63dc40` -> `push 0x0f`: the 17 sidebar buttons without the two tabs (the table's last two).
 #define TABS_PUSH(name, at)                                                                                        \
@@ -230,10 +231,10 @@ const Patch kPatches[] = {
      {0x83, 0x3d, 0x04, 0x00, 0xfa, 0x00, 0x0a, 0x74, 0x10},
      {0x83, 0x3d, 0x04, 0x00, 0xfa, 0x00, 0x7f, 0x74, 0x10}},
     // The check, globe and gem buttons' y (543) in the bottom buttons' table and the gem's own record (data): 711,
-    // the row under the box. Their drawing and input (the city's and the army panels') follow the tables.
-    {"the check button's y", 0x63e04a, 2, {0x1f, 0x02}, {0xc7, 0x02}},
-    {"the globe button's y", 0x63e072, 2, {0x1f, 0x02}, {0xc7, 0x02}},
-    {"the gem's y", 0x63e09a, 2, {0x1f, 0x02}, {0xc7, 0x02}},
+    // the row under the box (less on a screen of less than 768 rows). Their drawing and input (the city's and the army panels') follow the tables.
+    {"the check button's y", 0x63e04a, 2, {0x1f, 0x02}, {0xc7, 0x02}, nullptr, true},
+    {"the globe button's y", 0x63e072, 2, {0x1f, 0x02}, {0xc7, 0x02}, nullptr, true},
+    {"the gem's y", 0x63e09a, 2, {0x1f, 0x02}, {0xc7, 0x02}, nullptr, true},
     // The army and ship panels' command buttons (y at +2 of 0x28-byte records), 138 rows up.
     UNITS_BUTTON_Y("an army command button's y", 0x6402a0, 0, 173),
     UNITS_BUTTON_Y("an army command button's y", 0x6402a0, 1, 225),
@@ -274,8 +275,10 @@ const Patch kPatches[] = {
     {"Overview: more requests", 0x5b7611, 3, {0x83, 0xf9, 0x03}, {0x83, 0xf9, 0x08}},
     // The world map sidebar's Back to City and question mark (y of records 0 and 1 of its table 0x5ef488) on the
     // bottom row; its picture drawn and laid out (world map 0x597eca, campaign map 0x421ceb: `call image_draw`).
-    {"world map: Back to City's y", 0x5ef48a, 2, {SHORT_BYTES(570)}, {SHORT_BYTES(570 + lay::kWorldButtonShift)}},
-    {"world map: the question mark's y", 0x5ef4b2, 2, {SHORT_BYTES(572)}, {SHORT_BYTES(572 + lay::kWorldButtonShift)}},
+    {"world map: Back to City's y", 0x5ef48a, 2, {SHORT_BYTES(570)}, {SHORT_BYTES(570 + lay::kWorldButtonShift)}, nullptr,
+     true},
+    {"world map: the question mark's y", 0x5ef4b2, 2, {SHORT_BYTES(572)}, {SHORT_BYTES(572 + lay::kWorldButtonShift)},
+     nullptr, true},
     {"world map: its sidebar's picture", 0x597eca, 5, {0xe8, 0x81, 0x50, 0x01, 0x00}, {},
      reinterpret_cast<const void *>(&WorldPicture)},
     {"campaign map: its sidebar's picture", 0x421ceb, 5, {0xe8, 0x60, 0xb2, 0x18, 0x00}, {},
@@ -366,6 +369,7 @@ const Var<int> kHoverY{0xf2a72c};
 const Var<unsigned char *> kDrawBuffer{0xf9c100};
 const Var<int> kPitch{0xf2a698};
 const Var<int> kDdWidth{0xf2a6a0}, kDdHeight{0xf2a69c};
+const Var<int> kModeWidth{0xf2a6b4}, kModeHeight{0xf2a6b0}; // the screen's (dd's is the world map's while it is drawn)
 constexpr DWORD kReportKinds = 0x63e488;
 constexpr DWORD kReportRecord = 0x63dee8;
 constexpr int kRecordSize = 0x28, kRecordAction = 0x10, kRecordState = 0x18, kRecordValue = 0x1c;
@@ -439,6 +443,7 @@ lay::TipMemo g_memo;
 lay::CostTrail g_trail;
 
 bool g_patched = false;      // kPatches are ours
+int g_patchedCut = 0;        // ... for a layout this many rows shorter
 bool g_backdropNow = false;  // inside sidebar_draw: the backdrop has just been drawn
 lay::Backdrop g_backdrop;
 bool g_titleHover = false;   // the title as last drawn: in its hovered font
@@ -491,6 +496,12 @@ bool ActiveNow()
     return g_installed && g_pericles && core::diag::Enabled(g_feature) && *kEditorMode == 0 && *kNoSidebar == 0;
 }
 
+// The rows the layout is short of on this screen (0 from 768 rows on).
+int Cut()
+{
+    return core::display::RowsShort(*kModeWidth, *kModeHeight);
+}
+
 // Active on a screen with the side panel's names: the city and a report.
 bool Ready()
 {
@@ -501,13 +512,20 @@ bool Ready()
     return s == kScreenCity || s == kScreenReport;
 }
 
-bool WritePatches(bool ours)
+bool WritePatches(bool ours, int cut)
 {
     bool ok = true;
     for (const Patch &p : kPatches) {
         const DWORD at = p.address + g_imageShift;
-        BYTE call[5];
+        BYTE call[5], row[2];
         const BYTE *bytes = ours ? p.ours : p.game;
+        if (ours && p.low) {
+            short y;
+            std::memcpy(&y, p.ours, 2);
+            y = static_cast<short>(y - cut);
+            std::memcpy(row, &y, 2);
+            bytes = row;
+        }
         if (ours && p.call) {
             lay::CallBytes(at, reinterpret_cast<DWORD>(p.call), call);
             bytes = call;
@@ -524,12 +542,16 @@ void FallBack(const char *why);
 void SyncPatches()
 {
     const bool want = ActiveNow();
-    if (want == g_patched) {
+    const int cut = want ? Cut() : 0;
+    if (want == g_patched && cut == g_patchedCut) {
         return;
     }
-    if (!WritePatches(want)) {
+    const bool was = g_patched;
+    g_patchedCut = cut;
+    if (!WritePatches(want, cut)) {
         if (want) {
-            WritePatches(false);
+            WritePatches(false, 0);
+            g_patchedCut = 0;
             g_patched = false;
             FallBack("the game's code could not be changed");
             return;
@@ -537,7 +559,7 @@ void SyncPatches()
         core_log("side panel: the game's code could not be put back");
     }
     g_patched = want;
-    if (want) {
+    if (want && !was) {
         *kOverview = 0; // the Info tab: the only one there is now (the game clears it too on a new game and a load)
     }
     g_backdrop.Forget();
@@ -545,6 +567,12 @@ void SyncPatches()
     g_boxMinimapSet = false;
     g_boxMinimapLog = BoxMinimapLog{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
     *kScreenRedraw = 1;
+    if (cut > 0) {
+        core_log("side panel: the box %d rows shorter on a screen %d rows high", cut, *kModeHeight);
+    }
+    if (want == was) {
+        return; // another height only
+    }
     core_log("side panel: %s", want ? "active (no tabs, the column moved up, the box at the bottom)"
                                     : "the game's own side panel here");
 }
@@ -933,7 +961,7 @@ void DrawTitle()
 
 // ---- The box at the bottom ----
 
-// The whole sidebar on the game's drawing buffer (at least the 1024 x 768 layout's rows).
+// The whole sidebar on the game's drawing buffer (at least the layout's rows).
 struct Sidebar16 {
     lay::Px *px; // the sidebar's first pixel (column 0, row 0)
     int pitch;   // pixels a row
@@ -945,7 +973,7 @@ bool SidebarOnScreen(Sidebar16 *out)
 {
     BYTE *px = *kDrawBuffer;
     const int pitch = *kPitch, w = *kDdWidth, h = *kDdHeight, x = *kSidebarX;
-    if (!px || pitch <= 0 || (pitch & 1) || w <= 0 || h < lay::kLayoutH || pitch < w * 2 || x < 0 ||
+    if (!px || pitch <= 0 || (pitch & 1) || w <= 0 || h < lay::kLayoutH - Cut() || pitch < w * 2 || x < 0 ||
         x + lay::kSidebarW > w) {
         return false;
     }
@@ -986,9 +1014,10 @@ void LayOutLowerHalf()
         g_boxBackdrop.has = false;
         return;
     }
-    lay::LowerHalf(s.px, s.pitch, s.height);
+    const int cut = Cut(), boxH = lay::BoxH(cut);
+    lay::LowerHalf(s.px, s.pitch, s.height, cut);
     const int x = *kSidebarX;
-    Inset(RECT{x + lay::kBoxX, lay::kBoxY, x + lay::kBoxX + lay::kBoxW, lay::kBoxY + lay::kBoxH});
+    Inset(RECT{x + lay::kBoxX, lay::kBoxY, x + lay::kBoxX + lay::kBoxW, lay::kBoxY + boxH});
     const core::display::Surface16 whole{*kDrawBuffer, *kPitch, *kDdWidth, s.height,
                                          static_cast<size_t>(*kPitch) * static_cast<size_t>(s.height)};
     if (!zeus::sidebar_space::PanelWanted() &&
@@ -998,7 +1027,7 @@ void LayOutLowerHalf()
     else if (s.height - lay::kLayoutH >= 32) { // lower than its two edges: the plain rows as laid out
         Inset(RECT{x + lay::kTallX, lay::kLayoutH, x + lay::kTallX + lay::kTallW, s.height});
     }
-    for (int y = 0; y < lay::kBoxH; ++y) {
+    for (int y = 0; y < boxH; ++y) {
         std::memcpy(&g_boxBackdrop.px[y * lay::kBoxW], s.px + (lay::kBoxY + y) * s.pitch + lay::kBoxX,
                     lay::kBoxW * sizeof(lay::Px));
     }
@@ -1038,19 +1067,20 @@ void DrawBoxMinimap(const Sidebar16 &s)
 {
     namespace mp = zeus::minimap_part;
     const long px = *kSidebarX + lay::kMinimapX, py = lay::kMinimapY;
+    const int cut = Cut(), placeRows = lay::MinimapRows(cut);
     const mp::MapRange m{*kMapColMin, *kMapColMax, *kMapRowMin, *kMapRowMax};
     const mp::CenterInputs game{*kMinimapColLo, *kMinimapColHi, *kMinimapRowLo, *kMinimapRowHi,
                                 *kViewportCols, *kViewportRows, *kViewDrawnX,   *kViewDrawnY};
     const int cols = (m.colMax - m.colMin) - lay::kMinimapDrawCols >= 0 ? lay::kMinimapDrawCols : lay::kMinimapCols;
     bool changed = false;
-    const mp::CenterInputs c = mp::BoundsForMap(game, m, cols, lay::kMinimapRows, &changed);
+    const mp::CenterInputs c = mp::BoundsForMap(game, m, cols, placeRows, &changed);
     if (changed) {
         *kMinimapColLo = c.colLo;
         *kMinimapColHi = c.colHi;
         *kMinimapRowLo = c.rowLo;
         *kMinimapRowHi = c.rowHi;
     }
-    Function<MinimapDraw_fn>(kMinimapDraw)(static_cast<int>(px), static_cast<int>(py), cols, lay::kMinimapRows);
+    Function<MinimapDraw_fn>(kMinimapDraw)(static_cast<int>(px), static_cast<int>(py), cols, placeRows);
     if (changed) {
         *kMinimapColLo = game.colLo;
         *kMinimapColHi = game.colHi;
@@ -1058,7 +1088,7 @@ void DrawBoxMinimap(const Sidebar16 &s)
         *kMinimapRowHi = game.rowHi;
     }
     const int originCol = *kMinimapOriginCol, originRow = *kMinimapOriginRow;
-    const int wantCol = mp::CenterCol(c, cols), wantRow = mp::CenterRow(c, lay::kMinimapRows);
+    const int wantCol = mp::CenterCol(c, cols), wantRow = mp::CenterRow(c, placeRows);
     if ((originCol != wantCol || originRow != wantRow) && !g_loggedOrigin) {
         g_loggedOrigin = true;
         core_log("side panel: the box's minimap: the game's origin (%d,%d) is not the one worked out (%d,%d): the map's "
@@ -1069,12 +1099,12 @@ void DrawBoxMinimap(const Sidebar16 &s)
     SavePlace(&g_boxMinimap);
     g_boxMinimapSet = true;
     // Only the map, and only within the place.
-    const long pr = px + 2L * lay::kMinimapCols, pb = py + lay::kMinimapRows;
+    const long pr = px + 2L * lay::kMinimapCols, pb = py + placeRows;
     const long l = std::max<long>(part.left, px), t = std::max<long>(part.top, py);
     const long r = std::min<long>(part.right, pr), b = std::min<long>(part.bottom, pb);
     const long bx = *kSidebarX + lay::kBoxX, by = lay::kBoxY;
     const int rows = lay::PutBackAroundMap(s.px + lay::kBoxY * s.pitch + lay::kBoxX, s.pitch, g_boxBackdrop.px,
-                                           l - bx, t - by, r - bx, b - by);
+                                           l - bx, t - by, r - bx, b - by, cut);
     // One line for each map and bounds (not for each origin while scrolling), and again when a map larger than the
     // place in a direction does not reach the place's edges there on every row (the model of the drawing wrong):
     // `part` is every row's rectangle, even rows start a pixel right of its left, odd rows end a pixel left of its
@@ -1124,7 +1154,7 @@ void DrawMessages()
     if (count <= 0) {
         return;
     }
-    const int font = MessageFont();
+    const int font = MessageFont(), cut = Cut();
     *kButtonsRedraw = 1;
     BYTE *list = At<BYTE>(kList);
     int first = 0, listCount = 0;
@@ -1149,7 +1179,7 @@ void DrawMessages()
         *kMessageCurrent = was;
         int f = font;
         const int lines = lay::WrapLines(reinterpret_cast<const unsigned char *>(text), lay::kTextW, &CharWidth, &f);
-        if (g_list.Count() > 0 && !lay::MessageFits(y, lines, g_lineHeight)) {
+        if (g_list.Count() > 0 && !lay::MessageFits(y, lines, g_lineHeight, cut)) {
             break;
         }
         const int before = *kWrapHeight;
@@ -1163,14 +1193,14 @@ void DrawMessages()
         }
         g_list.Add(i, y, y + rows);
         y += rows + lay::kMessageGap;
-        if (y >= lay::kTextBottom) {
+        if (y >= lay::TextBottom(cut)) {
             break;
         }
     }
     if (listCount > 1) {
         const int ax = x + lay::kListX + lay::kListW;
         Function<ImageButtons_fn>(kImageButtons)(ax, lay::kArrowUpY - lay::kArrowUpOffset, At<void>(kArrows), 1);
-        Function<ImageButtons_fn>(kImageButtons)(ax, lay::kArrowDownY - lay::kArrowDownOffset,
+        Function<ImageButtons_fn>(kImageButtons)(ax, lay::ArrowDownY(cut) - lay::kArrowDownOffset,
                                                  At<void>(kArrows + kArrowSize), 1);
     }
 }
@@ -1189,7 +1219,7 @@ void DrawBox()
     if (!SidebarOnScreen(&s) || !g_boxBackdrop.has || !(g_boxBackdrop.where == s.where)) {
         return; // laid out with the next backdrop
     }
-    for (int y = 0; y < lay::kBoxH; ++y) {
+    for (int y = 0, boxH = lay::BoxH(Cut()); y < boxH; ++y) {
         std::memcpy(s.px + (lay::kBoxY + y) * s.pitch + lay::kBoxX, &g_boxBackdrop.px[y * lay::kBoxW],
                     lay::kBoxW * sizeof(lay::Px));
     }
@@ -1217,13 +1247,13 @@ void MessagesInput(BYTE *list)
     if (listCount > 1) {
         const int ax = x + lay::kListX + lay::kListW;
         const int up = Function<Repeat_fn>(kRepeat)(ax, lay::kArrowUpY - lay::kArrowUpOffset, At<void>(kArrows), 1);
-        const int down = Function<Repeat_fn>(kRepeat)(ax, lay::kArrowDownY - lay::kArrowDownOffset,
+        const int down = Function<Repeat_fn>(kRepeat)(ax, lay::ArrowDownY(Cut()) - lay::kArrowDownOffset,
                                                       At<void>(kArrows + kArrowSize), 1);
         if (up != 0 || down != 0) {
             return;
         }
     }
-    if (!lay::OnList(MouseCol(), *kMouseY)) {
+    if (!lay::OnList(MouseCol(), *kMouseY, Cut())) {
         return;
     }
     list[kListHovered] = 1;
@@ -1273,7 +1303,7 @@ bool BoxInput(bool army)
         }
         return false;
     }
-    if (!lay::OnMinimap(col, y) || !g_boxMinimapSet) {
+    if (!lay::OnMinimap(col, y, Cut()) || !g_boxMinimapSet) {
         return false;
     }
     MinimapPlace now{};
@@ -1714,10 +1744,30 @@ const lay::Px *LoadStone()
 }
 
 // The world map sidebar's picture laid out (on the screen it is drawn to; the campaign map draws it into the map
-// screen's layer, of the screen's size): only with the whole 186 x 768 sidebar on it.
+// screen's layer, of the screen's size): only with the whole sidebar on it.
 struct WorldCall {
-    int x, y;
+    void *images;
+    int id, x, y, a, b, c;
 };
+
+// The picture's rows from kWorldLowerTop on, on a surface h rows high that does not have the last of them: those above h
+// as they are, the others from the picture drawn again with its end at the surface's end; then the picture where it was.
+const lay::Px *WorldLowerRows(const WorldCall &c, const lay::Px *sidebar, int pitch, int h)
+{
+    static lay::Px rows[lay::kWorldLowerRows][lay::kSidebarW];
+    constexpr size_t kBytes = sizeof(rows[0]);
+    const auto draw = Function<ImageDraw_fn>(kImageDraw);
+    const int below = lay::kLayoutH - h;
+    for (int y = lay::kWorldLowerTop; y < h; ++y) {
+        std::memcpy(rows[y - lay::kWorldLowerTop], sidebar + y * pitch, kBytes);
+    }
+    draw(c.images, c.id, c.x, -below, c.a, c.b, c.c);
+    for (int y = h; y < lay::kLayoutH; ++y) {
+        std::memcpy(rows[y - lay::kWorldLowerTop], sidebar + (y - below) * pitch, kBytes);
+    }
+    draw(c.images, c.id, c.x, 0, c.a, c.b, c.c);
+    return rows[0];
+}
 
 void LayOutWorld(void *p)
 {
@@ -1725,7 +1775,7 @@ void LayOutWorld(void *p)
     BYTE *px = *kDrawBuffer;
     const int pitch = *kPitch, w = *kDdWidth, h = *kDdHeight;
     if (!px || pitch <= 0 || (pitch & 1) || pitch < w * 2 || c.y != 0 || c.x < 0 || c.x + lay::kSidebarW > w ||
-        h < lay::kLayoutH) {
+        h < lay::kLayoutH - Cut()) {
         if (!g_loggedWorld) {
             g_loggedWorld = true;
             core_log("side panel: the world map sidebar's picture at (%d, %d) on %dx%d: not laid out (its buttons on "
@@ -1735,7 +1785,9 @@ void LayOutWorld(void *p)
         return;
     }
     const lay::Px *stone = LoadStone();
-    const int top = lay::LayOutWorldSidebar(reinterpret_cast<lay::Px *>(px) + c.x, pitch / 2, h, stone);
+    lay::Px *sidebar = reinterpret_cast<lay::Px *>(px) + c.x;
+    const lay::Px *lower = h < lay::kLayoutH ? WorldLowerRows(c, sidebar, pitch / 2, h) : nullptr;
+    const int top = lay::LayOutWorldSidebar(sidebar, pitch / 2, h, stone, Cut(), lower);
     if (!g_loggedWorld) {
         g_loggedWorld = true;
         core_log("side panel: the world map sidebar laid out (its frame from row %d%s)", top,
@@ -1749,7 +1801,8 @@ void __fastcall WorldPicture(void *images, void *, int id, int x, int y, int a, 
     if (!ActiveNow()) {
         return; // the game's code is put back at once when this changes; drawn as the game draws it
     }
-    WorldCall w{x, y};
+    SyncPatches(); // its buttons are drawn right after this: in their places for a height just changed
+    WorldCall w{images, id, x, y, a, b, c};
     if (!core::diag::Guarded(g_feature, &LayOutWorld, &w)) {
         FallBack("laying out the world map's sidebar");
     }

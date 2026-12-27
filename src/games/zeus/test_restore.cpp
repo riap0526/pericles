@@ -749,6 +749,7 @@ void Setup()
         ExitProcess(3);
     }
     g_imageShift = reinterpret_cast<DWORD>(block) - kImageBase;
+    zeus::resolution::HideStripForTest(false); // most scenarios: the game's own 30 rows
     Thunk(fGameFrame, reinterpret_cast<void *>(&FakeGameFrame));
     Thunk(fSimDue, reinterpret_cast<void *>(&FakeSimDue));
     Thunk(fSimTick, reinterpret_cast<void *>(&FakeSimTick));
@@ -1251,6 +1252,8 @@ constexpr int kMaxDraws = 4096; // image_draw calls recorded (the filler at 3840
 struct CityLayoutCalls {
     int topBars = 0, draws = 0, fills = 0, panels = 0, panelClip = 0, panelClipR = 0, sidebars = 0, worldSidebars = 0;
     int drawX[kMaxDraws] = {}, drawY[kMaxDraws] = {}, drawIds[kMaxDraws] = {}, drawId = 0;
+    int drawBottom[kMaxDraws] = {}; // the game's clip's bottom at each
+    int barBottom = 0;              // ... at the game's own top bar
 } g_cityLayout;
 // Each group's entry: +4 is its first image (+ 0x4000 = the id for image_draw).
 BYTE g_groupBar[8] = {0, 0, 0, 0, 0xcf, 0x04, 0, 0};   // 0x6b: 1231, the top bar (838x30)
@@ -1260,10 +1263,28 @@ BYTE g_groupStrip[8] = {0, 0, 0, 0, 0xd2, 0x04, 0, 0}; // 0x62: 1234, the 800x60
 void __cdecl FakeTopBar(int, int)
 {
     ++g_cityLayout.topBars;
+    g_cityLayout.barBottom = At<int>(0xf139b0);
+    if (Fires("top_bar_draw")) {
+        Fault();
+    }
 }
+
+// The sidebars' own pictures by group (sidebar_draw's 0x39, the world map's 0, the editors' 0xde and 0xc0), for the
+// screens lower than them; kSidePicture + the group is the image. Poseidon's come from its own list of groups.
+constexpr int kSidePicture = 0x2000, kPoseidonPicture = 0xd0000 + 0x3000;
+bool g_sidePictures = false;
+BYTE g_sideGroups[4][8];
 
 BYTE *__fastcall FakeImageGroup(void *, int, int group)
 {
+    const int side[4] = {0x39, 0, 0xde, 0xc0};
+    for (int i = 0; i < 4 && g_sidePictures; ++i) {
+        if (group == side[i]) {
+            const int first = kSidePicture + group;
+            std::memcpy(g_sideGroups[i] + 4, &first, 4);
+            return g_sideGroups[i];
+        }
+    }
     return group == 0x6b ? g_groupBar : group == 0x84 ? g_groupInset : group == 0x62 ? g_groupStrip : nullptr;
 }
 
@@ -1281,6 +1302,10 @@ char __fastcall FakeImageSize(void *, int, int id, int *w, int *h)
         *w = 16;
         *h = 600;
     }
+    else if ((id >= kSidePicture + 0x4000 && id < kSidePicture + 0x4000 + 0x200) || (id >> 8) == kPoseidonPicture >> 8) {
+        *w = 186;
+        *h = 768;
+    }
     return *w > 0;
 }
 
@@ -1293,9 +1318,22 @@ void __fastcall FakeImageDraw(void *, int, int id, int x, int y, int, int, int)
         g_cityLayout.drawX[g_cityLayout.draws] = x;
         g_cityLayout.drawY[g_cityLayout.draws] = y;
         g_cityLayout.drawIds[g_cityLayout.draws] = id;
+        g_cityLayout.drawBottom[g_cityLayout.draws] = At<int>(0xf139b0);
     }
     g_cityLayout.drawId = id;
     ++g_cityLayout.draws;
+    if (g_sidePictures) { // a sidebar's picture: its rows numbered from 0x1000, inside the game's clip
+        WORD *buf = reinterpret_cast<WORD *>(At<BYTE *>(0xf9c100));
+        const int pitch = At<int>(0xf2a698) / 2;
+        for (int r = 0; r < 768; ++r) {
+            for (int c = 0; c < 186; ++c) {
+                if (y + r >= At<int>(0xf139b4) && y + r < At<int>(0xf139b0) && x + c >= At<int>(0xf139bc) &&
+                    x + c < At<int>(0xf139b8)) {
+                    buf[(y + r) * pitch + x + c] = static_cast<WORD>(0x1000 + r);
+                }
+            }
+        }
+    }
 }
 
 // A sidebar's backdrop: rows numbered (pixel = row) at sidebar_x, into draw_buffer; in column 93 the picture's frame
@@ -1306,8 +1344,9 @@ int g_frameRow = 604;
 void PaintBackdrop()
 {
     WORD *buf = reinterpret_cast<WORD *>(At<BYTE *>(0xf9c100));
-    const int pitch = At<int>(0xf2a698) / 2, x0 = At<int>(0x10dff34);
-    for (int y = 0; y < 768; ++y) {
+    const int pitch = At<int>(0xf2a698) / 2, x0 = At<int>(0x10dff34), dd = At<int>(0xf2a69c);
+    const int rows = dd >= 720 && dd < 768 ? dd : 768; // inside the screen
+    for (int y = 0; y < rows; ++y) {
         for (int x = x0; x < x0 + 186; ++x) {
             buf[y * pitch + x] = static_cast<WORD>(y);
         }
@@ -1570,6 +1609,224 @@ void TopBarTiled()
     Check(At<int>(0xf139bc) == 0 && At<int>(0xf139b8) == 1920, "the game's clip put back by the guard");
     Res<Bar_fn>("top_bar_draw")(0, 1920);
     Check(g_cityLayout.topBars == 2, "afterwards the game's own (nothing at this width)");
+}
+
+// The short top bar: with [ui] remove_top_bar_strip = on the city starts at row 25 at every size of ours, whatever the side
+// panel, the bar's picture is drawn to row 24 over the city and whole over a map the game draws itself (the maps we show:
+// map_strip), and the selection box may start at row 25. The game's 30 at the game's own sizes, with original and after
+// an error.
+constexpr DWORD aDragTop = 0x433a65;
+
+void PlantDragTop(BYTE row)
+{
+    const BYTE code[] = {0x57, 0x83, 0xff, row, 0x7c, 0x3c};
+    std::memcpy(reinterpret_cast<BYTE *>(aDragTop - 1 + g_imageShift), code, sizeof(code));
+}
+
+bool DragTopIs(BYTE row)
+{
+    const BYTE code[] = {0x57, 0x83, 0xff, row, 0x7c, 0x3c};
+    return std::memcmp(reinterpret_cast<BYTE *>(aDragTop - 1 + g_imageShift), code, sizeof(code)) == 0;
+}
+
+void SizeTo(int w, int h)
+{
+    At<int>(aModeW) = w;
+    At<int>(aModeH) = h;
+    At<int>(0xf139b0) = h; // the game's clip: the screen
+    At<int>(0xf139b4) = 0;
+    At<int>(0xf139b8) = w;
+    At<int>(0xf139bc) = 0;
+    Res<Tick_fn>("ui_set_sidebar_position")();
+    Res<Tick_fn>("city_viewport_narrow")();
+}
+
+// The rows of the bar as drawn on this screen (0: its parts not all the same). look: a frame that began on it; false:
+// the game changed to it in the middle of a frame.
+int BarRowsDrawn(unsigned char screen, bool look = true)
+{
+    using Bar_fn = void(__cdecl *)(int, int);
+    At<unsigned char>(aGameScreen) = screen;
+    if (look) {
+        zeus::resolution::LookBelowBarForTest();
+    }
+    g_cityLayout = CityLayoutCalls{};
+    const int bottom = At<int>(0xf139b0);
+    Res<Bar_fn>("top_bar_draw")(0, At<int>(aModeW));
+    if (At<int>(0xf139b0) != bottom || At<int>(0xf139b4) != 0 || At<int>(0xf139bc) != 0 ||
+        At<int>(0xf139b8) != At<int>(aModeW)) {
+        return -1; // the game's clip is not back
+    }
+    int seen = g_cityLayout.topBars ? g_cityLayout.barBottom : g_cityLayout.drawBottom[0];
+    for (int i = 0; i < g_cityLayout.draws; ++i) {
+        seen = g_cityLayout.drawBottom[i] == seen ? seen : 0;
+    }
+    return seen < 30 ? seen : 30; // the picture has 30 rows
+}
+
+void ShortTopBar()
+{
+    PlantDragTop(0x1e);
+    SetupResolution();
+    zeus::resolution::HideStripForTest(true);
+    ToCity();
+    struct Case {
+        int w, h, rows, bottom;
+    };
+    const Case cases[] = {{1920, 1080, 72, 1090}, {2560, 1440, 96, 1450}, {1920, 900, 60, 910}, {1366, 768, 51, 775},
+                          {1280, 720, 48, 730},   {1024, 720, 48, 730},   {1024, 735, 49, 745}, {1024, 768, 51, 775},
+                          {1024, 900, 60, 910}};
+    for (const Case &c : cases) {
+        std::printf("  %d x %d\n", c.w, c.h);
+        SizeTo(c.w, c.h);
+        Check(g_res.top == 25 && g_res.rows == c.rows && At<int>(aClipBottom) == c.bottom && DragTopIs(25),
+              "the city from row 25 to the screen's bottom or past it; the selection box from row 25");
+        Check(core::ddraw::CanaryAllowance() == c.bottom - c.h, "the rows below the screen allowed for");
+        Check(BarRowsDrawn(0x01) == 25, "the top bar over the city: rows 0 to 24");
+        Check(g_cityLayout.topBars == (c.w == 1024 ? 1 : 0), "at 1024 wide the game's own drawing");
+        for (int map : {0x14, 0x15, 0x2d, 0x34, 0x57}) {
+            Check(BarRowsDrawn(static_cast<unsigned char>(map)) == 30, "over a map the game draws: the whole picture");
+            Check(BarRowsDrawn(0x05) == 30 && BarRowsDrawn(0x1a) == 30, "a dialog over the map: the same");
+            for (int city : {0x20, 0x48, 0x01}) {
+                Check(BarRowsDrawn(static_cast<unsigned char>(city)) == 25 && BarRowsDrawn(0x05) == 25,
+                      "the city again and a dialog over it: 25 rows");
+            }
+        }
+    }
+    SizeTo(1920, 1080);
+    Res<Tick_fn>("city_viewport_set_640")();
+    Check(g_res.top == 25 && g_res.rows == 72 && DragTopIs(25), "without the sidebar: the same");
+    // The game changes the screen in the middle of a frame: the old one is still drawn, so is its bar.
+    At<unsigned char>(aGameScreen) = 0x01;
+    zeus::resolution::OnLoop();
+    Check(BarRowsDrawn(0x14, false) == 25, "the city still drawn as the map opens: 25 rows");
+    At<unsigned char>(aGameScreen) = 0x14;
+    zeus::resolution::OnLoop();
+    Check(BarRowsDrawn(0x14, false) == 30, "the next frame: the map's");
+    Check(BarRowsDrawn(0x03, false) == 30, "a dialog over the map the loop saw");
+    Check(BarRowsDrawn(0x01, false) == 30, "the map still drawn as the city opens");
+    At<unsigned char>(aGameScreen) = 0x01;
+    zeus::resolution::OnLoop();
+    Check(BarRowsDrawn(0x03, false) == 25, "a dialog over the city the loop saw");
+
+    // 1024 x 768, the game's own size: ours without the strip; the game's with it, also when changed while playing.
+    const auto gameOwn = [](int narrows) {
+        return g_res.narrows == narrows + 1 && DragTopIs(0x1e) && BarRowsDrawn(0x01) == 30 &&
+               core::ddraw::CanaryAllowance() == 0 && zeus::resolution::GameSize(1024, 768);
+    };
+    SizeTo(1024, 768);
+    Check(g_res.top == 25 && !zeus::resolution::GameSize(1024, 768), "1024 x 768 without the strip: ours");
+    Check(zeus::resolution::GameSize(800, 600) && zeus::resolution::GameSize(640, 480), "the game's smaller sizes: its own");
+    int narrows = g_res.narrows;
+    zeus::resolution::HideStripForTest(false);
+    At<unsigned char>(aGameScreen) = 0x01;
+    zeus::resolution::OnLoop();
+    Check(gameOwn(narrows), "the strip back at 1024 x 768: the game's own viewport, bar and selection box at the next loop");
+    narrows = g_res.narrows;
+    zeus::resolution::OnLoop();
+    Check(g_res.narrows == narrows, "laid out once");
+    SizeTo(1024, 768);
+    Check(gameOwn(narrows), "1024 x 768 with the strip: the game's own layout");
+    zeus::resolution::HideStripForTest(true);
+    zeus::resolution::OnLoop();
+    Check(g_res.top == 25 && g_res.rows == 51 && DragTopIs(25) && BarRowsDrawn(0x01) == 25, "hidden again: ours");
+    // A front-end screen is drawn in the game's 1024 x 768 too, always its own; the city's size is the same here.
+    narrows = g_res.narrows;
+    At<unsigned char>(aGameScreen) = 0x0d;
+    zeus::resolution::OnBackground();
+    zeus::resolution::OnLoop();
+    Check(zeus::resolution::FrontEndForTest() && At<int>(aModeW) == 1024 && At<int>(aModeH) == 768 && gameOwn(narrows),
+          "a front-end screen: the game's own layout");
+    ToCity();
+    Check(!zeus::resolution::FrontEndForTest(), "the city again");
+    SizeTo(1024, 768);
+    Check(g_res.top == 25 && DragTopIs(25), "... without the strip");
+
+    // Either side panel with either choice.
+    SizeTo(1920, 1080);
+    for (const bool pericles : {true, false}) {
+        for (const bool hide : {true, false}) {
+            zeus::side_panel::g_active = pericles;
+            zeus::resolution::HideStripForTest(hide);
+            SizeTo(1920, 1080);
+            Check(g_res.top == (hide ? 25 : 30) && BarRowsDrawn(0x01) == (hide ? 25 : 30),
+                  "the strip follows its own setting, not the side panel's");
+        }
+    }
+    zeus::side_panel::g_active = false;
+    zeus::resolution::HideStripForTest(true);
+
+    // [ui] remove_top_bar_strip changed while playing.
+    SizeTo(1920, 1080);
+    zeus::resolution::HideStripForTest(false);
+    At<char>(0xf2a6ce) = 0;
+    At<unsigned char>(aGameScreen) = 0x01;
+    zeus::resolution::OnLoop();
+    Check(g_res.top == 30 && g_res.rows == 71 && At<int>(aClipBottom) == 1080 && DragTopIs(0x1e) &&
+              At<char>(0xf2a6ce) == 1 && BarRowsDrawn(0x01) == 30,
+          "original: the city from row 30 at the next loop, the whole bar, everything drawn again");
+    int inits = g_res.inits;
+    zeus::resolution::OnLoop();
+    Check(g_res.inits == inits, "laid out once");
+    zeus::resolution::HideStripForTest(true);
+    zeus::resolution::OnLoop();
+    Check(g_res.top == 25 && g_res.rows == 72 && DragTopIs(25) && BarRowsDrawn(0x01) == 25, "and back");
+    inits = g_res.inits;
+    zeus::resolution::OnLoop();
+    Check(g_res.inits == inits, "laid out once");
+    zeus::resolution::HideStripForTest(false);
+}
+
+// An error in the bar's drawing (at 1024 wide the game's own inside our clip; wider our tiles): the clip back, the bar
+// the game's, the city from row 30 at the next loop. An error in the viewport: the game's values at once.
+void ShortTopBarFault()
+{
+    PlantDragTop(0x1e);
+    SetupResolution();
+    zeus::resolution::HideStripForTest(true);
+    ToCity();
+    SizeTo(1024, 900);
+    Check(g_res.top == 25, "the short bar");
+    g_fault = "top_bar_draw";
+    Check(BarRowsDrawn(0x01) == 30 && g_cityLayout.topBars == 2, "drawn once more, whole; the game's clip back");
+    zeus::resolution::OnLoop();
+    Check(g_res.top == 30 && g_res.rows == 59 && DragTopIs(0x1e), "the city from row 30 at the next loop");
+    const int narrows = g_res.narrows;
+    SizeTo(1024, 768);
+    Check(g_res.narrows == narrows + 1 && zeus::resolution::GameSize(1024, 768) && DragTopIs(0x1e),
+          "1024 x 768 after the error: the game's own layout");
+    zeus::resolution::HideStripForTest(false);
+}
+
+void ShortTopBarLayoutFault()
+{
+    PlantDragTop(0x1e);
+    SetupResolution();
+    zeus::resolution::HideStripForTest(true);
+    ToCity();
+    SizeTo(1920, 1080);
+    Check(g_res.top == 25 && DragTopIs(25), "the short bar");
+    g_fault = "viewport_init";
+    Res<Tick_fn>("city_viewport_narrow")();
+    Check(g_res.top == 30 && g_res.cols == 14 && g_res.rows == 50 && DragTopIs(0x1e) && BarRowsDrawn(0x01) == 30,
+          "a fault: the game's 1024 layout from row 30, the selection box from row 30");
+    const int narrows = g_res.narrows;
+    SizeTo(1024, 768);
+    Check(g_res.narrows == narrows + 1 && zeus::resolution::GameSize(1024, 768), "1024 x 768 then: the game's own layout");
+    zeus::resolution::HideStripForTest(false);
+}
+
+// Another exe: the selection box's row is not where it is expected.
+void ShortTopBarSite()
+{
+    PlantDragTop(0x1f);
+    SetupResolution();
+    zeus::resolution::HideStripForTest(true);
+    ToCity();
+    SizeTo(1920, 1080);
+    Check(g_res.top == 30 && g_res.rows == 71 && DragTopIs(0x1f) && BarRowsDrawn(0x01) == 30,
+          "not as expected: nothing changed, the city from row 30");
+    zeus::resolution::HideStripForTest(false);
 }
 
 // The city message panel laid out with the screen's bottom as the clip's; the bottom strip not blanked while the
@@ -5822,6 +6079,123 @@ int DrawsOf(int id, int x, int y)
     return n;
 }
 
+// A sidebar as the game has it (and the editors') on a screen of 720 to 767 rows: the picture's frame keeps its lower
+// line and the stone under it, at the screen's end; the edge on the left as the game drew it. From 768 rows on, and
+// where Pericles's side panel lays the sidebar out, nothing of this.
+bool g_poseidonMap = false;
+bool __cdecl FakeLowScience(int flag)
+{
+    return flag == 1 && g_poseidonMap;
+}
+
+void LowSidebars()
+{
+    using Units_fn = void(__cdecl *)(int);
+    using EditorSidebar_fn = void(__fastcall *)(void *, void *);
+    SetupResolution();
+    ToCity();
+    Thunk(0x4200f0, reinterpret_cast<void *>(&FakeLowScience));
+    Thunk(0x51e6c0, reinterpret_cast<void *>(&FakeEditorCitySidebar));
+    Thunk(0x5c2800, reinterpret_cast<void *>(&FakeEditorWorldSidebar));
+    static std::vector<WORD> buf(1280 * (900 + 64));
+    static BYTE poseidon[8 * 0x66]; // its groups: 8 bytes each, the first image at +4
+    for (int g = 0; g < 0x66; ++g) {
+        const int first = kPoseidonPicture - 0xd0000 + g;
+        std::memcpy(poseidon + 8 * g + 4, &first, 4);
+    }
+    At<int>(0x15479bc) = static_cast<int>(reinterpret_cast<DWORD>(poseidon));
+    At<int>(0x15545f0) = 0x65;
+    At<BYTE *>(aDrawBuffer) = reinterpret_cast<BYTE *>(buf.data());
+    zeus::scroll::StartForTest(true);
+    zeus::sidebar_space::SetPanelWanted([] { return true; });
+    g_sidePictures = true;
+    void (*const city)() = [] { Res<Tick_fn>("sidebar_draw")(); };
+    void (*const units)() = [] { Res<Units_fn>("sidebar_draw_units")(0x48); };
+    void (*const world)() = [] {
+        At<unsigned char>(aGameScreen) = 0x14;
+        Res<Tick_fn>("world_map_sidebars")();
+        At<unsigned char>(aGameScreen) = 0x01;
+    };
+    void (*const editorCity)() = [] {
+        Res<EditorSidebar_fn>("editor_city_sidebar_draw")(reinterpret_cast<void *>(0xfa0600), nullptr);
+    };
+    void (*const editorWorld)() = [] { Res<Tick_fn>("editor_world_map_sidebar")(); };
+    struct Case {
+        const char *what;
+        void (*draw)();
+        bool poseidon;
+        int frame, line; // the frame's first row and its last
+        int id;
+    };
+    const Case cases[] = {
+        {"the city's (Zeus)", city, false, 604, 761, kSidePicture + 0x39 + 0x4000},
+        {"the city's (Poseidon)", city, true, 610, 755, kPoseidonPicture + 0x45},
+        {"an army's (Zeus)", units, false, 604, 761, kSidePicture + 0x39 + 0x4000},
+        {"the world map's (Zeus)", world, false, 604, 761, kSidePicture + 0x4000},
+        {"the world map's (Poseidon)", world, true, 614, 759, kPoseidonPicture + 0x63},
+        {"the editor's city (Zeus)", editorCity, false, 604, 761, kSidePicture + 0xde + 0x4000},
+        {"the editor's city (Poseidon)", editorCity, true, 604, 761, kPoseidonPicture + 0x64},
+        {"the editor's world map (Zeus)", editorWorld, false, 604, 761, kSidePicture + 0xc0 + 0x4000},
+        {"the editor's world map (Poseidon)", editorWorld, true, 604, 761, kPoseidonPicture + 0x65},
+    };
+    for (int w : {1024, 1280}) {
+        for (int h : {720, 735, 767, 768, 720}) {
+            At<int>(aModeW) = w;
+            At<int>(aModeH) = h;
+            At<int>(aPitch) = w * 2;
+            At<int>(aDdWidth) = w;
+            At<int>(aDdHeight2) = h;
+            At<int>(aSidebarX) = w - 186;
+            At<int>(0xf139b0) = h; // the game's clip: the screen
+            At<int>(0xf139b4) = 0;
+            At<int>(0xf139b8) = w;
+            At<int>(0xf139bc) = 0;
+            for (const Case &c : cases) {
+                g_poseidonMap = c.poseidon;
+                g_frameRow = c.frame;
+                std::fill(buf.begin(), buf.end(), static_cast<WORD>(0xbeef));
+                g_cityLayout.draws = 0;
+                c.draw();
+                const int x0 = w - 186, up = 768 - h;
+                bool ok = g_cityLayout.draws == (h < 768 ? 1 : 0) && (h == 768 || g_cityLayout.drawId == c.id);
+                for (int y = 0; y < h + 40 && ok; ++y) {
+                    for (int x = 0; x < 186 && ok; ++x) {
+                        if (x == 93 && y >= 600 && y <= c.frame) {
+                            continue; // the frame's mark
+                        }
+                        WORD want = static_cast<WORD>(y); // as the game drew it
+                        if (y >= h) {
+                            want = 0xbeef; // below the screen
+                        }
+                        else if (h < 768 && x >= 11 && y >= c.line - up) {
+                            want = static_cast<WORD>(0x1000 + y + up); // the frame's last row and the stone under it
+                        }
+                        ok = PixelAt(x0 + x, y) == want;
+                        if (!ok) {
+                            std::printf("    %d x %d, (%d, %d): 0x%x, not 0x%x\n", w, h, x, y, PixelAt(x0 + x, y), want);
+                        }
+                    }
+                }
+                Check(ok, c.what);
+                Check(At<int>(0xf139b0) == h && At<int>(0xf139b4) == 0 && At<int>(0xf139b8) == w &&
+                          At<int>(0xf139bc) == 0,
+                      "the game's clip back");
+            }
+        }
+    }
+    g_poseidonMap = false;
+    g_frameRow = 604;
+    zeus::side_panel::g_active = zeus::side_panel::g_worldLayout = true;
+    g_cityLayout.draws = 0;
+    city();
+    units();
+    world();
+    Check(g_cityLayout.draws == 0, "laid out by Pericles's side panel: nothing drawn over it");
+    editorCity();
+    Check(g_cityLayout.draws == 1, "the editors have no side panel of ours");
+    zeus::side_panel::g_active = zeus::side_panel::g_worldLayout = false;
+}
+
 void SidebarFiller()
 {
     using Units_fn = void(__cdecl *)(int);
@@ -6094,6 +6468,7 @@ void SetupInfo()
 void InfoWindow()
 {
     using core::ui::info_window::Mode;
+    PlantDragTop(0x1e);
     SetupInfo();
     static Tick_fn raw = Res<Tick_fn>("info_window_place");
     auto place = [] { // a window opened anew: a loop passed since the last one closed
@@ -6118,6 +6493,16 @@ void InfoWindow()
     At<int>(aMouseY) = 200;
     place();
     Check(At<int>(aInfoX) == 324 && At<int>(aInfoY) == 40, "cursor: right of the cursor, centred on it (324, 40)");
+    At<int>(aMouseY) = 60; // near the top: never over the top bar
+    place();
+    Check(At<int>(aInfoY) == 30, "cursor near the top: from row 30");
+    zeus::resolution::HideStripForTest(true);
+    At<unsigned char>(aGameScreen) = 0x01;
+    place();
+    Check(At<int>(aInfoY) == 25, "... from row 25 below the short top bar");
+    zeus::resolution::HideStripForTest(false);
+    At<int>(aMouseY) = 200;
+    place();
     At<int>(aMouseX) = 1500; // the trading post's arrow to the next one: placed again while the window is open
     At<int>(aMouseY) = 900;
     raw();
@@ -6253,6 +6638,7 @@ struct MapCalls {
     int draws = 0, tops = 0, hits = 0, campaign = 0, clicks = 0;
     BYTE *drawBuffer = nullptr, *topBuffer = nullptr;
     int drawHeight = 0, mouseX = 0, mouseY = 0;
+    int campaignHeight = 0, campaignClip = 0; // dd_height and the clip's bottom as the campaign map's drawing saw them
     bool noSidebar = false; // the campaign map's drawing draws nothing (its adventure record missing)
 } g_wm;
 using Top_fn = int(__cdecl *)(int);
@@ -6304,6 +6690,8 @@ int __cdecl FakeHit(void *, void *)
 void __cdecl FakeCampaignDraw()
 {
     ++g_wm.campaign;
+    g_wm.campaignHeight = At<int>(aDdHeight2);
+    g_wm.campaignClip = At<int>(0xf139b0);
     g_wm.mouseX = At<int>(aMouseXw);
     g_wm.mouseY = At<int>(aMouseYw);
     if (g_wm.noSidebar) {
@@ -6428,6 +6816,7 @@ void WorldMap()
     Thunk(0x407360, reinterpret_cast<void *>(&FakeHit));
     Thunk(0x421c70, reinterpret_cast<void *>(&FakeCampaignDraw));
     Thunk(0x421af0, reinterpret_cast<void *>(&FakeCampaignClick));
+    Thunk(0x4200f0, reinterpret_cast<void *>(&FakeScienceNames)); // lower than 768 rows: which picture
     Thunk(0x422d40, reinterpret_cast<void *>(&FakeCampaignBack));
     g_topHook = Map<Top_fn>("frame_top_panel");
     auto draw = Map<Tick_fn>("world_map_draw");
@@ -6497,6 +6886,52 @@ void WorldMap()
     hit(nullptr, nullptr);
     Check(g_wm.mouseX == At<int>(aMouseXw) && g_wm.mouseY == At<int>(aMouseYw),
           "the scaling failed: the real mouse (nothing of ours shown)");
+    // Lower than the map with the top bar (768): the whole map drawn, its middle shown at its own size in either mode; the
+    // campaign map's markers the same. 767 rows: one row short.
+    const struct {
+        int w, h, mode;
+    } low[] = {{1280, 720, 0}, {1280, 720, 1}, {1024, 720, 0}, {1720, 720, 1}, {1280, 735, 0}, {1280, 767, 1}};
+    for (const auto &c : low) {
+        std::printf("  %d x %d, %s\n", c.w, c.h, c.mode ? "native" : "fit");
+        ms::SetModeForTest(c.mode, 0);
+        WorldScreen(c.w, c.h);
+        draw();
+        const int side = c.w > 1024 ? c.w - 186 : 838, area = c.h - 30;
+        const int lx = (side - 838) / 2, ly = 30 + (area - 738) / 2; // ly: where the map's row 0 would be
+        Check(g_wm.draws == 1 && g_wm.drawBuffer != At<BYTE *>(aDrawBuffer) && g_wm.drawHeight == 768,
+              "the whole map drawn into our layer (dd_height 768 for the call)");
+        Check(At<int>(aDdHeight2) == c.h && At<int>(0xf139b0) == c.h, "dd_height and the clip back afterwards");
+        Check(Wm(side + 5, 400) == kSentinel16 && Wm(100, 29) == kSentinel16 && Wm(lx + 5, 30) != kSentinel16 &&
+                  Wm(lx + 5, c.h - 1) != kSentinel16,
+              "the map from row 30 to the screen's last, not over the sidebar or the top bar");
+        Check(Wm(lx, 30) == MapPattern(0, 30 - ly) && Wm(lx + 419, 400) == MapPattern(419, 400 - ly) &&
+                  Wm(lx + 837, c.h - 1) == MapPattern(837, c.h - 1 - ly),
+              "the map's own pixels, its middle in the area");
+        // The furthest place the game's editor allows a city's picture: 285 rows from the map's middle.
+        Check(ly + 369 - 285 >= 30 && ly + 369 + 285 < c.h, "every place a city can have is on the screen");
+        const int points[][2] = {{419, 369}, {3, 369 - 285}, {830, 369 + 285}, {3, 30 - ly}, {830, c.h - 1 - ly}};
+        for (const auto &p : points) {
+            At<int>(aMouseXw) = lx + p[0];
+            At<int>(aMouseYw) = ly + p[1];
+            hit(nullptr, nullptr);
+            Check(g_wm.mouseX == p[0] && g_wm.mouseY - 30 == p[1],
+                  "the point under the mouse is the map's");
+        }
+        At<unsigned char>(aGameScreen) = 0x34;
+        draw();
+        for (const auto &p : points) {
+            At<int>(aMouseXw) = lx + p[0];
+            At<int>(aMouseYw) = ly + p[1];
+            Map<Tick_fn>("campaign_map_draw")();
+            Check(g_wm.mouseX == p[0] && g_wm.mouseY - 30 == p[1],
+                  "the campaign map's hover: the point under the mouse is the map's");
+        }
+        Check(g_wm.campaign == 5 && g_wm.campaignHeight == 768 && g_wm.campaignClip == 768,
+              "the campaign map's markers: down to the map's last row");
+        Check(At<int>(aDdHeight2) == c.h && At<int>(0xf139b0) == c.h, "dd_height and the clip back afterwards");
+        At<unsigned char>(aGameScreen) = 0x14;
+    }
+    ms::SetModeForTest(0, 0);
     // 200% at 3840x2160 (fit 288%): each map pixel a 2 x 2 block.
     ms::SetModeForTest(0, 200);
     WorldScreen(3840, 2160); // sidebar 3654: area 3654 x 2130
@@ -6633,6 +7068,249 @@ void WorldMap()
     At<int>(aMouseYw) = 700;
     hit(nullptr, nullptr);
     Check(g_wm.mouseX == 100, "fault: the real mouse from then on");
+}
+
+// The campaign map's background at 1024 wide: the map, then the top bar's whole picture straight with image_draw.
+constexpr WORD kBarPixel = 0x0bab;
+std::vector<WORD> g_beforeBar; // the screen after the map, before the bar
+
+// frame_top_panel from inside the map's drawing: the bar, with the rows it has at that moment.
+int g_barWithMap = 0;
+
+int __cdecl FakeTopPanelBar(int)
+{
+    ++g_wm.tops;
+    if (At<unsigned char>(aGameScreen) != 0x34) { // the game's returns at once there
+        g_barWithMap = BarRowsDrawn(At<unsigned char>(aGameScreen), false);
+    }
+    return 0;
+}
+
+void __cdecl FakeCampaignBackNarrow()
+{
+    Map<Tick_fn>("world_map_draw")();
+    g_beforeBar = g_wmScreen;
+    WORD *buf = reinterpret_cast<WORD *>(At<BYTE *>(aDrawBuffer));
+    for (int y = 0; y < 30; ++y) {
+        std::fill_n(buf + y * (At<int>(aPitch) / 2), 838, kBarPixel);
+    }
+}
+
+// The setting as the player changes it.
+void ChooseStrip(const char *value)
+{
+    core::settings::Request(core::settings::Find("ui", "remove_top_bar_strip"), value, false);
+    core::settings::RunPending();
+}
+
+// The maps without the strip under the top bar: the map area from row 25, the map in its middle, the mouse on it, the top
+// bar's rows as the map is shown; 30 with [ui] remove_top_bar_strip = off, at the game's own size, when the map cannot be
+// scaled and after an error.
+void MapStrip()
+{
+    const auto look = [](unsigned char screen) { // a frame that begins on this screen
+        At<unsigned char>(aGameScreen) = screen;
+        zeus::resolution::LookBelowBarForTest();
+    };
+    namespace ms = core::display::map_screen;
+    zeus::resolution::RegisterSettings();
+    zeus::resolution::HideStripForTest(true); // the default
+    PlantDragTop(0x1e);
+    SetupResolution();
+    ToCity();
+    Thunk(0x599da0, reinterpret_cast<void *>(&FakeWorldMap));
+    Thunk(0x58eb20, reinterpret_cast<void *>(&FakeTopPanelBar));
+    Thunk(0x407360, reinterpret_cast<void *>(&FakeHit));
+    Thunk(0x421c70, reinterpret_cast<void *>(&FakeCampaignDraw));
+    Thunk(0x4200f0, reinterpret_cast<void *>(&FakeScienceNames));
+    Thunk(0x422d40, reinterpret_cast<void *>(&FakeCampaignBackNarrow));
+    g_topHook = Map<Top_fn>("frame_top_panel");
+    auto draw = Map<Tick_fn>("world_map_draw");
+    auto hit = Map<Hit_fn>("world_map_hit");
+    auto back = Map<Tick_fn>("campaign_map_background");
+    zeus::world_map::LayoutForTest(true);
+    ms::SetBackgroundForTest(false);
+    SizeTo(1920, 1080); // the selection box's row is looked at with the city's viewport
+    At<int>(aMapW) = 838; // loaded before
+    At<int>(aMapH) = 738;
+
+    const struct {
+        int w, h, mode; // 0 fit, 1 native
+    } cases[] = {{2560, 1440, 1}, {2560, 1440, 0}, {1366, 768, 1}, {1280, 720, 0}, {1280, 720, 1}, {1024, 735, 0}, {1024, 768, 0}, {1024, 768, 1}, {1024, 900, 1}};
+    for (const char *choice : {"off", "on"}) {
+        At<char>(0xf2a6ce) = 0;
+        ChooseStrip(choice);
+        Check(At<char>(0xf2a6ce) == 1, "changed: everything drawn again");
+        const int top = std::strcmp(choice, "on") == 0 ? 25 : 30;
+        for (const auto &c : cases) {
+            if (top == 30 && c.w == 1024 && c.h == 768) {
+                continue; // the game's own drawing (below)
+            }
+            std::printf("  %s, %d x %d, %s\n", choice, c.w, c.h, c.mode ? "native" : "fit");
+            ms::SetModeForTest(c.mode, 0);
+            WorldScreen(c.w, c.h);
+            look(0x14);
+            draw();
+            Check(g_wm.tops == 1 && g_barWithMap == top, "the bar drawn with the map: down to it");
+            const int side = At<int>(aSidebarX), area = c.h - top;
+            const double fit = std::min(side / 838.0, area / 738.0), scale = fit < 1.0 || c.mode ? 1.0 : fit;
+            const double lx = (side - 838 * scale) / 2, ly = top + (area - 738 * scale) / 2;
+            Check(g_wm.drawBuffer != At<BYTE *>(aDrawBuffer) && g_wm.drawHeight == 768 && !LogContains("unexpected map state"),
+                  "the game's drawing into our layer, from its own row 30");
+            Check(Wm(20, top - 1) == kSentinel16 && Wm(20, top) != kSentinel16 && Wm(side - 1, top) != kSentinel16 &&
+                      Wm(side / 2, top) != kSentinel16 && Wm(side, top) == kSentinel16 && Wm(20, c.h - 1) != kSentinel16,
+                  "the map area from its first row to the screen's last, not over the top bar or the sidebar");
+            if (c.mode == 1 && area - 738 == 5) { // 768 high: the rows won, 2 or 3 above the map, the rest below it
+                const int x = (side - 870) / 2 + 16 + 100;
+                bool filled = true;
+                for (const int y : {25, 26, 27}) {
+                    filled = filled && Wm(x, y) == MapPattern(100, 0);
+                }
+                for (const int y : {765, 766, 767}) {
+                    filled = filled && Wm(x, y) == MapPattern(100, 737);
+                }
+                Check(filled, "... with the map's own first and last row again, not a piece of its frame");
+            }
+            Check(BarRowsDrawn(0x14) == top && BarRowsDrawn(0x05) == top && BarRowsDrawn(0x2d) == top &&
+                      BarRowsDrawn(0x34) == top,
+                  "the top bar down to the map, also under a dialog");
+            At<unsigned char>(aGameScreen) = 0x14;
+            // (below 768 the map's first and last rows are cut: the furthest place of a city instead)
+            const bool cutRows = area < 738;
+            const int points[][2] = {{419, 369}, {5, cutRows ? 369 - 285 : 5}, {830, cutRows ? 369 + 285 : 730}};
+            for (const auto &p : points) {
+                At<int>(aMouseXw) = static_cast<int>(lx + (p[0] + 0.5) * scale);
+                At<int>(aMouseYw) = static_cast<int>(ly + (p[1] + 0.5) * scale);
+                hit(nullptr, nullptr);
+                Check(std::abs(g_wm.mouseX - p[0]) <= 1 && std::abs(g_wm.mouseY - 30 - p[1]) <= 1,
+                      "the point under the mouse is the map's");
+            }
+            At<int>(aMouseXw) = 2;
+            At<int>(aMouseYw) = top - 1;
+            hit(nullptr, nullptr);
+            Check(g_wm.mouseX == 2 && g_wm.mouseY == top - 1, "on the top bar: the real mouse");
+            if (lx > 30) {
+                At<int>(aMouseYw) = top;
+                hit(nullptr, nullptr);
+                Check(g_wm.mouseX == -10000, "the map area's first row beside the map: nothing there");
+            }
+            // The campaign map: its background, then a frame with its markers.
+            WorldScreen(c.w, c.h);
+            At<unsigned char>(aGameScreen) = 0x34;
+            back();
+            const auto rows = [&](WORD bar) { // the bar's last row and the map area's first
+                return Wm(20, 24) == bar && Wm(20, top) != kBarPixel && Wm(20, top) != kSentinel16 &&
+                       Wm(side - 1, top) != kBarPixel && (top == 25 || Wm(20, 29) == bar);
+            };
+            if (c.w == 1024) {
+                Check(rows(kBarPixel), "the campaign map at 1024 wide: the bar's picture only down to the map");
+                bool same = true;
+                for (int y = top; y < 30; ++y) {
+                    for (int x = 0; x < side; ++x) {
+                        same = same && Wm(x, y) == g_beforeBar[static_cast<size_t>(y) * c.w + x];
+                    }
+                }
+                Check(same, "... the map's rows there as they were, every one");
+                Map<Tick_fn>("campaign_map_draw")();
+                Check(rows(kBarPixel), "... and after a frame");
+            }
+            else {
+                // The bar is the game layer's here (tiled), its rows as over the world map (above).
+                Map<Tick_fn>("campaign_map_draw")();
+                Check(ms::ShownTop() == top, "the campaign map's frame where its background put the map");
+            }
+        }
+    }
+
+    // The map area's first row changes between a background and a frame: the frame stays where the background is.
+    ms::SetModeForTest(1, 0);
+    WorldScreen(1920, 1080);
+    At<unsigned char>(aGameScreen) = 0x34;
+    draw();
+    zeus::resolution::HideStripForTest(false);
+    Map<Tick_fn>("campaign_map_draw")();
+    Check(ms::ShownTop() == 25, "a frame before the next background: as the background");
+    draw();
+    Check(ms::ShownTop() == 30, "the next background: the new row");
+    zeus::resolution::HideStripForTest(true);
+
+    // Background city: the city as it was, each row where it was on the screen, also when the setting changes with the map
+    // open; a city kept from row 30: its first row again above it. Not after a change of the screen's height.
+    ms::SetBackgroundForTest(true);
+    ms::SetModeForTest(1, 0);
+    const auto city = [] { // a new city frame, its pixels numbered by the row
+        WorldScreen(1920, 1080);
+        for (int y = 0; y < 1080; ++y) {
+            std::fill_n(&g_wmScreen[static_cast<size_t>(y) * 1920], 1920, static_cast<WORD>(0x100 + y));
+        }
+        core::display::framed::KeepCity(nullptr, 0, 0, 0, 0, 0); // counted only
+    };
+    const auto rowsFrom = [](int top, int first) { // the city beside the map from row top, its own rows from first
+        bool ok = Wm(20, top - 1) == kSentinel16;
+        for (int y = top; y < 1080; ++y) {
+            ok = ok && Wm(20, y) == 0x100 + (y < first ? first : y) && Wm(1733, y) == Wm(20, y);
+        }
+        return ok;
+    };
+    const auto again = [&] { // the next frame, on a screen without anything
+        g_wmScreen.assign(g_wmScreen.size(), kSentinel16);
+        draw();
+    };
+    look(0x14);
+    city();
+    draw();
+    again();
+    Check(ms::ShownTop() == 25 && rowsFrom(25, 25), "background city: every row of it where it was, from row 25");
+    zeus::resolution::HideStripForTest(false);
+    again();
+    Check(ms::ShownTop() == 30 && rowsFrom(30, 25), "the strip back with the map open: still the city, from row 30");
+    zeus::resolution::HideStripForTest(true);
+    again();
+    Check(ms::ShownTop() == 25 && rowsFrom(25, 25), "... and hidden again");
+    zeus::resolution::HideStripForTest(false);
+    city();
+    draw();
+    zeus::resolution::HideStripForTest(true);
+    again();
+    Check(ms::ShownTop() == 25 && rowsFrom(25, 30), "a city kept from row 30, then hidden: its first row above it");
+    WorldScreen(1920, 1100);
+    draw();
+    Check(Wm(20, 600) != 0x100 + 600 && Wm(20, 600) != kSentinel16, "another height: the blurred map");
+    ms::SetBackgroundForTest(false);
+
+    // The adventure editor's own screen is no map, even with one shown before.
+    WorldScreen(1920, 1080);
+    draw();
+    Check(BarRowsDrawn(0x14) == 25 && BarRowsDrawn(0x57) == 30 && BarRowsDrawn(0x05) == 30,
+          "the adventure editor's own screen: the whole bar");
+
+    // Not ours: the bar whole, the map from row 30.
+    WorldScreen(1920, 1080);
+    ms::SetModeForTest(0, 0);
+    look(0x14);
+    draw();
+    Check(g_barWithMap == 25, "a map of ours");
+    ms::FailScalingForTest(true);
+    draw();
+    ms::FailScalingForTest(false);
+    Check(ms::ShownTop() == 0 && g_barWithMap == 30 && BarRowsDrawn(0x14) == 30,
+          "the map could not be scaled: the whole bar, with that drawing already");
+    zeus::resolution::HideStripForTest(false);
+    WorldScreen(1024, 768);
+    draw();
+    Check(ms::ShownTop() == 0 && Wm(5, 29) == kSentinel16 && Wm(5, 30) == MapPattern(5, 0) && BarRowsDrawn(0x14) == 30,
+          "1024 x 768 with the strip: the game's own map and bar");
+    zeus::resolution::HideStripForTest(true);
+    WorldScreen(1920, 1080);
+    draw();
+    Check(ms::ShownTop() == 25, "ours again");
+    At<int>(aDdWidth) = 1600; // another size before the map is drawn again
+    Check(ms::ShownTop() == 0, "a map of another size does not count");
+    WorldScreen(1920, 1080);
+    g_fault = "world_map_draw";
+    draw();
+    Check(ms::ShownTop() == 0 && Wm(5, 30) == MapPattern(5, 0) && BarRowsDrawn(0x14) == 30,
+          "after an error: the game's own map, the whole bar");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -7384,6 +8062,86 @@ void SetupZoom()
     zeus::zoom::InstallForTest();
     Res<Tick_fn>("ui_set_sidebar_position")();
     Res<Tick_fn>("city_viewport_narrow")();
+}
+
+// The same with the zoom and smooth scrolling working: the view stays where it is on the map, inside it, and so does the
+// drawn view (the minimap's rectangle; viewport_init puts it into the map's middle).
+void ShortTopBarView()
+{
+    PlantDragTop(0x1e);
+    zeus::resolution::HideStripForTest(false);
+    SetupZoom();
+    Check(g_res.top == 30 && g_res.rows == 71, "from row 30: 71 half rows");
+    At<int>(aViewX) = 40;
+    At<int>(aViewY) = 120;
+    At<int>(aViewDrawnX) = 100;
+    At<int>(aViewDrawnY) = 200;
+    zeus::resolution::HideStripForTest(true);
+    At<unsigned char>(aGameScreen) = 0x07; // a report: the sidebar is drawn, the city is not
+    zeus::resolution::OnLoop();
+    Check(g_res.top == 25 && g_res.rows == 72, "from row 25: 72 half rows");
+    Check(At<int>(aViewDrawnX) == At<int>(aViewX) && At<int>(aViewDrawnY) == At<int>(aViewY) && At<int>(aViewX) == 40 &&
+              At<int>(aViewY) == 120,
+          "the view and the drawn view as they were");
+    zeus::resolution::HideStripForTest(false);
+}
+
+// The city as low as 720 rows (the game's info gives it): the settings reach it; the front-end screens and the way back
+// after an error stay 1024 x 768.
+const core_game_info *PericlesLow()
+{
+    static core_game_info info = kPericlesInfo;
+    info.min_height = 720;
+    return &info;
+}
+
+void LowCityScreen()
+{
+    core_game_set(PericlesLow());
+    SetupResolution();
+    Res<Mode_fn>("screen_mode_size")(3);
+    Check(At<int>(aModeW) == 1024 && At<int>(aModeH) == 768, "a front-end screen: 1024 x 768");
+    ToCity();
+    core_config c = *core_config_get();
+    const struct {
+        core_resolution_kind kind;
+        int w, h, scale, wantW, wantH;
+    } cases[] = {{CORE_RESOLUTION_SCALED, 0, 0, 150, 1280, 720},     {CORE_RESOLUTION_SCALED, 0, 0, 300, 1280, 720},
+                 {CORE_RESOLUTION_FIXED, 1280, 720, 100, 1280, 720}, {CORE_RESOLUTION_FIXED, 1280, 735, 100, 1280, 735},
+                 {CORE_RESOLUTION_FIXED, 800, 600, 100, 1024, 720},  {CORE_RESOLUTION_FIXED, 1366, 768, 100, 1366, 768}};
+    for (const auto &k : cases) {
+        c.resolution = k.kind;
+        c.resolution_w = k.w;
+        c.resolution_h = k.h;
+        c.scale_percent = k.scale;
+        zeus::resolution::SettingsChanged(&c);
+        Res<Mode_fn>("screen_mode_size")(3);
+        std::printf("  %d x %d\n", k.wantW, k.wantH);
+        Check(At<int>(aModeW) == k.wantW && At<int>(aModeH) == k.wantH, "the city's size (a 1920 x 1080 screen)");
+    }
+    At<unsigned char>(aGameScreen) = 0x0d;
+    zeus::resolution::OnBackground();
+    Res<Mode_fn>("screen_mode_size")(3);
+    Check(At<int>(aModeW) == 1024 && At<int>(aModeH) == 768, "a full-screen picture: 1024 x 768 again");
+}
+
+void LowCityScreenFault()
+{
+    core_game_set(PericlesLow());
+    SetupResolution();
+    ToCity();
+    core_config c = *core_config_get();
+    c.resolution = CORE_RESOLUTION_FIXED;
+    c.resolution_w = 1280;
+    c.resolution_h = 720;
+    zeus::resolution::SettingsChanged(&c);
+    g_fault = "screen_switch_mode";
+    Sleep(510); // the mode change is tried at most every 500 ms
+    zeus::resolution::OnLoop();
+    Sleep(510);
+    zeus::resolution::OnLoop();
+    Res<Mode_fn>("screen_mode_size")(3);
+    Check(At<int>(aModeW) == 1024 && At<int>(aModeH) == 768, "an error: the game's own 1024 x 768");
 }
 
 // city_bottom_and_sidebar's fill_rect call at 0x58e320 (returning to 0x58e325), as in message_panel.
@@ -8601,11 +9359,18 @@ const Scenario kScenarios[] = {
     {"spare_rows", &SpareRows},
     {"top_bar_tiled", &TopBarTiled},
     {"message_panel", &MessagePanel},
-    {"sidebar_filler", &SidebarFiller},
+    {"short_top_bar", &ShortTopBar},    {"short_top_bar_fault", &ShortTopBarFault},
+    {"short_top_bar_layout_fault", &ShortTopBarLayoutFault},
+    {"short_top_bar_site", &ShortTopBarSite},
+    {"short_top_bar_view", &ShortTopBarView},
+    {"low_city_screen", &LowCityScreen},
+    {"low_city_screen_fault", &LowCityScreenFault},
+    {"low_sidebars", &LowSidebars},     {"sidebar_filler", &SidebarFiller},
     {"pace_behind", &PaceBehind},
     {"info_window", &InfoWindow},
     {"fixed_window", &FixedWindow},
     {"world_map", &WorldMap},
+    {"map_strip", &MapStrip},
     {"display_scale_sizes", &DisplayScaleSizesScenario},
     {"smoke_actions", &SmokeActions},
     {"notice_boxes", &NoticeBoxes},

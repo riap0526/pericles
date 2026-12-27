@@ -236,11 +236,24 @@ private:
 // the messages (an inset panel of the game's tiles where the message box, the button row and the picture were), the
 // check / gem / globe row moved under it, and, on taller screens, an inset panel below 768 (the box and the buttons
 // stay where they are on the 1024 x 768 layout). In sidebar columns (x - sidebar_x) and screen rows.
+//
+// On a screen of 720 to 767 rows the layout is `cut` rows shorter (core/display/city_layout RowsShort): the box gives
+// them, and what is at its lower edge or under it moves up by as many. The constants are the layout's at 768 rows; the
+// functions of `cut` beside them are what is used.
 constexpr int kSidebarW = 186, kLayoutH = 768;
 constexpr int kLowerTop = 512; // the first row laid out again (the old message box's)
 constexpr int kBoxX = 9, kBoxY = 512, kBoxW = 172, kBoxH = 218; // the inset panel, rows 512..729
+constexpr int BoxH(int cut)
+{
+    return kBoxH - cut;
+}
 // The minimap: minimap_draw(sidebar_x + 12, 515, 83 columns of 2 px, 212 rows).
 constexpr int kMinimapX = 12, kMinimapY = 515, kMinimapCols = 83, kMinimapRows = 212, kMinimapW = kMinimapCols * 2;
+// An even number of rows, as minimap_center's origin is even: a map larger than the place then ends at its last row.
+constexpr int MinimapRows(int cut)
+{
+    return (kMinimapRows - cut) & ~1;
+}
 // minimap_draw draws its w columns on every row, odd rows 1 px further left, so the last pixel of its width is empty
 // on odd rows. The box's minimap is drawn a column wider than its place; the 2 px past the place (inside the box) are
 // put back with the inset.
@@ -249,13 +262,25 @@ constexpr int kMinimapDrawCols = kMinimapCols + 1;
 constexpr int kToggleX = 160, kToggleY = 515, kToggleSize = 18;
 // The messages: the game's text drawing (its width, its lines), one after another from the top, as many as fit.
 constexpr int kTextX = 13, kTextW = 148, kTextY = 517, kTextBottom = 726, kMessageGap = 6;
+constexpr int TextBottom(int cut)
+{
+    return kTextBottom - cut;
+}
 // The game's message box (sidebar_messages 0x7815a0: x sidebar_x + 8, width 0x9b): its arrows at x + width and its
 // table's places (y + 2, y + 31), here at rows 535 and 708 below the toggle; clicked within its x and the box's rows.
 constexpr int kListX = 8, kListW = 0x9b;
 constexpr int kArrowUpY = 535, kArrowDownY = 708, kArrowUpOffset = 2, kArrowDownOffset = 31;
+constexpr int ArrowDownY(int cut)
+{
+    return kArrowDownY - cut;
+}
 // The check / gem / globe row (rows 563..599 of the backdrop) at rows 731..767; their buttons' y in the game's tables
 // moved by the same.
 constexpr int kButtonRowTop = 563, kButtonRowEnd = 600, kButtonRowShift = 168;
+constexpr int ButtonRowShift(int cut)
+{
+    return kButtonRowShift - cut;
+}
 // The edges carried down: the left one as below 768 elsewhere (its columns 0..10, rows 640..699 repeated), the right
 // one's 5 columns (rows 512..561 repeated), and the plain row 562 between them.
 constexpr int kEdgeW = 11, kEdgeBandTop = 640, kEdgeBandRows = 60;
@@ -264,22 +289,22 @@ constexpr int kRightX = 181, kRightBandTop = 512, kRightBandRows = 50, kPlainRow
 constexpr int kTallX = 11, kTallW = 172;
 
 // The rows from kLowerTop down to height laid out from the backdrop on screen (`sidebar`: its first pixel at the
-// sidebar's left edge and row 0, `pitch` pixels a row; height at least kLayoutH): the edges and the plain row, and the
+// sidebar's left edge and row 0, `pitch` pixels a row; height at least kLayoutH - cut): the edges and the plain row, and the
 // button row at its new place. The inset panels are drawn over it afterwards (the game's tiles).
-void LowerHalf(Px *sidebar, int pitch, int height);
+void LowerHalf(Px *sidebar, int pitch, int height, int cut = 0);
 
 // A map smaller than the minimap's place: minimap_draw fills the rest with a filler picture that cannot be clicked
-// (games/zeus/minimap_part). The box's inset (`backdrop`, kBoxW x kBoxH) is put back on screen (`box`: the box's
+// (games/zeus/minimap_part). The box's inset (`backdrop`, kBoxW x BoxH(cut)) is put back on screen (`box`: the box's
 // first pixel, `pitch` pixels a row) everywhere in the box outside `part` (the map's rectangle in box coordinates,
 // right and bottom exclusive), as Emperor's sidebar shows only the map. A map as large as the box: nothing changes.
 // Returns the number of rows touched.
 int PutBackAroundMap(Px *box, int pitch, const Px *backdrop, long partLeft, long partTop, long partRight,
-                     long partBottom);
+                     long partBottom, int cut = 0);
 
 // Where a point (sidebar column, screen row) is.
 bool OnToggle(int col, int y);
-bool OnMinimap(int col, int y);
-bool OnList(int col, int y); // the game's message box, as clicked: its columns, the box's rows
+bool OnMinimap(int col, int y, int cut = 0);
+bool OnList(int col, int y, int cut = 0); // the game's message box, as clicked: its columns, the box's rows
 
 // The lines that the game's text_draw_wrapped 0x5090a0 (with its word function 0x5091b0) makes of a text in `limit`
 // px: core/ui/message_rows, whose rules are this function's. width: the game's text_char_width for a character of
@@ -289,10 +314,10 @@ inline int WrapLines(const unsigned char *text, int limit, int (*width)(unsigned
     return core::ui::message_rows::WrapLines(text, limit, width, ctx);
 }
 // Whether a message of `lines` lines (each 5 + lineHeight rows, as text_draw_wrapped advances) fits from row y in
-// the box (down to kTextBottom).
-inline bool MessageFits(int y, int lines, int lineHeight)
+// the box (down to TextBottom).
+inline bool MessageFits(int y, int lines, int lineHeight, int cut = 0)
 {
-    return core::ui::message_rows::Fits(y, lines, lineHeight, kTextBottom);
+    return core::ui::message_rows::Fits(y, lines, lineHeight, TextBottom(cut));
 }
 
 // ---- The army and ship panels' upper half ----
@@ -396,6 +421,9 @@ Picture PictureOf(int frameTop);
 // (column 11, the columns right of the frame, the rows under it) is the stone under Zeus's frame (Zeus_Interface entry
 // 1600, rows 762..767) mirrored back and forth from row 567 (without it: Poseidon's own rows under its frame, as on
 // Zeus's sidebar).
+//
+// On a screen of 720 to 767 rows the frame is `cut` rows lower: its picture's lowest rows are left out and the frame's
+// own last row (its lower line) follows, with the same stone under it.
 constexpr int kWorldKeepEnd = 567, kWorldEdgeW = 11, kWorldFrameW = 170;
 constexpr int kWorldButtonShift = 168; // Back to City 570 -> 738, the question mark 572 -> 740
 constexpr int kZeusWorldFrameTop = 604;
@@ -403,16 +431,18 @@ constexpr int kStoneTop = 762, kStoneRows = 6; // entry 1600's rows under its fr
 // The frame's first column: Zeus's 11, Poseidon's world map's 12.
 int WorldFrameLeft(const Picture &p);
 // Where a pixel of the laid-out sidebar comes from (sidebar column, row), the frame found at frameTop (its last row
-// frameTop + frameH - 1): the sidebar's own row, a row of the stone (0..kStoneRows - 1; only with `stone`), or as drawn.
+// frameTop + frameH - 1), the layout `cut` rows shorter: the sidebar's own row, a row of the stone (0..kStoneRows - 1; only with `stone`), or as drawn.
 struct WorldSource {
     enum Kind { Drawn, Own, Stone } kind;
     int row;
 };
-WorldSource WorldSourceOf(int col, int y, const Picture &p, bool stone);
-// The sidebar on screen (`sidebar`: its first pixel at its left edge and row 0, `pitch` pixels a row, 768 rows or more)
-// laid out as above; `stone`: entry 1600's rows 762..767 (kSidebarW x kStoneRows, row by row), or nullptr. Returns
+WorldSource WorldSourceOf(int col, int y, const Picture &p, bool stone, int cut = 0);
+// The sidebar on screen (`sidebar`: its first pixel at its left edge and row 0, `pitch` pixels a row, 768 - cut rows or
+// more) laid out as above; `stone`: entry 1600's rows 762..767 (kSidebarW x kStoneRows, row by row), or nullptr; `lower`:
+// the picture's rows kWorldLowerTop..767 (kSidebarW x kWorldLowerRows) when the screen does not have them all. Returns
 // the frame's top row as found.
-int LayOutWorldSidebar(Px *sidebar, int pitch, int height, const Px *stone);
+constexpr int kWorldLowerTop = kFrameSearchTop, kWorldLowerRows = kLayoutH - kWorldLowerTop;
+int LayOutWorldSidebar(Px *sidebar, int pitch, int height, const Px *stone, int cut = 0, const Px *lower = nullptr);
 
 // A 5-byte `call target` at `at` (both as the running image has them).
 void CallBytes(unsigned long at, unsigned long target, unsigned char out[5]);

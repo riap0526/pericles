@@ -76,6 +76,7 @@ std::vector<co::Page> BuildPages()
         co::Category c = NewCategory(Str{"options.category.interface", "Interface"});
         Add(c.rows, "ui", "side_panel"); // Pericles only: Yongle's side panel is Emperor's own
         Add(c.rows, "ui", "side_extras");
+        Add(c.rows, "ui", "remove_top_bar_strip"); // Pericles only: Emperor's top bar has no strip
         general.categories.push_back(std::move(c));
     }
     {

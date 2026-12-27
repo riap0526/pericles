@@ -18,7 +18,9 @@
 // The map's layout: the core's map_screen (shared with Emperor's China map) draws the
 // map into a buffer of ours and shows it in the middle of the map area, in the dialog panel's border, over the same map
 // blurred or the city ([video] world_map, world_map_scale, world_map_background). Not at the game's own sizes (all 14
-// maps are 838 x 738, the map area at 1024x768: the game's own drawing fills it). The editor's world map (0x15) the
+// maps are 838 x 738, the map area at 1024x768: the game's own drawing fills it). On a screen lower than that the map
+// keeps its size and its middle is shown, as the game's own 800x600 does (0x460920: scroll = (map - area) / 2); the
+// editor places a city's picture only within 299 x 285 of the map's middle (0x406eaf..0x406eed), so none is cut. The editor's world map (0x15) the
 // same way, never over the city played last (its input and city placing below). Hooked:
 //   world_map_draw 0x599da0: the core's Draw (the game's drawing with the height above, into our buffer);
 //   frame_top_panel 0x58eb20 (__cdecl 1 argument, ret; world_map_draw calls it with 1): waits until the map is shown
@@ -28,7 +30,7 @@
 //               click) while the mouse is right of the origin: run with the mouse in the game's map coordinates;
 //   campaign map (0x34): 0x422d40 (no arguments, ret; the background on redraws: world_map_draw, then the top bar
 //               picture at 800 and 1024 wide only): wider, the top bar tiled as on the city screen
-//               (games/zeus/resolution); 0x421c70 (no arguments, ret; every frame: the sidebar, the four candidate
+//               (games/zeus/resolution); at 1024, the map's rows above 30 are put back over it (KeptRows); 0x421c70 (no arguments, ret; every frame: the sidebar, the four candidate
 //               cities' markers and names relative to the origin, hover by 0x50b770 on the mouse): the core's
 //               CampaignDraw, then the sidebar's filler (the campaign map draws the world map's sidebar picture
 //               itself); 0x421af0 (no arguments, ret; the left click on a marker, 0x50b770 again): with the map's
@@ -52,6 +54,7 @@
 #include <mmsystem.h>
 
 #include <cstdio>
+#include <cstring>
 
 namespace zeus::world_map {
 
@@ -142,11 +145,6 @@ core::diag::Feature g_layoutFeature{"world map layout (games/zeus/world_map)"};
 bool g_layout = false; // the layout's hooks are installed (AttachLayout)
 bool g_editorLayout = true; // the editor's world map input is hooked too (AttachLayout)
 
-bool Standard(int w, int h)
-{
-    return (w == 640 && h == 480) || (w == 800 && h == 600) || (w == 1024 && h == 768);
-}
-
 bool EditorMap()
 {
     const unsigned char s = *kGameScreen;
@@ -159,7 +157,7 @@ bool EditorMap()
 bool TakeOver()
 {
     const int w = *kModeWidth, h = *kModeHeight;
-    return !(Standard(w, h) || w < 1024) && (g_editorLayout || !EditorMap());
+    return !(zeus::resolution::GameSize(w, h) || w < 1024) && (g_editorLayout || !EditorMap());
 }
 
 bool CityBackground()
@@ -198,6 +196,34 @@ RECT GameBox(int ddW, int ddH, int sidebarX, int mapW, int)
     return RECT{0, kTopBarH, right, ddH < kGameHeight ? ddH : kGameHeight};
 }
 
+// The rows of the map area between MapTop and the game's row 30, kept while the campaign map's background is drawn: at
+// 1024 wide it draws the top bar's whole picture itself (0x422dba, straight with image_draw) after the map.
+struct KeptRows {
+    bool on;            // inside the campaign map's background
+    int top, width;     // width 0: nothing kept
+    WORD px[kTopBarH][1024];
+} g_kept{};
+
+void KeepRows()
+{
+    const int top = map_screen::ShownTop(), width = *kSidebarX;
+    if (!g_kept.on || top <= 0 || top >= kTopBarH || *kModeWidth > 1024 || width <= 0 || width > 1024) {
+        return;
+    }
+    g_kept.top = top;
+    g_kept.width = width;
+    for (int y = top; y < kTopBarH; ++y) {
+        std::memcpy(g_kept.px[y], *kDrawBuffer + y * *kPitch, static_cast<size_t>(width) * 2);
+    }
+}
+
+void PutRowsBack()
+{
+    for (int y = g_kept.top; g_kept.width > 0 && y < kTopBarH; ++y) {
+        std::memcpy(*kDrawBuffer + y * *kPitch, g_kept.px[y], static_cast<size_t>(g_kept.width) * 2);
+    }
+}
+
 // Far outside the map: 0x407360 and 0x50b770 only compare the point with the cities and the recorded rectangles.
 void EmptyPoint(int, int, int, int *gx, int *gy)
 {
@@ -207,7 +233,8 @@ void EmptyPoint(int, int, int, int *gx, int *gy)
 
 const map_screen::MapGame kGame("zeus: world map", &g_layoutFeature, "world map layer (ours)",
                                 kDrawBuffer, kPitch, kDdWidth, kDdHeight, kClipBottom, kRedraw, kSidebarX, kMouseX, kMouseY,
-                                kOriginX, kOriginY, kScrollX, kScrollY, kMapW, kMapH, kMapNumber, kTopBarH, kScrollSlack,
+                                kOriginX, kOriginY, kScrollX, kScrollY, kMapW, kMapH, kMapNumber, kTopBarH,
+                                &zeus::resolution::MapTop, kScrollSlack,
                                 &TakeOver,
                                 &CityBackground, &DrawMap, &TopPanel, &GameBox, &EmptyPoint);
 
@@ -215,6 +242,9 @@ void __cdecl MapDraw_detour()
 {
     if (g_layout) {
         map_screen::Draw(); // ours, or the game's own way (DrawMap)
+        if (g_kept.on) {
+            core::diag::Guarded(g_layoutFeature, [](void *) { KeepRows(); }, nullptr, nullptr);
+        }
         return;
     }
     core::diag::Restore r; // without the layout: only the game's height for the call
@@ -249,7 +279,13 @@ int __cdecl Hit_detour(void *a, void *b)
 
 void __cdecl CampaignBack_detour()
 {
+    g_kept.on = true;
+    g_kept.width = 0;
     Original(o_CampaignBack, kCampaignBack)();
+    g_kept.on = false;
+    if (g_kept.width > 0) {
+        core::diag::Guarded(g_layoutFeature, [](void *) { PutRowsBack(); }, nullptr, nullptr);
+    }
     zeus::resolution::WideTopBar();
 }
 

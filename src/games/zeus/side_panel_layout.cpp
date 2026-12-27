@@ -208,7 +208,7 @@ void Backdrop::PutBack(Px *screen, int pitch) const
     }
 }
 
-void LowerHalf(Px *sidebar, int pitch, int height)
+void LowerHalf(Px *sidebar, int pitch, int height, int cut)
 {
     // The rows read lie in the rows written: copied first.
     constexpr int kRowRows = kButtonRowEnd - kButtonRowTop;
@@ -247,7 +247,7 @@ void LowerHalf(Px *sidebar, int pitch, int height)
         }
     }
     for (int y = 0; y < kRowRows; ++y) {
-        Px *to = sidebar + (kButtonRowTop + kButtonRowShift + y) * pitch;
+        Px *to = sidebar + (kButtonRowTop + ButtonRowShift(cut) + y) * pitch;
         for (int x = 0; x < kSidebarW; ++x) {
             to[x] = row[y][x];
         }
@@ -291,12 +291,13 @@ bool OnToggle(int col, int y)
 }
 
 int PutBackAroundMap(Px *box, int pitch, const Px *backdrop, long partLeft, long partTop, long partRight,
-                     long partBottom)
+                     long partBottom, int cut)
 {
+    const int boxH = BoxH(cut);
     const long left = std::clamp<long>(partLeft, 0, kBoxW), right = std::clamp<long>(partRight, left, kBoxW);
-    const long top = std::clamp<long>(partTop, 0, kBoxH), bottom = std::clamp<long>(partBottom, top, kBoxH);
+    const long top = std::clamp<long>(partTop, 0, boxH), bottom = std::clamp<long>(partBottom, top, boxH);
     int touched = 0;
-    for (int y = 0; y < kBoxH; ++y) {
+    for (int y = 0; y < boxH; ++y) {
         Px *row = box + y * pitch;
         const Px *from = backdrop + y * kBoxW;
         if (y < top || y >= bottom || left >= right) {
@@ -313,15 +314,17 @@ int PutBackAroundMap(Px *box, int pitch, const Px *backdrop, long partLeft, long
     return touched;
 }
 
-bool OnMinimap(int col, int y)
+bool OnMinimap(int col, int y, int cut)
 {
-    return col >= kMinimapX && col < kMinimapX + kMinimapW && y >= kMinimapY && y < kMinimapY + kMinimapRows;
+    return col >= kMinimapX && col < kMinimapX + kMinimapW && y >= kMinimapY &&
+           y < kMinimapY + MinimapRows(cut);
 }
 
-bool OnList(int col, int y)
+bool OnList(int col, int y, int cut)
 {
     // As the game's sidebar_messages_input: x .. x + width and y .. y + height, both ends in.
-    return col >= kListX && col <= kListX + kListW && y >= kMinimapY && y <= kMinimapY + kMinimapRows;
+    return col >= kListX && col <= kListX + kListW && y >= kMinimapY &&
+           y <= kMinimapY + kMinimapRows - cut;
 }
 
 int AutoDefendTop(int overlayButtons)
@@ -445,15 +448,16 @@ int Mirrored(int first, int n, int i)
 
 } // namespace
 
-WorldSource WorldSourceOf(int col, int y, const Picture &p, bool stone)
+WorldSource WorldSourceOf(int col, int y, const Picture &p, bool stone, int cut)
 {
-    if (col < kWorldEdgeW || col >= kSidebarW || y < kWorldKeepEnd || y >= kLayoutH) {
+    if (col < kWorldEdgeW || col >= kSidebarW || y < kWorldKeepEnd || y >= kLayoutH - cut) {
         return WorldSource{WorldSource::Drawn, -1};
     }
-    const int left = WorldFrameLeft(p), frameEnd = kWorldKeepEnd + p.frameH; // the frame's rows end here
+    const int left = WorldFrameLeft(p), frameEnd = kWorldKeepEnd + p.frameH - cut; // the frame's rows end here
     const bool beside = y < frameEnd;
     if (beside && col >= left && col < left + kWorldFrameW) {
-        return WorldSource{WorldSource::Own, p.frameTop + (y - kWorldKeepEnd)};
+        const int last = p.frameTop + p.frameH - 1;
+        return WorldSource{WorldSource::Own, y == frameEnd - 1 ? last : p.frameTop + (y - kWorldKeepEnd)};
     }
     if (stone && p.frameTop != kZeusWorldFrameTop) {
         return WorldSource{WorldSource::Stone, Mirrored(0, kStoneRows, y - kWorldKeepEnd)};
@@ -465,23 +469,23 @@ WorldSource WorldSourceOf(int col, int y, const Picture &p, bool stone)
     return WorldSource{WorldSource::Own, Mirrored(shadowTop, shadowRows, y - frameEnd)};
 }
 
-int LayOutWorldSidebar(Px *sidebar, int pitch, int height, const Px *stone)
+int LayOutWorldSidebar(Px *sidebar, int pitch, int height, const Px *stone, int cut, const Px *lower)
 {
     const int top = FrameTop(sidebar, pitch, height);
     const Picture p = PictureOf(top);
     // The rows read (from the frame's top on) overlap the rows written (567..767): copied first.
-    constexpr int kFirst = kFrameSearchTop, kRows = kLayoutH - kFirst;
+    constexpr int kFirst = kWorldLowerTop, kRows = kWorldLowerRows;
     static Px from[kRows][kSidebarW];
     for (int y = 0; y < kRows; ++y) {
-        const Px *s = sidebar + (kFirst + y) * pitch;
+        const Px *s = lower ? lower + y * kSidebarW : sidebar + (kFirst + y) * pitch;
         for (int x = 0; x < kSidebarW; ++x) {
             from[y][x] = s[x];
         }
     }
-    for (int y = kWorldKeepEnd; y < kLayoutH; ++y) {
+    for (int y = kWorldKeepEnd; y < kLayoutH - cut; ++y) {
         Px *to = sidebar + y * pitch;
         for (int x = 0; x < kSidebarW; ++x) {
-            const WorldSource s = WorldSourceOf(x, y, p, stone != nullptr);
+            const WorldSource s = WorldSourceOf(x, y, p, stone != nullptr, cut);
             if (s.kind == WorldSource::Own && s.row >= kFirst) {
                 to[x] = from[s.row - kFirst][x];
             }

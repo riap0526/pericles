@@ -325,9 +325,11 @@ unsigned short TopPx(int col, int y) // entry 1233's rows 0..24
     return static_cast<unsigned short>(0x0100 + y * 3 + col);
 }
 
+int g_rows = kH; // the rows the game's image_draw reaches (its clip): fewer on a lower screen
+
 void DrawBackdrop()
 {
-    for (int y = 0; y < kH; ++y) {
+    for (int y = 0; y < g_rows; ++y) {
         for (int x = kSx; x < kW; ++x) {
             Px(x, y) = BackdropPx(x, y);
         }
@@ -2748,7 +2750,7 @@ void PaintWorldPicture(int id, int x, int y)
         return;
     }
     for (int r = 0; r < 768; ++r) {
-        for (int c = 0; c < 186 && x + c < kW; ++c) {
+        for (int c = 0; c < 186 && x + c < kW && y + r >= 0 && (y + r < g_rows || g_rows == kH); ++c) {
             Px(x + c, y + r) = WorldPx(c, r, g_worldFrame);
         }
     }
@@ -2842,6 +2844,189 @@ void PanelFault()
     Check(g_pc.overviewInput == 1 && g_calls.buttonText == 1, "afterwards the game's own input and tooltips");
 }
 
+// Screens of 720 to 767 rows: the box shorter by as many, what is at its lower edge and under it higher by as many; from
+// 768 rows on everything as at 768. Every row below is written out for its height.
+struct LowCase {
+    int h;
+    int boxH, minimapRows, buttonRow, buttonY, arrowY, backY, helpY; // the box, its minimap, the check / gem / globe
+                                                                      // row and their buttons, the lower arrow, the
+                                                                      // world map's two buttons
+};
+const LowCase kLowCases[] = {
+    {768, 218, 212, 731, 711, 708, 738, 740}, {720, 170, 164, 683, 663, 660, 690, 692},
+    {735, 185, 178, 698, 678, 675, 705, 707}, {767, 217, 210, 730, 710, 707, 737, 739},
+    {900, 218, 212, 731, 711, 708, 738, 740}, {720, 170, 164, 683, 663, 660, 690, 692},
+    {768, 218, 212, 731, 711, 708, 738, 740},
+};
+constexpr DWORD aModeWidth = 0xf2a6b4, aModeHeight = 0xf2a6b0;
+constexpr unsigned short kUntouched = 0xbeef;
+
+void SetHeight(int h)
+{
+    At<int>(aModeWidth) = kW;
+    At<int>(aModeHeight) = h;
+    At<int>(aDdHeight) = h;
+    g_rows = h < kH ? h : kH;
+    for (int y = g_rows; y < 1024; ++y) {
+        for (int x = 0; x < kW; ++x) {
+            Px(x, y) = kUntouched;
+        }
+    }
+}
+
+bool RowsAre(const LowCase &c)
+{
+    return At<short>(0x63e04a) == c.buttonY && At<short>(0x63e072) == c.buttonY && At<short>(0x63e09a) == c.buttonY &&
+           At<short>(0x5ef48a) == c.backY && At<short>(0x5ef4b2) == c.helpY;
+}
+
+bool Untouched(int from)
+{
+    for (int y = from; y < 1024; ++y) {
+        for (int x = 0; x < kW; ++x) {
+            if (Px(x, y) != kUntouched) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void Low()
+{
+    BoxSetup();
+    zeus::sidebar_space::SetPanelWanted([] { return true; });
+    for (const LowCase &c : kLowCases) {
+        std::printf("  %d rows\n", c.h);
+        const int boxEnd = 512 + c.boxH, minimapEnd = 515 + c.minimapRows;
+        SetHeight(c.h);
+        g_drawn.clear();
+        g_box = {};
+        ColumnFrame(true);
+        Check(RowsAre(c), "the check, globe and gem buttons' y and the world map's two buttons' y");
+        Check(c.h % 768 != 0 || CodeIs(true), "768: every changed byte as before");
+        bool row = true;
+        for (int r = 0; r < 37; ++r) {
+            row = row && Px(kSx + 100, c.buttonRow + r) == BackdropPx(kSx + 100, 563 + r) &&
+                  Px(kSx + 3, c.buttonRow + r) == BackdropPx(kSx + 3, 563 + r);
+        }
+        Check(row, "the check / gem / globe row under the box, to the layout's last row");
+        Check(Px(kSx + 100, c.buttonRow - 1) == BackdropPx(kSx + 100, 562), "the plain row above it");
+        Check(TileAt(kSx + 9, 512) && TileAt(kSx + 9 + 172 - 16, boxEnd - 16) && !TileAt(kSx + 9, boxEnd - 15) &&
+                  !TileAt(kSx + 9, boxEnd),
+              "the box's inset down to its last row, not past it");
+        Check(c.h >= 768 || Untouched(c.h), "nothing drawn below the screen");
+        Check(g_box.minimapArgs[0] == kSx + 12 && g_box.minimapArgs[1] == 515 && g_box.minimapArgs[2] == 83 &&
+                  g_box.minimapArgs[3] == c.minimapRows,
+              "the minimap: its place and rows");
+
+        // The minimap's click: down to its last row.
+        At<int>(aMouseX) = kSx + 100;
+        g_clickResult = 1;
+        At<int>(aMouseY) = minimapEnd - 1;
+        g_box = {};
+        Check(PanelInput() == 1 && g_box.minimapClick == 1, "a click on the minimap's last row: the minimap's");
+        At<int>(aMouseY) = minimapEnd;
+        g_box = {};
+        PanelInput();
+        Check(g_box.minimapClick == 0, "one row lower: not the minimap's");
+        g_clickResult = 0;
+
+        // The messages: the arrows, how many fit, the rows that answer.
+        Toggle();
+        At<int>(aMouseX) = 100;
+        At<int>(aMouseY) = 400;
+        g_box = {};
+        ColumnFrame(false);
+        Check(g_box.imageButtons == 2 && g_box.arrowY[0] == 535 && g_box.arrowY[1] == c.arrowY, "the arrows drawn");
+        At<int>(aMouseX) = kSx + 50;
+        At<int>(aMouseY) = 515 + 212 - (218 - c.boxH);
+        g_box = {};
+        ListInput();
+        Check(g_box.repeat == 2 && g_box.repeatY[0] == 535 && g_box.repeatY[1] == c.arrowY &&
+                  At<BYTE>(aList + 0x1c) == 1,
+              "the arrows clicked where drawn; the list's last row answers");
+        At<int>(aMouseY) = 515 + 212 - (218 - c.boxH) + 1;
+        ListInput();
+        Check(At<BYTE>(aList + 0x1c) == 0, "one row lower: not the list's");
+        // A message of eight lines and one of four, 16 rows a line and 6 between: the second ends at row 517 +
+        // 128 + 6 + 64 = 715, inside the box at 768 (to 726) and 767, past its end at 735 (693) and 720 (678).
+        const int savedWords[2] = {g_messageWords[0], g_messageWords[2]};
+        g_messageWords[0] = 8 * 4;
+        g_messageWords[2] = 4 * 4;
+        g_box = {};
+        ColumnFrame(false);
+        Check(g_box.wrapped == (c.boxH >= 218 - 11 ? 2 : 1), "the second message only where its last line fits");
+        g_messageWords[0] = savedWords[0];
+        g_messageWords[2] = savedWords[1];
+        Toggle();
+        At<int>(aMouseX) = 100;
+        At<int>(aMouseY) = 400;
+        ColumnFrame(false);
+    }
+
+    // The world map's and the campaign map's sidebar: the frame lower by the missing rows, its own last row kept.
+    const std::vector<lay::Px> stone = Stone();
+    sp::SetWorldStoneForTest(stone.data());
+    void *images = reinterpret_cast<void *>(aImages + g_imageShift);
+    g_onImageDraw = &PaintWorldPicture;
+    At<unsigned char>(aGameScreen) = 0x14;
+    struct WorldCase {
+        DWORD call;
+        int frame, frameH, left;
+    };
+    for (const LowCase &c : kLowCases) {
+        for (const WorldCase &p : {WorldCase{0x597eca, 604, 158, 11}, WorldCase{0x421ceb, 614, 146, 12}}) {
+            const int cut = c.h < 768 ? 768 - c.h : 0;
+            g_worldFrame = p.frame;
+            SetHeight(c.h);
+            g_drawn.clear();
+            PictureCall(p.call)(images, nullptr, kWorldPicture, kSx, 0, 0, 0, 0);
+            Check(RowsAre(c), "its buttons' rows right after its picture, on the first frame at another height");
+            const int frameEnd = 567 + p.frameH - cut;
+            bool ok = true;
+            for (int y = 0; y < 768 - cut; ++y) {
+                for (int x = 0; x < 186; ++x) {
+                    lay::Px want;
+                    const bool inFrame = y >= 567 && y < frameEnd && x >= p.left && x < p.left + 170;
+                    if (inFrame) {
+                        want = WorldPx(x, y == frameEnd - 1 ? p.frame + p.frameH - 1 : p.frame + (y - 567), p.frame);
+                    }
+                    else if (p.frame == 604 && y >= frameEnd && x >= 11) { // Zeus's: the rows under the frame
+                        want = WorldExpected(x, y + cut, p.frame, p.frameH, p.frame, p.left, true);
+                    }
+                    else if (p.frame == 604) {
+                        want = WorldPx(x, y, p.frame);
+                    }
+                    else if (y < 567 || x < 11) {
+                        want = WorldPx(x, y, p.frame);
+                    }
+                    else {
+                        const int seq[12] = {0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0};
+                        want = StonePx(x, seq[(y - 567) % 12]);
+                    }
+                    ok = ok && Px(kSx + x, y) == want;
+                }
+            }
+            Check(ok, p.frame == 604 ? "Zeus's world map sidebar" : "Poseidon's campaign map sidebar");
+            Check(c.h >= 768 || Untouched(c.h), "nothing below the screen");
+        }
+    }
+    g_onImageDraw = nullptr;
+    At<unsigned char>(aGameScreen) = 1;
+
+    // Lower than 720 rows, or an error: the game's own bytes, whatever the height was.
+    SetHeight(720);
+    ColumnFrame(true);
+    sp::SetModeForTest("original", false);
+    Check(CodeIs(false), "original on a screen of 720 rows: the game's bytes");
+    sp::SetModeForTest("pericles", false);
+    Check(RowsAre(kLowCases[1]), "pericles again: the rows for 720");
+    SetHeight(768);
+    Update();
+    Check(CodeIs(true), "768 again without a frame of the sidebar: the rows for 768");
+}
+
 struct Scenario {
     const char *name;
     void (*run)();
@@ -2856,7 +3041,7 @@ const Scenario kScenarios[] = {
     {"box_rules", &BoxRules},   {"box", &Box},             {"box_tall", &BoxTall},     {"army", &Army},
     {"army_no_backdrop", &ArmyNoBackdrop}, {"box_fault", &BoxFault}, {"units_rules", &UnitsRules},
     {"units", &Units},       {"panel_rules", &PanelRules}, {"world_rules", &WorldRules}, {"panels", &Panels},
-    {"world", &World},       {"panel_fault", &PanelFault},
+    {"world", &World},       {"panel_fault", &PanelFault}, {"low", &Low},
 };
 
 } // namespace

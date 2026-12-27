@@ -203,9 +203,8 @@ void RegisterSettings()
     core::sound::master_volume::RegisterSettings(); // first in [audio]: the volume over all
     core::sound::RegisterSettings(); // [audio] background_sound, ambient_sounds; [debug] sound_probe
     core::sound::layer1::RegisterSettings(
-        "The original game calls them 3D sounds. Played the way the game designed them as 3D sounds, recreated in "
-        "stereo: now and then in the city, one comes down from above, moves around you for a while and rises away "
-        "again. Uses the ambient sounds volume.");
+        "Sounds like wind and bells play in the city now and then. Each one fades in, moves around you and fades out. The "
+        "Ambient sounds slider also sets their volume.");
 }
 
 void OnLoop()

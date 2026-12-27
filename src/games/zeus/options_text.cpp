@@ -51,6 +51,9 @@ CHOICES(kColorblind,
 const Text kTexts[] = {
     {"ui", "intro_movie", "Whether the game plays its intro movie when it starts.", kIntro, N(kIntro), true},
     {"ui", "side_panel", "How the side panel looks.", kSidePanel, N(kSidePanel)},
+    {"ui", "remove_top_bar_strip", "Removes the white strip under the top bar for a cleaner look, as in some promotional "
+                                   "materials from before the game's release.",
+     nullptr, 0},
     {"video", "menu_screens", "What is around the main menu, the choice of leader and adventure, briefings, high "
                                 "scores, victory and defeat.",
      kMenus, N(kMenus)},
@@ -61,9 +64,8 @@ const Text kTexts[] = {
     {"video", "world_map_scale", "How large the map is, in percent of its own size. Auto: as large as fits.", nullptr,
      0},
     {"video", "world_map_background", "What is around the map.", kWorldMapBackground, N(kWorldMapBackground)},
-    {"audio", "nature_sounds", "The original game calls them 3D sounds. Played the way the game designed them, "
-                               "recreated in stereo: now and then in the city, one comes down from above, moves around "
-                               "you for a while and rises away again, at the ambient sounds volume.",
+    {"audio", "nature_sounds", "Sounds like wind and bells play in the city now and then. Each one fades in, moves "
+                               "around you and fades out. The Ambient sounds slider also sets their volume.",
      nullptr, 0},
 };
 
