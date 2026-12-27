@@ -26,6 +26,7 @@
 #include "core/scroll/drag.h"
 #include "core/sound/layer1.h"
 #include "core/sound/sound.h"
+#include "core/ui/map_right_click.h"
 #include "core/ui/panel.h"
 #include "core/ui/settings_view.h"
 #include "core/ui/side_extras.h"
@@ -297,6 +298,7 @@ void Paused(bool menu)
 {
     // The cursor shown again before the panel or the menu takes the mouse.
     core::scroll::drag::End(menu ? "the pause menu opened" : "our panel opened");
+    core::ui::map_right_click::WindowOpened();
     core::sound::SetQuiet(true); // no new ambient sound meanwhile (frames are drawn while the panel asks "Keep?")
     LogRates(menu ? " (pause menu opened: game paused)" : " (panel opened: game paused)");
 }

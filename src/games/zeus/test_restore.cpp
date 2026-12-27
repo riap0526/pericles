@@ -129,6 +129,9 @@
 //                           beside the sidebar, called from the game's call sites); the campaign map (the
 //                           blurred map whatever the setting, the top bar tiled, markers and clicks in map
 //                           coordinates, the sidebar's filler); a fault: the game's own drawing, the real mouse, off
+//   map_right_click     a right click back to the city: every press and release (beside the map, on it, sidebar, top
+//                       bar), selected or not, every window over the map, other screens, a lost
+//                       release, Esc, automatic runs, a fault
 
 //
 // The display scale:
@@ -185,6 +188,7 @@
 #include "core/capture/city_picture.h"
 #include "core/capture/screenshot.h"
 #include "core/diag/autorun.h"
+#include "../proxy/ddraw/map_right_click_cases.h"
 #include "core/diag/guard.h"
 #include "core/log.h"
 #include "core/config.h"
@@ -9303,6 +9307,113 @@ void PeopleRoomFault()
     Check(g_rebuilds == 2 && FigureP(1999)[0xe] == 2, "after the fault: the game's own rebuild only");
 }
 
+// The world map's right click back to the city (core/ui/map_right_click): the real detour of input_update_mouse and the
+// real layout of the map (proxy/ddraw/map_right_click_cases.h).
+const map_click::Host kMapClickHost{
+    0xf2a6dd, aEditorMode, 0xf2a6fb, aRightUpM, aMapSelM, aMapSel2M, aMouseXw, aMouseYw, aSidebarX, aDdHeight2, 30,
+    &zeus::game_menu::InputMouseForTest, [] { return EscM(); }, [](bool on) { core::diag::autorun::g_requested = on; },
+    [](bool open) {
+        g_panelOpen = open;
+        Timing<Frame_fn>("game_frame")();
+    },
+    &Check, &LogContains, &Fault};
+
+void MapRightClick()
+{
+    namespace ms = core::display::map_screen;
+    zeus::resolution::RegisterSettings();
+    zeus::resolution::HideStripForTest(true); // the default
+    PlantDragTop(0x1e);
+    SetupResolution();
+    ToCity();
+    SetupGameMenu();
+    Thunk(0x599da0, reinterpret_cast<void *>(&FakeWorldMap));
+    Thunk(0x58eb20, reinterpret_cast<void *>(&FakeTopPanel));
+    Thunk(0x50b470, reinterpret_cast<void *>(&map_click::FakeInputMouse));
+    Thunk(0x408bb0, reinterpret_cast<void *>(&map_click::FakeToCity));
+    g_topHook = Map<Top_fn>("frame_top_panel");
+    auto draw = Map<Tick_fn>("world_map_draw");
+    zeus::world_map::LayoutForTest(true);
+    map_click::g_h = &kMapClickHost;
+    const auto attach = [] { zeus::game_menu::AttachForTest(); };
+
+    // With the strip under the top bar the map area starts at row 30, without it at 25.
+    SizeTo(1920, 1080);
+    const int nx = (2374 - 838) / 2;
+    for (const char *removed : {"off", "on"}) {
+        ChooseStrip(removed);
+        const int top = std::strcmp(removed, "on") == 0 ? 25 : 30, area = 1440 - top;
+        std::printf("  the strip removed: %s\n", removed);
+        map_click::g_top = top;
+        WorldScreen(2560, 1440);
+        ms::SetModeForTest(1, 0);
+        draw();
+        Check(ms::ShownTop() == top, "the map area's first row");
+        const int y = top + (area - 738) / 2;
+        map_click::Points({nx - 1, y}, {nx, y}, {0, 0});
+        map_click::AroundIsWhatIsDrawn(g_wmScreen.data(), 2560, 1440, kSentinel16, RECT{nx, y, nx + 838, y + 738});
+        map_click::Points({20, top}, {nx + 837, y + 737}, {0, 0});
+        map_click::Clicks(true);
+
+        WorldScreen(2560, 1440);
+        ms::SetModeForTest(0, 0); // as large as fits
+        draw();
+        const int w = static_cast<int>(838 * (area / 738.0) + 0.5), x = (2374 - w) / 2;
+        map_click::Points({x - 1, top}, {x, top}, {0, 0});
+        map_click::AroundIsWhatIsDrawn(g_wmScreen.data(), 2560, 1440, kSentinel16, RECT{x, top, x + w, 1440});
+        map_click::Clicks(true);
+
+        for (const int mode : {1, 0}) { // 1280x720: the map's upper and lower edge cut, room only left and right of it
+            WorldScreen(1280, 720);
+            ms::SetModeForTest(mode, 0);
+            draw();
+            const int cx = (1094 - 838) / 2, cy = top + (720 - top - 738) / 2;
+            Check(ms::ShownTop() == top && cy < top, "1280x720: ours, the map's first rows cut");
+            map_click::AroundIsWhatIsDrawn(g_wmScreen.data(), 1280, 720, kSentinel16, RECT{cx, cy, cx + 838, cy + 738});
+            map_click::Points({cx - 1, top}, {cx, top}, {0, 0});
+            map_click::Clicks(true);
+            map_click::Points({cx + 838, 719}, {cx + 837, 719}, {0, 0});
+            map_click::g_points[map_click::kTopBar].x = cx + 100; // where the cut rows would be
+            map_click::Clicks(true);
+        }
+    }
+
+    std::printf("  2560x1440, the map at its own size in the middle (no border here)\n");
+    ChooseStrip("off");
+    map_click::g_top = 0;
+    WorldScreen(2560, 1440);
+    ms::SetModeForTest(1, 0);
+    draw();
+    const int ny = 30 + (1410 - 738) / 2;
+    map_click::Points({nx - 1, ny}, {nx, ny}, {0, 0});
+    map_click::Clicks(true);
+    map_click::Points({2373, 1439}, {nx + 837, ny + 737}, {0, 0});
+    map_click::Clicks(true);
+    map_click::Points({20, 700}, {nx + 300, ny + 200}, {0, 0});
+    map_click::Windows();
+    map_click::LostRelease();
+    map_click::Elsewhere();
+    map_click::Automatic(attach);
+
+    std::printf("  1024x768: the map fills its area\n");
+    ms::SetModeForTest(1, 0);
+    WorldScreen(1024, 768);
+    draw();
+    map_click::Points({0, 30}, {837, 767}, {0, 0});
+    map_click::Clicks(false);
+
+    std::printf("  2560x1440, the map drawn the game's way after an error: all of the area is map, from row 30\n");
+    ChooseStrip("on");
+    WorldScreen(2560, 1440);
+    draw();
+    WorldScreen(2560, 1440);
+    g_fault = "world_map_draw";
+    draw();
+    map_click::Points({20, 700}, {300, 300}, {0, 0});
+    map_click::Clicks(false);
+    map_click::Fault(attach);
+}
+
 const Scenario kScenarios[] = {
     {"people_room_free", &PeopleRoomFree},
     {"people_room_original", &PeopleRoomOriginal},
@@ -9392,6 +9503,7 @@ const Scenario kScenarios[] = {
     {"info_window", &InfoWindow},
     {"fixed_window", &FixedWindow},
     {"world_map", &WorldMap},
+    {"map_right_click", &MapRightClick},
     {"map_strip", &MapStrip},
     {"display_scale_sizes", &DisplayScaleSizesScenario},
     {"smoke_actions", &SmokeActions},

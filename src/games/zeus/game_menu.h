@@ -2,7 +2,8 @@
 // pause_menu). Esc closes any window that closes with a right click and goes back on the menu screens that go back with
 // one; on the city screen with nothing to cancel it opens our pause menu (the game paused); the game's confirmation
 // boxes take Esc as their last button (No); on the main menu Esc asks before quitting. In the editors (city map 0x01,
-// world map 0x15, adventure editor 0x57) Esc opens an editor pause menu: Continue and that screen's File menu.
+// world map 0x15, adventure editor 0x57) Esc opens an editor pause menu: Continue and that screen's File menu. The same
+// hook of input_update_mouse gives the world map its right click back to the city (core/ui/map_right_click).
 //
 // Threads: the game thread (the window procedure and the game loop).
 #pragma once

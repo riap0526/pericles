@@ -22,7 +22,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
   ![The main menu over a blurred picture of the last city](../screenshots/main-menu.webp)
 
-- **World map** at its normal size or bigger (to fit the screen, or by a percentage), centered over a blurred copy of itself or over your city. The campaign map and the adventure editor's world map are shown the same way, always over the blurred map.
+- **World map** at its normal size or bigger (to fit the screen, or by a percentage), centered over a blurred copy of itself or over your city. The campaign map and the adventure editor's world map are shown the same way, always over the blurred map. You can close the world map with a right-click. If a city is selected, a right-click on the map itself deselects it first.
 
   ![The world map at its normal size](../screenshots/world-map.webp)
 

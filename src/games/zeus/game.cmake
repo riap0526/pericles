@@ -1266,7 +1266,7 @@ macro(game_add_tests)
         src/core/sound/ambient_rate.cpp src/core/sound/layer1.cpp
         src/games/zeus/fullscreen.cpp src/core/display/framed_screens.cpp src/core/display/framing.cpp
         src/core/display/scaled_rect.cpp src/core/assets/sg3.cpp src/core/display/city_layout.cpp
-        src/core/display/map_screen.cpp
+        src/core/display/map_screen.cpp src/core/ui/map_right_click.cpp
         src/core/ddraw/surface_memory.cpp src/core/display/moved_rect.cpp src/core/display/window_move.cpp
         src/core/ui/info_window.cpp
         src/games/zeus/smoke.cpp src/games/zeus/notice.cpp src/core/ui/notice.cpp src/core/ui/notice_text.cpp
