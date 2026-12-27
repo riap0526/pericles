@@ -7,6 +7,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 ### Added
 
 - **Your cities are no longer limited to 4,000 buildings.** You will normally run out of land before you reach the new limit. About 8,000 people and animals can be out on the map at once, instead of about 2,000. Granaries, storehouses and similar buildings still share a limit of 200.
+- **Ares can now defend your city against invasions.** With a new option on, he goes to the enemy soldiers in your city and fights them when he is out walking. The Dragon attacks them too when it is with him. Invasions become much easier to beat, so the option is off by default. Turn it on in Options > Gameplay > Gods.
 - **You can export your saves for the original game.** Select a save in the load window and click "Export for the original game". A copy that ends in `.sav` is written to the same folder. A city that has ever gone past the original game's limits can't be exported.
 - **A bigger window for loading, saving and deleting games.** It shows 20 saved games at a time, newest first or by name, with a filter box, and each file's name and save time on the right. Saving starts with your city's name, and names can be up to 50 letters. Deleted games go to the Recycle Bin.
 - **The load and save window shows the selected game's map, date, population and funds.** The map is drawn as the side panel's small map draws it, next to the city's name and the adventure. The file is read in the background, and this doesn't change it.
@@ -46,6 +47,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - A shortcut that starts the game with one of your saves (`Zeus.exe /sg=Save\...\name.sav`) still works. When you save under that name, the old `.sav` goes to the Recycle Bin, and the shortcut then opens the new `.svx` instead. If the shortcut names the `.sav` and both files are there, Pericles opens the newer one. A shortcut can also name the `.svx` file itself.
 - New setting: `remove_top_bar_strip` in `[ui]`. It takes its default when it is missing; no setting was renamed.
 - New setting: `save_window_sort` in `[ui]`. It takes its default when it is missing; no setting was renamed.
+- New setting: `ares_defends` in `[gameplay]`. It is off when it is missing; no setting was renamed.
 - New setting: `language` in `[ui]`. It takes its default when it is missing; no setting was renamed.
 - New settings: `autosave_interval` and `autosave_count` in `[gameplay]`. They take their defaults when they are missing; no setting was renamed.
 - The regular autosaves now have numbered names (`autosave_history_1.svx`, `_2` and so on) instead of `autosave_history.sav`. Without Pericles, the game writes its own names again.

@@ -1,5 +1,6 @@
 // Zeus's game layer (zeus.h): the exe check, the game's own log messages, the keys the game must not see, and the
 // frames, simulation pace and animation timing (games/zeus/timing.h).
+#include "games/zeus/ares_defends.h"
 #include "games/zeus/box_close.h"
 #include "games/zeus/zeus.h"
 
@@ -144,6 +145,7 @@ extern "C" void zeus_register_settings(void)
     zeus::timing::RegisterSettings(); // [gameplay] keep_speed, full_speed, simulate_while_scrolling
     zeus::autosave::RegisterSettings(); // [gameplay] autosave_interval, autosave_count
     zeus::message_list::RegisterSettings(); // [gameplay] message_list_full
+    zeus::ares_defends::RegisterSettings(); // [gameplay] ares_defends
     zeus::diag::RegisterSettings();   // retires [debug] draw_census
     zeus::state_check::RegisterSettings(); // [debug] state_check
     zeus::intro::RegisterSettings();       // [ui] intro_movie
@@ -204,6 +206,7 @@ extern "C" void zeus_attach(void)
     zeus::sound::Attach();
     // The gods' attack sound with each missile (their animations move one step per tick: timing, above).
     zeus::god_attack_sound::Attach();
+    zeus::ares_defends::Attach(); // [gameplay] ares_defends (after god_attack_sound: a hook of its sounds is shared)
     // The allies' flags at the original's pace; the map drawn with the game's own height (without it the map
     // reads past its picture on a screen higher than 768, so the logical resolution needs it).
     const bool mapHeight = zeus::world_map::Attach();

@@ -51,6 +51,7 @@ See **[CHANGELOG.md](CHANGELOG.md)** for what changed in each release.
 - **Larger cities:** room for far more than 4,000 buildings, and for about four times as many people and animals out on the map at once.
 - **Better saved game management:** a bigger load, save and delete window with sorting and a filter, a preview of the selected game (its map, date, population and funds), copy and paste in the name box, deleted games go to the Recycle Bin, and saves can be exported for the original game.
 - **Difficulty and auto defend** in Options, too.
+- **Optional gameplay changes**, all off by default, such as how the gods behave. See Options > Gameplay in the game.
 - **Steady game speed:** a big city at a high resolution no longer runs slower than the speed you set, and 100 % is a steady speed, one step above 90 %, instead of as fast as your computer can draw.
 - **Sound:** a master volume, music and sounds that pause while you're switched away, ambient sounds at a steady rate, and the game's 3D nature sounds without the stutters they caused.
 - **Screenshots** (F11), **full city and minimap screenshots** (F10, Shift+F10) and **problem reports** (F12).

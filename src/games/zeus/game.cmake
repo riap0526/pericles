@@ -112,6 +112,7 @@ set(GAME_SOURCES
     src/games/zeus/world_map.cpp
     src/games/zeus/intro.cpp
     src/games/zeus/sound.cpp
+    src/games/zeus/ares_defends.cpp
     src/games/zeus/god_appear_rule.cpp
     src/games/zeus/god_appear_sound.cpp
     src/games/zeus/god_attack_rule.cpp
@@ -1180,6 +1181,16 @@ macro(game_add_tests)
     add_executable(test_god_appear_rule src/games/zeus/test_god_appear_rule.cpp src/games/zeus/god_appear_rule.cpp)
     target_include_directories(test_god_appear_rule PRIVATE src)
     target_link_options(test_god_appear_rule PRIVATE -static)
+    # games/zeus/ares_defends, in the hook of god_appear_sound: the real detours on a copy of the game's address range with
+    # fake game functions (no game, no DLL).
+    add_executable(test_ares_defends src/games/zeus/test_ares_defends.cpp src/games/zeus/ares_defends.cpp
+        src/games/zeus/god_appear_sound.cpp src/games/zeus/god_appear_rule.cpp src/core/diag/guard.cpp src/core/log.cpp
+        src/core/settings/settings.cpp src/core/settings/ini_text.cpp src/core/hook/hook.cpp
+        src/core/platform/files.cpp src/core/game.cpp src/core/ui/hotkey.cpp)
+    target_include_directories(test_ares_defends PRIVATE src)
+    target_compile_options(test_ares_defends PRIVATE -fno-exceptions)
+    target_link_options(test_ares_defends PRIVATE -static)
+    target_link_libraries(test_ares_defends PRIVATE minhook)
     # games/zeus/god_attack_rule: when a god's missile gets its attack sound (no game, no DLL).
     add_executable(test_god_attack_rule src/games/zeus/test_god_attack_rule.cpp src/games/zeus/god_attack_rule.cpp)
     target_include_directories(test_god_attack_rule PRIVATE src)

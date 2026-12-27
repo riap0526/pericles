@@ -8,6 +8,7 @@ What we expect in the next release. It is not final and may change.
 
 - **A bigger window for loading, saving and deleting games**, with more saves on screen, sorting and a filter box.
 - **Larger cities**, past the original game's limit of 4,000 buildings. Saves will be in Pericles's own format, and you can export them for the original game.
+- **Ares can defend your city against invasions**, as an option that is off by default. It is the first option that changes the rules of battle.
 
 ## Planned
 
@@ -17,7 +18,7 @@ For later releases. The order is not decided yet.
 - **Extra keys** that the original game doesn't have, such as undo.
 - **Right-click to cancel** while dragging out a building, as in Emperor.
 - **A preview of the saved city** in the load and save windows.
-- **Gameplay quality-of-life options** in the Options window, chosen with players' feedback.
+- **More gameplay options** in the Options window, chosen with players' feedback.
 
 ## Longer term
 

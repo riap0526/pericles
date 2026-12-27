@@ -25,7 +25,7 @@ bool Open(int page, int category);
 bool OpenCategory(int page, const core::lang::Str &category);
 bool OpenHotkeys(); // the Hotkeys window alone (the Options menus' Hotkeys); false: not available
 // The pages and categories the menus open (BuildPages' order).
-constexpr int kPageGeneral = 0, kPageVideo = 1, kPageAudio = 2;
+constexpr int kPageGeneral = 0, kPageVideo = 1, kPageAudio = 2, kPageGameplay = 3;
 
 bool IsOpen(); // the window or the pause menu: the game is paused and draws frames only
 

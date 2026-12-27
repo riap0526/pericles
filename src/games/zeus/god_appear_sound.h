@@ -7,6 +7,8 @@
 // god, the simulation or the save.
 #pragma once
 
+#include "games/zeus/site.h"
+
 namespace zeus::god_appear_sound {
 
 // Checks the places it relies on; left out (logged) when one does not match: the sounds as in the original.
@@ -16,5 +18,12 @@ void Attach();
 // is comes from the game (0xef57ec).
 void BeforeTurn();
 void AfterTurn();
+
+// god_engage_enter 0x4eaf90 is hooked here: games/zeus/ares_defends has a part in the same hook.
+bool EngageEnterHooked();
+
+// For the offline test of ares_defends: the hook, and this part on as if Attach had put it in, or switched off.
+const Detour *Detours(int *count);
+void SetForTest(bool on);
 
 } // namespace zeus::god_appear_sound

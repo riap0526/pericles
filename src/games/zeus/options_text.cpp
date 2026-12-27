@@ -51,6 +51,10 @@ CHOICES(kColorblind,
 const Text kTexts[] = {
     {"ui", "intro_movie", "Whether the game plays its intro movie when it starts.", kIntro, N(kIntro), true},
     {"ui", "side_panel", "How the side panel looks.", kSidePanel, N(kSidePanel)},
+    {"gameplay", "ares_defends",
+     "Ares walks to enemy soldiers in your city and fights them. When the Dragon is with him, it attacks them too. "
+     "You need a finished sanctuary to Ares with priests and regular sacrifices.",
+     nullptr, 0},
     {"ui", "remove_top_bar_strip", "Removes the white strip under the top bar for a cleaner look, as in some promotional "
                                    "materials from before the game's release.",
      nullptr, 0},

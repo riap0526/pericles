@@ -2,6 +2,7 @@
 
 #include "core/diag/guard.h"
 #include "core/log.h"
+#include "games/zeus/ares_defends.h"
 #include "games/zeus/god_appear_rule.h"
 #include "games/zeus/limit_tables.h"
 #include "games/zeus/site.h"
@@ -112,7 +113,11 @@ void __fastcall EngageEnter_detour(void *gods, void *edx, int figure)
     if (core::diag::Enabled(g_feature)) {
         core::diag::Guarded(g_feature, &BeforeEnter, &e);
     }
-    Original(o_EngageEnter, kEngageEnter)(gods, edx, figure);
+    ares_defends::Entering ares; // inside our own part: a teleport it takes back is none for the sound
+    if (!ares_defends::BeforeEnter(ares, figure)) {
+        Original(o_EngageEnter, kEngageEnter)(gods, edx, figure);
+        ares_defends::AfterEnter(ares);
+    }
     if (e.read && core::diag::Enabled(g_feature)) {
         core::diag::Guarded(g_feature, &AfterEnter, &e);
     }
@@ -136,6 +141,26 @@ void Attach()
     }
     g_on = true;
     core_log("zeus: gods' sounds of appearing: each god plays its own");
+}
+
+bool EngageEnterHooked()
+{
+    return o_EngageEnter != nullptr;
+}
+
+const Detour *Detours(int *count)
+{
+    static const Detour kDetours[] = {{&kEngageEnter, reinterpret_cast<void *>(&EngageEnter_detour)}};
+    *count = 1;
+    return kDetours;
+}
+
+void SetForTest(bool on)
+{
+    g_on = on;
+    if (!on) {
+        core::diag::Disable(g_feature, "the offline test");
+    }
 }
 
 void BeforeTurn()

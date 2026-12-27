@@ -79,7 +79,9 @@ Please don't rename a `.svx` file to `.sav`. The original game can't read it and
 
 ### Does Pericles change how the game plays?
 
-Very little so far: Pericles fixes some of the original game's bugs, and cities can have more buildings and people than the original game allows. Until a city goes past the original limits, the higher ones change nothing. Once a city has gone past the original limits, you can't export it for the original game any more, even if you make it smaller again (see [Are my saved games safe?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)). The other changes are about the display, the sound and the controls. Later, guided by what players ask for, Pericles may add gameplay improvements, closer to what Augustus does for Caesar 3 than to a strictly faithful remake. They would be options you choose.
+Very little, unless you choose it: Pericles fixes some of the original game's bugs, and cities can have more buildings and people than the original game allows. Until a city goes past the original limits, the higher ones change nothing. Once a city has gone past the original limits, you can't export it for the original game any more, even if you make it smaller again (see [Are my saved games safe?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)). The other changes are about the display, the sound and the controls.
+
+One option changes the rules of battle, and it is off by default: with *Ares defends the city* (Options > Gameplay > Gods), Ares goes and fights invaders, which makes invasions much easier to beat. Later, guided by what players ask for, Pericles may add more options like this, closer to what Augustus does for Caesar 3 than to a strictly faithful remake.
 
 ### Does the adventure editor work?
 

@@ -165,7 +165,15 @@ std::vector<co::Page> BuildPages()
     Add(rows, "audio", "nature_sounds");
     Add(rows, "audio", "nature_sounds_gap");
     Add(rows, "audio", "background_sound");
-    std::vector<co::Page> pages{std::move(general), std::move(display), std::move(sound)};
+    // What changes the original's rules, and nothing else: a player who wants the game as it was looks only here.
+    // Pericles only: Yongle has no such setting, so it has no such page.
+    co::Page gameplay = NewPage(Str{"options.page.gameplay", "Gameplay"});
+    {
+        co::Category c = NewCategory(Str{"options.category.gods", "Gods"});
+        Add(c.rows, "gameplay", "ares_defends");
+        gameplay.categories.push_back(std::move(c));
+    }
+    std::vector<co::Page> pages{std::move(general), std::move(display), std::move(sound), std::move(gameplay)};
     for (auto &p : pages) {
         Resolve(p);
     }
