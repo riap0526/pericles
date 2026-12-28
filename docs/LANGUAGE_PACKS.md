@@ -13,6 +13,10 @@ A pack can have two kinds of files, and each kind works without the other:
 
 Most packs use the fonts that come with the game. With Pericles, these fonts show every letter, quotation mark and dash of Catalan, Danish, Dutch, Estonian, Finnish, French, German, Icelandic, Italian, Norwegian, Portuguese, Spanish and Swedish. If a translated line has a letter or sign that the fonts can't show, such as the Polish letter ł or €, the game shows the English line instead, so languages such as Polish aren't supported yet. The Traditional and Simplified Chinese packs have their own fonts in their folders, so all of the game's text can be shown in Chinese.
 
+This is how the letters look in the game:
+
+![The letters of Western European languages in the game](../screenshots/language-letters.webp)
+
 ## Your first line
 
 Start with a pack that has a single word in it: the name of the first tab in the Options window. The example is Dutch.

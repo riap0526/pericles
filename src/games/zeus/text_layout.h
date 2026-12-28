@@ -4,13 +4,14 @@
 // us, the goods (rows 14, 13 or 12 apart, by how many there are) and the gods (a god's name and its state in one row).
 // A row that moves is clicked where it is drawn.
 //
-// In English, and in every language the game's fonts can show, all of it is the game's own, byte for byte, but for
-// one frame: how many work in a granary, a storehouse or a trading post, which the game puts on its edge, and what is below.
+// In English, and in every language the game's fonts can show, all of it is the game's own, byte for byte, but for two
+// things: how many work in a granary, a storehouse or a trading post, which the game puts on its frame's edge, and what is
+// below; and the titles of the help pages and of the messages without a picture, which it puts right of the middle.
 // Nothing is made smaller or cut: a text that is still too wide is one for the translation to shorten.
 //
 // Failure: a window whose code is not the known one stays as the game has it; an error in one of the parts that read the
-// game's memory (the goods, the gods, the sentences of the side panel, the workers of a store) puts that part back for the
-// rest of the run, the others stay.
+// game's memory (the goods, the gods, the sentences of the side panel, the workers of a store, the titles) puts that part
+// back for the rest of the run, the others stay.
 //
 // Threads: the game thread.
 #pragma once

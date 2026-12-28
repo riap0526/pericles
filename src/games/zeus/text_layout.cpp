@@ -68,12 +68,13 @@ using core::layout::Window;
 core::diag::Feature g_feature{"the places of the windows' texts for the language (games/zeus/text_layout)"};
 
 // The parts that read the game's memory while it runs, each switched off alone.
-enum class Part { Goods, Gods, Sentences, Workers };
+enum class Part { Goods, Gods, Sentences, Workers, Titles };
 core::diag::Feature g_parts[] = {
     {"the goods in the side panel for the language (games/zeus/text_layout)"},
     {"the gods in the side panel for the language (games/zeus/text_layout)"},
     {"the sentences in the side panel for the language (games/zeus/text_layout)"},
     {"the workers in a store's window (games/zeus/text_layout)"},
+    {"the titles of messages (games/zeus/text_layout)"},
 };
 
 bool g_on = false;   // as asked for last
@@ -155,6 +156,68 @@ void Rows(Cell &c, int y, int pitch)
 {
     c.y1 = static_cast<short>(y);
     c.y2 = static_cast<short>(y + pitch);
+}
+
+// ---- the titles of the messages ----
+//
+// city_message_layout 0x4f2d80 (screen 5: the help pages, and the messages without a large picture) has the title drawn by
+// text_draw_centered_str 0x508670 when the message gives it no x of its own (0x4f3225), from two places: 0x4f327a for the
+// messages of kind 4, 0x4f32c5 for all others. The frame it is centered in begins 8 right of the window's left edge
+// (0x4f3274, 0x4f32be) and is 20 wider than the window (0x4f326e, 0x4f32bb), so its middle is 18 right of the window's. And
+// text_get_width counts a letter of the title's font 1 wider and a blank 2 wider (0x507dd9, 0x507de1) than text_draw goes on
+// (0x508840), so a title is about half of all that further left: a long one looks right, a short one does not. A text in a
+// language's own font is measured as it is drawn. A title that has its own x stays there.
+
+constexpr int kTitleIn = 8, kTitleWider = 20; // the game's frame
+constexpr int kTitleBlank = 8, kTitleOver = 1;
+constexpr int kTitleFont = 6; // of the game's fonts (0x4f3240, 0x4f3287); a pack with fewer has the first one there
+const Var<int> kFontCount{0x12bc820};
+
+struct Title {
+    const char *text;
+    int x, width, font;
+};
+
+// How far text_draw goes on over it.
+int DrawnWidth(const char *text, int font)
+{
+    const auto width = Game<Width_fn>(kTextWidth);
+    if (core::lang::font_text::Ours(text)) {
+        return width(text, font);
+    }
+    int all = 0;
+    for (; *text; ++text) {
+        if (static_cast<BYTE>(*text) < ' ') {
+            continue; // not drawn
+        }
+        const char one[2] = {*text, 0};
+        const bool blank = *text == ' ' || *text == '_' || *text == '#';
+        const int letter = blank ? 0 : width(one, font); // 0: no letter in the font
+        all += letter > 0 ? letter - kTitleOver : kTitleBlank;
+    }
+    return all;
+}
+
+// The x that puts the title in the middle of the window. One that is wider than the window stays where the game has it.
+void PlaceTitle(void *p)
+{
+    Title &t = *static_cast<Title *>(p);
+    if (*kFontCount < kTitleFont) {
+        return;
+    }
+    const int window = t.width - kTitleWider, drawn = DrawnWidth(t.text, t.font);
+    if (drawn > window) {
+        return;
+    }
+    const int gamesPart = std::max((t.width - Game<Width_fn>(kTextWidth)(t.text, t.font)) / 2, 0);
+    t.x += (window - drawn) / 2 - kTitleIn - gamesPart;
+}
+
+int __cdecl MessageTitle(const char *text, int x, int y, int width, int font, int color, int flag)
+{
+    Title t{text, x, width, font};
+    Safely(Part::Titles, &PlaceTitle, &t);
+    return Game<Centered_fn>(kCentered)(text, t.x, y, width, font, color, flag);
 }
 
 // ---- the goods ----
@@ -803,6 +866,11 @@ const Row kStoreWorkerRows[] = {
     Byte(0x5b1f93, {0x83, 0xc5, 0x14}, 0x1a),
     Byte(0x5b3508, {0x83, 0xe9, 0x18}, 0x15),
 };
+// The title of a help page or a message without a picture. In every language.
+const Row kMessageTitleRows[] = {
+    Jump(0x4f327a, {0xe8, 0xf1, 0x53, 0x01, 0x00}, To(&MessageTitle)),
+    Jump(0x4f32c5, {0xe8, 0xa6, 0x53, 0x01, 0x00}, To(&MessageTitle)),
+};
 const Row kTradingPostRows[] = {Byte(0x5b3fe5, {0x83, 0xc3, 0xf5}, -9)}; // "nothing" below "imports"
 const Row kPriceRows[] = {Byte(0x5baed1, {0x83, 0xc0, 0x27}, 0x25)};     // "prices" above the list's frame
 // "Right-click to continue" away from the seam at the lower edge.
@@ -1005,6 +1073,7 @@ constexpr int kWindowCount = static_cast<int>(sizeof(kWindows) / sizeof(kWindows
 Table g_table(kWindows, kWindowCount);
 const Window kWindowsOfAll[] = {
     Of("the workers of the storage windows", kStoreWorkerRows),
+    Of("the titles of messages", kMessageTitleRows),
 };
 constexpr int kWindowOfAllCount = static_cast<int>(sizeof(kWindowsOfAll) / sizeof(kWindowsOfAll[0]));
 Table g_tableOfAll(kWindowsOfAll, kWindowOfAllCount);
@@ -1025,6 +1094,7 @@ void Drop(Part part)
     case Part::Gods: Drop(g_table, kWindows, kWindowCount, kGodsRows); break;
     case Part::Sentences: Drop(g_table, kWindows, kWindowCount, kSideTextRows); break;
     case Part::Workers: Drop(g_tableOfAll, kWindowsOfAll, kWindowOfAllCount, kStoreWorkerRows); break;
+    case Part::Titles: Drop(g_tableOfAll, kWindowsOfAll, kWindowOfAllCount, kMessageTitleRows); break;
     }
 }
 

@@ -6,7 +6,8 @@
 // other the image is the game's byte for byte; a changed instruction takes only its window out; no row lies in a place
 // that something else of ours changes; the lists' texts do not touch, stay in the panel and are clicked where they are
 // drawn, with every number of rows; a fault puts the game's own list back; every date is one text in the language's order
-// where its month was to be, every sum has the language's word for the coins.
+// where its month was to be, every sum has the language's word for the coins; a message's title is in the middle of its
+// window in every language.
 #include "games/zeus/text_layout.h"
 
 #include "core/diag/guard.h"
@@ -60,6 +61,8 @@ OnSide::~OnSide()
     g_size = -1;
 }
 bool Works() { return g_works; }
+bool g_ours = false;
+bool Ours(const char *) { return g_ours; }
 } // namespace core::lang::font_text
 namespace core::lang {
 std::string FromGameFile(std::string_view text) { return std::string(text); }
@@ -778,12 +781,13 @@ void AllRows()
     }
     Check(apart, "no two rows share a byte");
     tl::Apply();
-    // The game's bytes in such a language: all but the numbers of the five rows about the workers of the stores.
+    // The game's bytes in such a language: all but the numbers of the rows that every language gets, five about the workers
+    // of the stores and two about the titles.
     const std::vector<BYTE> plain = Image();
     std::vector<BYTE> but = plain;
     const int numbers = GamesNumbers(but);
-    Check(but == g_game && plain != g_game && t.RowsChanged() == 0 && numbers == 5 && tl::TableOfAll().RowsChanged() == 5,
-          "a language without fonts of its own: the game's bytes but for the workers of the stores");
+    Check(but == g_game && plain != g_game && t.RowsChanged() == 0 && numbers == 7 && tl::TableOfAll().RowsChanged() == 7,
+          "a language without fonts of its own: the game's bytes but for the workers of the stores and the titles");
     core::lang::cjk::g_fonts = true;
     bool all = true, same = true;
     for (int tall = 0; tall < 2; ++tall) {
@@ -842,21 +846,31 @@ void EachWindowAlone()
     }
     std::printf("  %d rows in %d windows\n", rows, g_windowCount);
     Check(only, "an instruction that is not the known one: only its window stays the game's");
-    // The window every language gets is written already: only what stands before its numbers can be another here.
-    bool all = tl::TableOfAll().Written(0);
-    for (int i = 0; i < g_ofAll[0].count; ++i) {
-        const Row &r = g_ofAll[0].rows[i];
-        BYTE &b = G<BYTE>(r.address);
-        b ^= 1;
-        tl::ApplyForTest(true);
-        all = all && !tl::TableOfAll().Written(0) && tl::TableOfAll().RowsChanged() == 0 && tl::TheTable().Written(0);
-        tl::ApplyForTest(false);
-        all = all && tl::TableOfAll().RowsChanged() == 0;
-        b ^= 1;
-        tl::ApplyForTest(false);
-        all = all && tl::TableOfAll().Written(0) && tl::TableOfAll().RowsChanged() == g_ofAll[0].count;
+    // The windows every language gets are written already: only what stands before their numbers can be another here.
+    const int every = tl::TableOfAll().RowsChanged();
+    bool all = true;
+    for (int w = 0; w < g_ofAllCount; ++w) {
+        all = all && tl::TableOfAll().Written(w);
+        for (int i = 0; i < g_ofAll[w].count; ++i) {
+            const auto alone = [&] {
+                bool others = tl::TableOfAll().RowsChanged() == every - g_ofAll[w].count;
+                for (int v = 0; v < g_ofAllCount; ++v) {
+                    others = others && tl::TableOfAll().Written(v) == (v != w);
+                }
+                return others;
+            };
+            BYTE &b = G<BYTE>(g_ofAll[w].rows[i].address);
+            b ^= 1;
+            tl::ApplyForTest(true);
+            all = all && alone() && tl::TheTable().Written(0);
+            tl::ApplyForTest(false);
+            all = all && alone();
+            b ^= 1;
+            tl::ApplyForTest(false);
+            all = all && tl::TableOfAll().Written(w) && tl::TableOfAll().RowsChanged() == every;
+        }
     }
-    Check(all, "the same for the window that every language gets");
+    Check(all, "the same for the windows that every language gets");
 }
 
 void Elsewhere()
@@ -1075,6 +1089,125 @@ void StoreWorkers()
     good = good && first - 3 >= 3 && first + 13 < reason - 2;
     building[0xca] = 0;
     Check(good, "a store's workers: beside the middle of the picture; above the reason when they are too few");
+}
+
+// text_get_width of the title's font: a letter as wide as text_draw goes on and 1 more, a blank 10; nothing for a sign
+// without a letter. A text in a language's own font: as it is drawn.
+int LetterWidth(char c) { return c == '~' ? 0 : 7 + c % 9; }
+int __cdecl TitleWidth(const char *text, int)
+{
+    int all = 0;
+    for (; *text; ++text) {
+        all += core::lang::font_text::g_ours ? 24 : *text == ' ' ? 10 : LetterWidth(*text) ? LetterWidth(*text) + 1 : 0;
+    }
+    return all;
+}
+int DrawnTitle(const std::string &text)
+{
+    int all = 0;
+    for (char c : text) {
+        all += core::lang::font_text::g_ours ? 24 : c < ' ' ? 0 : c == ' ' || c == '_' || c == '#' || !LetterWidth(c) ? 8 : LetterWidth(c);
+    }
+    return all;
+}
+struct TitleCall {
+    std::string text;
+    int start, y, width, font, color, flag;
+} g_title;
+// text_draw_centered_str as the game has it, up to its text_draw.
+int __cdecl CenteredTitle(const char *text, int x, int y, int width, int font, int color, int flag)
+{
+    g_title = {text, x + std::max((width - TitleWidth(text, font)) / 2, 0), y, width, font, color, flag};
+    return 33;
+}
+
+// The title of a help page or a message: in the middle of its window, however long; one that is wider than the window where
+// the game has it.
+void Titles()
+{
+    Fake(0x507da0, &TitleWidth);
+    Fake(0x508670, &CenteredTitle);
+    using Title_fn = int(__cdecl *)(const char *, int, int, int, int, int, int);
+    std::vector<std::string> texts = {"R", "Road", "Hermes' Refuge", "Commemorative Monument", "a_b#c", "Sign ~ sign", "a\2b",
+                                      "", " ", "Tax  Office"};
+    for (int n = 5; n < 60; n += 3) {
+        texts.push_back(std::string(static_cast<size_t>(n), 'n'));
+        texts.push_back(std::string(static_cast<size_t>(n), 'n').replace(static_cast<size_t>(n) / 2, 1, " "));
+    }
+    bool middle = true, rest = true, wide = true;
+    int fits = 0, tooWide = 0;
+    for (bool ownFonts : {false, true}) {
+        tl::ApplyForTest(ownFonts);
+        for (bool ours : {false, true}) {
+            core::lang::font_text::g_ours = ours;
+            for (DWORD address : {0x4f327au, 0x4f32c5u}) {
+                const auto draw = reinterpret_cast<Title_fn>(const_cast<void *>(Ours(address)));
+                for (int left : {0, 80, 641}) {
+                    for (int window : {480, 481, 640, 2288}) {
+                        for (const std::string &text : texts) {
+                            const int back = draw(text.c_str(), left + 8, 50, window + 20, 6, 3, 0);
+                            const int start = g_title.start, drawn = DrawnTitle(text);
+                            rest = rest && back == 33 && g_title.text == text && g_title.y == 50 &&
+                                   g_title.width == window + 20 && g_title.font == 6 && g_title.color == 3 && g_title.flag == 0;
+                            if (drawn > window) {
+                                CenteredTitle(text.c_str(), left + 8, 50, window + 20, 6, 3, 0);
+                                wide = wide && start == g_title.start;
+                                ++tooWide;
+                                continue;
+                            }
+                            const int before = start - left, after = left + window - start - drawn;
+                            middle = middle && before >= 0 && (after == before || after == before + 1);
+                            ++fits;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    core::lang::font_text::g_ours = false;
+    std::printf("  %d titles that fit, %d wider than the window\n", fits, tooWide);
+    Check(middle && fits > 500, "a message's title: as much free at its left as at its right, in both kinds of fonts");
+    Check(wide && tooWide > 20, "a title wider than the window: where the game has it");
+    Check(rest, "a title's other numbers: the game's");
+    // A pack with fewer fonts: the title is in another one, whose widths are not these.
+    G<int>(0x12bc820) = 5;
+    reinterpret_cast<Title_fn>(const_cast<void *>(Ours(0x4f32c5)))("Road", 108, 50, 500, 0, 3, 0);
+    const int start = g_title.start;
+    CenteredTitle("Road", 108, 50, 500, 0, 3, 0);
+    G<int>(0x12bc820) = 17;
+    Check(start == g_title.start, "without the title's font: where the game has it");
+    // The game's own code hands on what is taken here: its frame, from the window's place and size.
+    G<int>(0xef8c94) = 200; // left
+    G<int>(0xef8c90) = 90;  // top
+    G<int>(0xef8c88) = 480; // width
+    G<short>(0xf13ccc) = 17;  // where the message has its title's y
+    struct Place {
+        DWORD from, end;
+        int y;
+    };
+    // push ebp, esi, ebx; mov ebp, the text; mov esi, 6; xor eax, eax (the first message); jmp from
+    BYTE enter[] = {0x55, 0x56, 0x53, 0x8b, 0x6c, 0x24, 0x10, 0xbe, 6, 0, 0, 0, 0x33, 0xc0, 0xe9, 0, 0, 0, 0};
+    const BYTE leave[] = {0x5b, 0x5e, 0x5d, 0xc3}; // pop them; ret
+    BYTE *const code = static_cast<BYTE *>(VirtualAlloc(nullptr, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    bool frame = code != nullptr;
+    for (const Place &p : {Place{0x4f323a, 0x4f3282, 90 + 17}, Place{0x4f3287, 0x4f32cd, 90 + 14}}) {
+        BYTE *const end = reinterpret_cast<BYTE *>(p.end);
+        std::array<BYTE, sizeof(leave)> was;
+        std::memcpy(was.data(), end, was.size());
+        std::memcpy(end, leave, sizeof(leave));
+        const DWORD to = p.from - (reinterpret_cast<DWORD>(code) + sizeof(enter));
+        std::memcpy(enter + sizeof(enter) - 4, &to, 4);
+        std::memcpy(code, enter, sizeof(enter));
+        for (const char *text : {"Road", "Commemorative Monument"}) {
+            g_title = {};
+            reinterpret_cast<void(__cdecl *)(const char *)>(code)(text);
+            frame = frame && g_title.text == text && g_title.start == 200 + (480 - DrawnTitle(text)) / 2 && g_title.y == p.y &&
+                    g_title.font == 6;
+        }
+        std::memcpy(end, was.data(), was.size());
+    }
+    Check(frame, "the game's own code with a window at 200, 480 wide: the title in its middle");
+    Fakes();
 }
 
 // The headings of the two lists as far from the left as the lists (+5 more).
@@ -1515,6 +1648,14 @@ void Faults()
     G<int>(0xffa158) = 3;
     Check(Image() == now, "a fault in a store's workers: only these");
 
+    now = WithoutWindow(now, "the titles of messages");
+    using Title_fn = int(__cdecl *)(const char *, int, int, int, int, int, int);
+    g_faults = 1;
+    g_drawn.clear();
+    reinterpret_cast<Title_fn>(const_cast<void *>(Ours(0x4f32c5)))("Road", 108, 50, 500, 6, 3, 0);
+    Check(g_faults == 0 && Image() == now && g_drawn.size() == 1 && g_drawn[0].x == 108 + (500 - 4 * g_letter) / 2,
+          "a fault in a title: only these are the game's again, and it is drawn where the game has it");
+
     tl::ApplyForTest(true);
     const bool stays = Image() == now && tl::TheTable().RowsChanged() > 150;
     GamesNumbers(game);
@@ -1634,6 +1775,7 @@ int main(int argc, char **argv)
     SideSentences();
     BesideButtons();
     StoreWorkers();
+    Titles();
     Mythology();
     SellingAbovePrices();
     NamesInColumn();
