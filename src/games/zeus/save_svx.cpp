@@ -162,12 +162,10 @@ std::string ParentFile()
     return files::Pick(kParentFile, "", kParentNames);
 }
 
-// Ours, or a file with our extension that cannot be looked into now (another program has it): never for the game.
+// Never for the game. Its own saves start with their version: it writes 321, and reads none below 202 (0x50d0db).
 bool MayBeOurs(const std::string &path)
 {
-    std::vector<unsigned char> start;
-    return IsOurs(path) || ((files::EndsWith(path, files::kSave) || files::EndsWith(path, files::kLinkedCity)) &&
-                            rp::Exists(path) && !rp::ReadStart(path, 1, &start));
+    return files::MayBeOurs(path, kMark, [](uint32_t first) { return first >= 202 && first <= 321; });
 }
 
 // The file a save with the game's name goes to.
@@ -176,15 +174,17 @@ std::string OurName(const char *path)
     return IsParent(path) ? OurParentFile() : SvxName(path);
 }
 
+std::string BackupOf(const std::string &file);
+
 // One parent city's file counts, the one just written (kept). The other one, of an earlier mission or another
-// adventure, becomes "<file>.bak"; when it cannot be renamed, its time goes back, so that it is not the one read (of
+// adventure, becomes "<file>.bak" (BackupOf); when it cannot be renamed, its time goes back, so that it is not the one read (of
 // the same second ours would be).
 void RetireParent(const std::string &other, const std::string &kept)
 {
     if (!rp::Exists(other)) {
         return;
     }
-    const std::string bak = other + ".bak";
+    const std::string bak = BackupOf(other);
     if (MoveFileExA(other.c_str(), bak.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         core_log("larger saves: \"%s\" is the parent city's file now; \"%s\" renamed to \"%s\"", kept.c_str(),
                  other.c_str(), bak.c_str());
@@ -319,6 +319,76 @@ namespace sh = core::options::save_host;
 // The original game's save_game_write appends a colony's parent city as the first 500,000 bytes of parent.dat
 // (0x50e43d: _read of at most 0x7a120 bytes, then the count read written).
 constexpr size_t kParentMost = 500000;
+
+// Whether this parent city's file can still bring a city back, as far as can be told without the game: ours with every
+// sum right; the game's own with its last block at the file's end, or as long as it carries one with a colony. The
+// blocks of its older versions are not known: taken as good. Damaged is only said of one that was read to its end: any
+// other may be good (another program has it, a drive that does not answer now).
+enum class Condition { Good, Damaged, Unknown };
+
+bool Sound(const std::vector<unsigned char> &d)
+{
+    constexpr uint32_t kVersion = 321, kOldest = 202;
+    std::string why;
+    if (d.size() < sizeof(uint32_t)) {
+        return false;
+    }
+    if (svx::IsOurs(d.data(), d.size(), kMark)) {
+        svx::File f;
+        return svx::Parse(d.data(), d.size(), kMark, &f, &why) != svx::Check::Damaged;
+    }
+    uint32_t version = 0;
+    size_t end = 0;
+    std::memcpy(&version, d.data(), sizeof(version));
+    return version >= kOldest && version <= kVersion &&
+           (version != kVersion || d.size() == kParentMost ||
+            (BlocksEnd(d.data(), d.size(), &end, &why) && end == d.size()));
+}
+
+Condition ConditionOf(const std::string &file)
+{
+    std::vector<unsigned char> d;
+    std::string why;
+    if (!rp::ReadAll(file, kMostFile, &d, &why)) {
+        return Condition::Unknown;
+    }
+    return Sound(d) ? Condition::Good : Condition::Damaged;
+}
+
+// Where a parent city's file goes that another one replaces: "<file>.bak"; one that is not known to be good "<file>.bad"
+// when the .bak may be, which would else be lost for it.
+std::string BackupOf(const std::string &file)
+{
+    const std::string bak = file + ".bak";
+    if (!rp::Exists(bak) || ConditionOf(file) == Condition::Good || ConditionOf(bak) == Condition::Damaged) {
+        return bak;
+    }
+    core_log("larger saves: \"%s\" is damaged or cannot be read: \"%s\" stays as it is", file.c_str(), bak.c_str());
+    return file + ".bad";
+}
+
+// Before a parent city's file is replaced. A good one: *backup, the one who replaces it makes the .bak and does not go on
+// without. Any other is copied here; when that fails, a damaged one is not worth keeping the new one out. False: it
+// cannot be read, so it may be good, and there is no copy of it.
+bool KeepBefore(const std::string &file, bool *backup, std::string *why)
+{
+    const Condition was = rp::Exists(file) ? ConditionOf(file) : Condition::Good;
+    *backup = was == Condition::Good;
+    if (*backup) {
+        return true;
+    }
+    const std::string to = BackupOf(file);
+    if (CopyFileA(file.c_str(), to.c_str(), FALSE)) {
+        core_log("larger saves: \"%s\", about to be replaced, copied to \"%s\"", file.c_str(), to.c_str());
+        return true;
+    }
+    *why = "cannot copy \"" + file + "\" to \"" + to + "\" (error " + std::to_string(GetLastError()) + ")";
+    if (was == Condition::Unknown) {
+        return false;
+    }
+    core_log("larger saves: %s: it is damaged, and replaced without a copy", why->c_str());
+    return true;
+}
 
 // A file of ours, or one of the game's own (a parent city saved before our format): the game's blocks, checked; a file
 // of ours that ever went past the game's counts says so.
@@ -547,7 +617,8 @@ bool WriteSteps(WriteArgs *a)
     const std::vector<unsigned char> file = svx::Build(kMark, h, sections);
     lap(&ms[3]);
     rp::Times wt;
-    if (!rp::Write(target, file, parentFile, &why, &wt)) {
+    bool backup = false;
+    if ((parentFile && !KeepBefore(target, &backup, &why)) || !rp::Write(target, file, backup, &why, &wt)) {
         return WriteFail(a, why);
     }
     a->placed = true;
@@ -900,10 +971,12 @@ int Load(const char *path, int parent)
     std::string parentWritten = "no parent city";
     if ((parent & 0xff) != 0 && a.hasParent) {
         const std::string target = OurParentFile();
-        if (!rp::Write(target, a.parent, true, &why)) {
+        bool backup = false;
+        const bool readable = KeepBefore(target, &backup, &why);
+        if (!readable || !rp::Write(target, a.parent, backup, &why)) {
             DeleteFileA(part.c_str());
             g_pending = Pending{};
-            a.refusal = Refusal::DiskFull;
+            a.refusal = readable ? Refusal::DiskFull : Refusal::InUse;
             a.why = "its parent city cannot be written: " + why;
             return Refused(a);
         }
@@ -1083,7 +1156,9 @@ int GameParentSave()
         why = "the game's blocks do not end with the file";
         ok = false;
     }
-    if (ok && rp::Exists(kParentFile) &&
+    bool backup = false;
+    ok = ok && KeepBefore(kParentFile, &backup, &why);
+    if (ok && backup && rp::Exists(kParentFile) &&
         !CopyFileA(kParentFile, (std::string(kParentFile) + ".bak").c_str(), FALSE)) {
         why = "parent.dat.bak cannot be made";
         ok = false;
@@ -1309,7 +1384,7 @@ bool Attach(bool larger, bool writable)
         core_log("larger saves: IMPRESSIONS_SAVE_FAIL: every .svx write fails at step %s",
                  rp::StepName(rp::FailFromEnvironment()));
     }
-    if (IsOurs(ParentFile()) && !ParentReadable()) {
+    if (MayBeOurs(ParentFile()) && !ParentReadable()) {
         // Only in the log: whatever the player goes on with (a save, a new adventure) writes the file anew.
         core_log("larger saves: the parent city's file (\"%s\", ours) cannot be read in this run", ParentFile().c_str());
     }

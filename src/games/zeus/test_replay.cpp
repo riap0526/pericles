@@ -739,6 +739,16 @@ void Unreadable()
     Check(Untouched(two) && Said(nt::kSaveDamaged.english), "our copy damaged: says so");
 
     Fresh(Later(two));
+    Put(kept, GameSave(two));
+    Replay();
+    Check(g_replays == 1 && Now().money == two.money && g_messages.empty(), "our copy in the game's own format: read");
+
+    Fresh(Later(two));
+    Put(kept, Bytes(bad.size(), 0));
+    Replay();
+    Check(Untouched(two) && Said(nt::kSaveDamaged.english), "our copy holds nothing but 0: says so");
+
+    Fresh(Later(two));
     Put(std::string(kReplay) + "-old1.svx", bad);
     Replay();
     Check(Untouched(two) && Said(mt::kReplayMissingCity.english), "an older one damaged (of whatever mission): not the reason");
@@ -985,6 +995,26 @@ void OtherGames()
     Put(std::string(kReplay) + ".svx", Ours(GameSave(two)));
     Replay();
     Check(g_loads == 1 && Now().money == two.money, "after a tutorial, without the adventure's file: still its start");
+    // There, but the kind cannot be read from it.
+    for (const std::size_t size : {std::size_t{0}, std::size_t{100}}) {
+        Fresh(Later(two));
+        Put(kPerseusPak, Bytes(size, 1));
+        *At<unsigned char>(aLastKind) = 2;
+        Put(std::string(kReplay) + ".svx", Ours(GameSave(two)));
+        Replay();
+        Check(g_loads == 1 && Now().money == two.money,
+              size == 0 ? "... with an empty one: too" : "... with one cut short: too");
+    }
+    {
+        Fresh(Later(two));
+        const HANDLE held = CreateFileA(kPerseusPak.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        *At<unsigned char>(aLastKind) = 2;
+        Put(std::string(kReplay) + ".svx", Ours(GameSave(two)));
+        Replay();
+        CloseHandle(held);
+        Check(held != INVALID_HANDLE_VALUE && g_loads == 1 && Now().money == two.money,
+              "... with one another program has open: too");
+    }
 }
 
 void Kept()

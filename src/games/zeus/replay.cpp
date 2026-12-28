@@ -363,8 +363,9 @@ void FromStart(const Plan &p)
         Tell(core::ui::notice::kSaveDiskFull);
         return;
     }
-    // Without the adventure's file the game takes the kind of the adventure it read last: not for a tutorial's.
-    if (p.pak == af::State::Missing && *kLastKind == af::kTutorial) {
+    // Where it cannot read the kind from the adventure's file (not there, not to be opened, or cut short before it) the
+    // game takes the kind of the adventure it read last (0x42b8e0 looks at no result): not for a tutorial's.
+    if (p.pak != af::State::Ok && *kLastKind == af::kTutorial) {
         *kLastKind = 1;
     }
     core_log("replay: \"%s\", mission %d (year %d, money %d): from its start \"%s\"", p.mission.adventure.c_str(),

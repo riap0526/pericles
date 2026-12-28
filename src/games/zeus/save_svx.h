@@ -19,7 +19,8 @@
 //   format under the same name goes: a name the game writes by itself (autosaves) is deleted, a name the player gave is
 //   moved into the Recycle Bin (kept on a drive without one).
 // - The parent city of an adventure (the game's parent.dat, in the game's folder) is written as parent.svc, a name the
-//   original game never looks for; the one it replaces is kept as parent.svc.bak.
+//   original game never looks for; the one it replaces is kept as parent.svc.bak (a damaged one as parent.svc.bad when
+//   the .bak there is good, which stays).
 // - Any failure: the file that was there stays, the player is told, the function returns what the game returns when it
 //   cannot open the file. A failure is never followed by the game's own (truncating) save.
 //
@@ -39,7 +40,8 @@
 //
 // The parent city's file: parent.svc or parent.dat, whichever was written last (the game writes parent.dat itself when
 // it reads a colony's ".sav", 0x50e698, and when our writer is off after a fault). Whoever writes one, the other is
-// renamed to "<file>.bak", so that a parent city of an earlier mission or another adventure is not read. When the
+// renamed to "<file>.bak" (or .bad, as above), so that a parent city of an earlier mission or another adventure is not
+// read. When the
 // parent city could not be written, or a colony's save has none, the file there is not this adventure's: it is not read
 // until a save is read or the parent city is written. When the parent city is not read, the game goes on with the city
 // in memory; when that is the colony, it is not written as the parent city, and the file stays.

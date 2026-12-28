@@ -12,6 +12,7 @@
 #include "games/zeus/save_svx.h"
 
 #include <windows.h>
+#include <sddl.h>
 
 #include <algorithm>
 #include <cstring>
@@ -160,6 +161,30 @@ std::vector<unsigned char> Ours(const std::vector<unsigned char> &blocks, uint32
     return svx::Build("PERICLES", h, {s});
 }
 
+// A file of ours whose first bytes are not ours any more, in the ways a disk or a program that ended leaves one.
+std::vector<std::pair<const char *, std::vector<unsigned char>>> SpoiltStarts(const std::vector<unsigned char> &good)
+{
+    std::vector<std::pair<const char *, std::vector<unsigned char>>> out;
+    std::vector<unsigned char> b = good;
+    std::fill(b.begin(), b.begin() + 12, static_cast<unsigned char>(0));
+    out.emplace_back("its first 12 bytes 0", b);
+    for (size_t i = 0; i < 12; ++i) {
+        b[i] = static_cast<unsigned char>(0xa7 + 31 * i);
+    }
+    out.emplace_back("its first 12 bytes others", b);
+    Put32(b, 0, 201);
+    out.emplace_back("the number of a version the game does not read", b);
+    Put32(b, 0, 322);
+    out.emplace_back("the number after the game's last version", b);
+    b = good;
+    b[5] ^= 0x20;
+    out.emplace_back("a letter of its mark another", b);
+    out.emplace_back("nothing but 0", std::vector<unsigned char>(good.size(), 0));
+    out.emplace_back("3 bytes long", std::vector<unsigned char>(good.begin(), good.begin() + 3));
+    out.emplace_back("empty", std::vector<unsigned char>());
+    return out;
+}
+
 // save_game_load: reads the blocks as the game does (save_load clears the extra records first, 0x50d723), then
 // 0x50e66f, where save_svx puts the extra records in. Of a colony, asked with the parent city, the rest of the file (at
 // most 500,000 bytes) then becomes parent.dat (0x50e698).
@@ -282,12 +307,24 @@ const char kGameHome[] = "parent.dat", kOurHome[] = "parent.svc";
 constexpr int kCityByte = 10; // the building whose first byte tells the cities apart (in the first 500,000 bytes)
 constexpr DWORD kAfterColony = 0x52d4a5, kAfterMission = 0x52d2e0; // where the game's two writes of it return to
 
+// A file nobody may read, though it can be renamed and replaced; and the same undone.
+bool Deny(const std::string &path, bool deny)
+{
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    const bool ok = ConvertStringSecurityDescriptorToSecurityDescriptorA(
+                        deny ? "D:P(D;;0x1;;;WD)(A;;FA;;;WD)" : "D:P(A;;FA;;;WD)", SDDL_REVISION_1, &sd, nullptr) &&
+                    SetFileSecurityA(path.c_str(), DACL_SECURITY_INFORMATION, sd);
+    LocalFree(sd);
+    return ok;
+}
+
 void ClearHomes()
 {
     for (const char *name : {kGameHome, kOurHome}) {
-        for (const char *tail : {"", ".bak", ".part", ".tmp"}) {
+        for (const char *tail : {"", ".bak", ".bad", ".part", ".tmp"}) {
             const std::string p = std::string(name) + tail;
             RemoveDirectoryA(p.c_str());
+            SetFileAttributesA(p.c_str(), FILE_ATTRIBUTE_NORMAL);
             DeleteFileA(p.c_str());
         }
     }
@@ -685,6 +722,24 @@ void ParentCityFiles(Game2_fn save, Game2_fn load)
     ok = ok && Told() == core::ui::notice::kParentNotRead.english;
     g_check(ok && r == 1 && g_saved.empty() && Get(kOurHome) == bad && !rp::Exists("parent.svc.bak"),
             "svx home: damaged: not read, and the colony is not written over it");
+    for (const auto &s : SpoiltStarts(ours33)) {
+        ClearHomes();
+        put(kOurHome, s.second, -50);
+        Told();
+        ok = HomeRead(load) == 0 && g_loaded.empty() && Told() == core::ui::notice::kSaveDamaged.english;
+        city(44);
+        g_saved.clear();
+        r = save_svx::SaveForTest(kGameHome, 0, kAfterColony);
+        const std::string what = std::string("svx home: ") + s.first + ": not read, nor written over by the colony";
+        g_check(ok && r == 1 && g_saved.empty() && Get(kOurHome) == s.second && !rp::Exists("parent.svc.bak"), what.c_str());
+    }
+    std::vector<unsigned char> older = home21; // the first version the game still reads
+    Put32(older, 0, 202);
+    ClearHomes();
+    put(kOurHome, older, -50);
+    g_check(HomeRead(load) == 21 && g_loaded == kOurHome, "svx home: parent.svc from an older version of the game: read");
+    Told();
+    ClearHomes();
     put(kOurHome, ours33, -50);
     ok = HomeRead(load) == 33;
     r = save_svx::SaveForTest(kGameHome, 0, kAfterColony);
@@ -871,6 +926,275 @@ void ParentCityFiles(Game2_fn save, Game2_fn load)
                 cut ? "svx home: ... and when the game's file is cut short, the parent city there is stays"
                     : "svx home: off after a fault: a mission won: the game's parent.dat counts, parent.svc becomes .bak");
     }
+
+    // A damaged parent city's file never takes the place of a good backup.
+    std::vector<std::pair<const char *, std::vector<unsigned char>>> spoilt = SpoiltStarts(ours33);
+    spoilt.emplace_back("a byte in it another", bad);
+    const std::string svcBak = std::string(kOurHome) + ".bak", svcBad = std::string(kOurHome) + ".bad";
+    const auto kept = [&](const std::vector<unsigned char> &was) {
+        return Get(svcBak) == ours33 && Get(svcBad) == was && rp::Exists(svcBad);
+    };
+    for (const auto &s : spoilt) {
+        const std::string what = std::string("svx home: ") + s.first + ": the good .bak stays, it becomes .bad: ";
+        ClearHomes();
+        put(kOurHome, s.second, -50);
+        Put(svcBak, ours33);
+        *kMission = 1;
+        city(51);
+        r = save(kGameHome, 0);
+        ok = r == 0 && kept(s.second) && HomeRead(load) == 51 && NoHomeLeftovers();
+        g_check(ok, (what + "a mission won").c_str());
+
+        ClearHomes();
+        *kMission = 12;
+        put(kOurHome, s.second, -50);
+        Put(svcBak, ours33);
+        Put(larger, colony20);
+        DeleteFileA(sav.c_str());
+        r = load(sav.c_str(), 1);
+        ok = r == 0 && kept(s.second) && Get(kOurHome) == home20 && NoHomeLeftovers();
+        g_check(ok, (what + "a colony's .svx, which brings its own").c_str());
+
+        ClearHomes();
+        put(kOurHome, s.second, -50);
+        Put(svcBak, ours33);
+        DeleteFileA(larger.c_str());
+        Put(sav, colonySav);
+        r = load(sav.c_str(), 1);
+        ok = r == 0 && kept(s.second) && !rp::Exists(kOurHome) && Get(kGameHome) == carried20 && NoHomeLeftovers();
+        g_check(ok, (what + "a colony's .sav, of which the game writes parent.dat").c_str());
+    }
+    // Good ones become the .bak as before, whatever their format, also over a .bak that is good.
+    std::vector<unsigned char> cutShort = home21;
+    cutShort.resize(cutShort.size() - 100);
+    struct Before {
+        const char *what;
+        const std::vector<unsigned char> *was, *bak;
+        bool good;
+    };
+    std::vector<unsigned char> newer = ours33; // written by a later version that this one cannot read
+    newer[14] = static_cast<unsigned char>(svx::kFormat + 1);
+    uint32_t headerLength = 0;
+    std::memcpy(&headerLength, newer.data() + 16, sizeof(headerLength));
+    Put32(newer, headerLength - 4, svx::Crc32(newer.data(), headerLength - 4));
+    const Before kBefore[] = {
+        {"svx home: ... from a later version of ours", &newer, &home22, true},
+        {"svx home: replaced: the .bak, ours", &ours33, &home22, true},
+        {"svx home: ... the game's own", &home21, &ours33, true},
+        {"svx home: ... of 500,000 bytes, as long as the game carries one", &carried20, &ours33, true},
+        {"svx home: ... of an older version", &older, &ours33, true},
+        {"svx home: ... damaged, over a damaged .bak", &bad, &cutShort, true},
+        {"svx home: ... the game's own, cut short, over a good .bak: that one stays", &cutShort, &ours33, false},
+    };
+    for (const Before &b : kBefore) {
+        ClearHomes();
+        put(kOurHome, *b.was, -50);
+        Put(svcBak, *b.bak);
+        *kMission = 1;
+        city(52);
+        r = save(kGameHome, 0);
+        g_check(r == 0 && Get(svcBak) == (b.good ? *b.was : *b.bak) && rp::Exists(svcBad) == !b.good && HomeRead(load) == 52,
+                b.what);
+    }
+    *kMission = 12;
+    for (const int own : {1, 0}) { // a colony's .svx, which brings its own; its .sav, of which the game writes parent.dat
+        ClearHomes();
+        put(kOurHome, ours33, -50);
+        Put(svcBak, home22);
+        DeleteFileA((own ? sav : larger).c_str());
+        Put(own ? larger : sav, own ? colony20 : colonySav);
+        r = load(sav.c_str(), 1);
+        g_check(r == 0 && Get(svcBak) == ours33 && !rp::Exists(svcBad) && HomeRead(load) == 20,
+                own ? "svx home: a good one replaced by a colony's .svx: the .bak, over a good one"
+                    : "svx home: ... by a colony's .sav: the same");
+    }
+    *kMission = 1;
+    ClearHomes(); // the game writes parent.dat while ours is off
+    put(kGameHome, cutShort, -50);
+    Put("parent.dat.bak", home20);
+    off();
+    city(53);
+    r = save_svx::SaveForTest(kGameHome, 0, kAfterMission);
+    save_svx::SetOnForTest();
+    g_check(r == 0 && Get("parent.dat.bak") == home20 && Get("parent.dat.bad") == cutShort && HomeRead(load) == 53,
+            "svx home: off after a fault: the game's parent.dat over a damaged one: the good .bak stays");
+
+    // The copy of a damaged one cannot be made: the new one is written all the same.
+    ClearHomes();
+    put(kGameHome, cutShort, -50);
+    Put("parent.dat.bak", home20);
+    Put("parent.dat.bad", home21);
+    SetFileAttributesA("parent.dat.bad", FILE_ATTRIBUTE_READONLY);
+    off();
+    city(54);
+    r = save_svx::SaveForTest(kGameHome, 0, kAfterMission);
+    save_svx::SetOnForTest();
+    g_check(r == 0 && Get("parent.dat.bak") == home20 && Get("parent.dat.bad") == home21 && HomeRead(load) == 54,
+            "svx home: ... and the damaged one cannot be copied: written, the good .bak stays");
+    ClearHomes();
+    put(kOurHome, bad, -50);
+    CreateDirectoryA(svcBak.c_str(), nullptr);
+    *kMission = 1;
+    city(55);
+    r = save(kGameHome, 0);
+    g_check(r == 0 && !rp::Exists(svcBad) && HomeRead(load) == 55,
+            "svx home: replaced: a damaged one that cannot be copied: written");
+    const auto held = [](const std::string &p) {
+        return CreateFileA(p.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    };
+    // Another program has the .bak open, so nobody can say whether it is good: it is not touched for a damaged one.
+    ClearHomes();
+    put(kOurHome, bad, -50);
+    Put(svcBak, ours33);
+    city(56);
+    HANDLE h = held(svcBak);
+    r = save(kGameHome, 0);
+    CloseHandle(h);
+    g_check(r == 0 && h != INVALID_HANDLE_VALUE && kept(bad) && HomeRead(load) == 56,
+            "svx home: replaced: the .bak open in another program: written, the damaged one becomes .bad");
+    // It has the parent city's own file: nothing is written, and that stays.
+    ClearHomes();
+    put(kOurHome, ours33, -50);
+    Put(svcBak, home20);
+    city(57);
+    Told();
+    h = held(kOurHome);
+    r = save(kGameHome, 0);
+    CloseHandle(h);
+    ok = ToldParentNotSaved();
+    save_svx::SetOnForTest(); // the game started again
+    g_check(ok && r == 1 && h != INVALID_HANDLE_VALUE && Get(kOurHome) == ours33 && Get(svcBak) == home20 &&
+                !rp::Exists(svcBad) && NoHomeLeftovers() && HomeRead(load) == 33,
+            "svx home: the file itself open in another program: not written, both stay, the player is told");
+    // The same with files that open and cannot be read: nothing says that they are damaged.
+    const auto locked = [](const std::string &p) {
+        HANDLE f = CreateFileA(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                               OPEN_EXISTING, 0, nullptr);
+        std::vector<unsigned char> d;
+        const bool opens = f != INVALID_HANDLE_VALUE && LockFile(f, 0, 0, 0x7fffffff, 0);
+        g_check(opens && !rp::ReadAll(p, 1 << 28, &d, nullptr) && GetLastError() == ERROR_LOCK_VIOLATION,
+                "svx home: (a file that opens and cannot be read)");
+        return f;
+    };
+    ClearHomes();
+    put(kOurHome, bad, -50);
+    Put(svcBak, ours33);
+    city(58);
+    h = locked(svcBak);
+    r = save(kGameHome, 0);
+    CloseHandle(h);
+    g_check(r == 0 && kept(bad) && HomeRead(load) == 58,
+            "svx home: replaced: the .bak opens and cannot be read: written, the damaged one becomes .bad");
+    ClearHomes();
+    put(kOurHome, ours33, -50);
+    Put(svcBak, home20);
+    city(59);
+    h = locked(kOurHome);
+    r = save(kGameHome, 0);
+    CloseHandle(h);
+    ok = ToldParentNotSaved();
+    save_svx::SetOnForTest();
+    g_check(ok && r == 1 && Get(kOurHome) == ours33 && Get(svcBak) == home20 && !rp::Exists(svcBad) && NoHomeLeftovers() &&
+                HomeRead(load) == 33,
+            "svx home: the file itself opens and cannot be read: not written, both stay, the player is told");
+    // The good .bak stays whichever way the damaged one goes, and however the .bak cannot be read.
+    const char *const kWays[] = {"a mission won", "a colony's .svx", "a colony's .sav", "the game's own parent.dat"};
+    const char *const kUnread[] = {"is open elsewhere", "opens and cannot be read", "may not be read"};
+    for (int way = 0; way < 4; ++way) {
+        for (int unread = 0; unread < 3; ++unread) {
+            const std::string home = way == 3 ? kGameHome : kOurHome;
+            const std::vector<unsigned char> &was = way == 3 ? cutShort : bad, &good = way == 3 ? home20 : ours33;
+            ClearHomes();
+            put(home.c_str(), was, -50);
+            Put(home + ".bak", good);
+            DeleteFileA(larger.c_str());
+            DeleteFileA(sav.c_str());
+            if (way == 1 || way == 2) {
+                Put(way == 1 ? larger : sav, way == 1 ? colony20 : colonySav);
+            }
+            if (way == 3) {
+                off();
+            }
+            *kMission = way == 1 || way == 2 ? 12 : 1;
+            city(61);
+            ok = unread != 2 || Deny(home + ".bak", true);
+            h = unread == 2 ? nullptr : unread == 1 ? locked(home + ".bak") : held(home + ".bak");
+            r = way == 0   ? save(kGameHome, 0)
+                : way == 3 ? save_svx::SaveForTest(kGameHome, 0, kAfterMission)
+                           : load(sav.c_str(), 1);
+            if (h) {
+                CloseHandle(h);
+            }
+            else {
+                ok = Deny(home + ".bak", false) && ok;
+            }
+            save_svx::SetOnForTest();
+            g_check(ok && r == 0 && h != INVALID_HANDLE_VALUE && Get(home + ".bak") == good && Get(home + ".bad") == was &&
+                        HomeRead(load) == (way == 1 || way == 2 ? 20 : 61),
+                    (std::string("svx home: the good .bak ") + kUnread[unread] +
+                     ": it stays, the damaged one becomes .bad: " + kWays[way]).c_str());
+        }
+    }
+    // One that cannot be read but could be replaced: only our own look at it keeps the new one from taking its place.
+    for (const int way : {0, 1, 3}) {
+        const std::string home = way == 3 ? kGameHome : kOurHome;
+        const std::vector<unsigned char> &there = way == 3 ? home21 : ours33;
+        ClearHomes();
+        put(home.c_str(), there, -50);
+        Put(home + ".bak", home20);
+        DeleteFileA(sav.c_str());
+        Put(larger, colony20);
+        if (way == 3) {
+            off();
+        }
+        *kMission = way == 1 ? 12 : 1;
+        city(62);
+        Told();
+        ok = Deny(home, true);
+        r = way == 0   ? save(kGameHome, 0)
+            : way == 3 ? save_svx::SaveForTest(kGameHome, 0, kAfterMission)
+                       : load(sav.c_str(), 1);
+        const std::string told = Told();
+        ok = Deny(home, false) && ok && !told.empty();
+        save_svx::SetOnForTest();
+        g_check(ok && r == 1 && Get(home) == there && Get(home + ".bak") == home20 && !rp::Exists(home + ".bad") &&
+                    NoHomeLeftovers(),
+                (std::string("svx home: one that may not be read is not replaced, the player is told: ") + kWays[way]).c_str());
+    }
+    // A colony's .svx, which brings its own.
+    *kMission = 12;
+    ClearHomes();
+    DeleteFileA(sav.c_str());
+    put(kOurHome, ours33, -50);
+    Put(svcBak, home22);
+    DeleteFileA(sav.c_str());
+    Put(larger, colony20);
+    g_loaded.clear();
+    Told();
+    h = locked(kOurHome);
+    r = load(sav.c_str(), 1);
+    CloseHandle(h);
+    ok = Told() == core::ui::notice::kSaveInUse.english;
+    g_check(ok && r == 1 && g_loaded.empty() && Get(kOurHome) == ours33 && Get(svcBak) == home22 && !rp::Exists(svcBad) &&
+                NoHomeLeftovers(),
+            "svx home: ... by a colony's .svx: not read, both stay, the player is told why");
+    ClearHomes();
+    put(kOurHome, bad, -50);
+    CreateDirectoryA(svcBak.c_str(), nullptr);
+    CreateDirectoryA(svcBad.c_str(), nullptr);
+    r = load(sav.c_str(), 1);
+    g_check(r == 0 && Get(kOurHome) == home20 && NoHomeLeftovers(),
+            "svx home: a colony's .svx over a damaged one that cannot be copied: read, its own written");
+    RemoveDirectoryA(svcBad.c_str());
+    *kMission = 1;
+    ClearHomes(); // the game's own file, given up for ours
+    put(kGameHome, cutShort, -50);
+    Put("parent.dat.bak", home20);
+    city(60);
+    r = save(kGameHome, 0);
+    g_check(r == 0 && !rp::Exists(kGameHome) && Get("parent.dat.bak") == home20 && Get("parent.dat.bad") == cutShort &&
+                HomeRead(load) == 60,
+            "svx home: given up for ours: a damaged parent.dat: the good .bak stays, it becomes .bad");
 
     ClearHomes();
     for (const std::string &p : {sav, larger, dir + "x.sav", dir + "x.svx", dir + "m.sav"}) {
@@ -1060,6 +1384,34 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     g_check(r == 1 && g_loaded.empty() && Building(3999)[0] == 0x77 && Building(4000)[0] == 0 &&
                 Told() == core::ui::notice::kSaveDamaged.english,
             "svx: a damaged .svx is not read and the city stays as it was");
+    for (const bool reads : {true, false}) { // false: a hook our reader needs is missing
+        save_svx::SetReadsForTest(reads);
+        for (const auto &s : SpoiltStarts(good)) {
+            Put(larger, s.second);
+            Fresh();
+            Building(3999)[0] = 0x77;
+            g_loaded.clear();
+            Told();
+            r = load(sav.c_str(), 0);
+            core::options::save_files::Entry e;
+            e.size = s.second.size();
+            e.openable = true;
+            save_svx::Classify(larger, &e);
+            const std::string what = std::string("svx: ") + s.first +
+                                     (reads ? ": not read, listed as damaged" : ": ... nor given to the game without our reader");
+            const char *const text = reads ? core::ui::notice::kSaveDamaged.english : core::ui::notice::kSaveRestart.english;
+            g_check(r == 1 && g_loaded.empty() && Building(3999)[0] == 0x77 && Told() == text && !e.openable &&
+                        e.note == core::ui::notice::kSaveDamaged.english,
+                    what.c_str());
+        }
+    }
+    save_svx::SetReadsForTest(true);
+    DeleteFileA(larger.c_str());
+    Fresh();
+    g_loaded.clear();
+    Told();
+    r = load(larger.c_str(), 0);
+    g_check(r == 1 && g_loaded == larger && Told().empty(), "svx: one that is not there: the game's to say, not damaged");
     Put(larger, good);
 
     // Failing writes: the old file stays.
