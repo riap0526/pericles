@@ -1444,6 +1444,13 @@ void TestPack()
     g_draw(german, 20, 20, 101, 0, 0);
     Check(g_draws.size() == 1 && g_draws[0].pointer == german && g_width(german, 101) == 30,
           "names only: two one-byte letters that look like a character: the game's");
+    const char *french = "caf\xe9\xa0\xbb"; // an e with an accent, a no-break space, a closing quotation mark
+    g_draw(french, 20, 20, 101, 0, 0);
+    Check(g_draws.size() == 2 && g_draws[1].pointer == french, "names only: ... three that look like a Chinese one: the game's");
+    g_draw(kZhong.c_str(), 20, 20, 101, 0, 0);
+    Check(g_draws.back().text.empty(), "names only: ... a single Chinese character with a byte no such text has: a name");
+    g_draw((Utf8(0x738b) + Utf8(0x738b)).c_str(), 20, 20, 101, 0, 0);
+    Check(g_draws.back().text.empty(), "names only: ... two without one: a name");
     g_draw((Utf8(0x416) + Utf8(0x416)).c_str(), 20, 20, 101, 0, 0);
     Check(g_draws.back().text.empty(), "names only: ... two such characters are a name");
     font_text::Spare(nullptr);

@@ -54,6 +54,7 @@ namespace {
 const Prepared g_english;
 const Prepared *g_state = &g_english;
 const unsigned char *g_letters = nullptr;
+const unsigned char *g_shown = nullptr; // UseLetters
 std::string g_base; // the last Prepare's; empty: the current folder, from which the game opens its files too
 bool g_fontsNamed = false;
 
@@ -424,6 +425,7 @@ const char *FileOf(const Prepared &p, int i)
 const Prepared *Prepare(const GameFiles &files, const std::string &base, const std::string &want, const std::string &ui,
                         const unsigned char *letters, bool check)
 {
+    letters = g_shown ? g_shown : letters;
     g_letters = letters;
     g_base = base;
     std::vector<Language> usable = Languages(files, base, true);
@@ -651,6 +653,11 @@ void NoteLeft(const char *name, int left)
 const std::string &Current()
 {
     return g_state->folder;
+}
+
+void UseLetters(const unsigned char *letters)
+{
+    g_shown = letters;
 }
 
 bool FontsNamed()

@@ -131,8 +131,8 @@ enum class LineKind { Skipped, Text, NotUnderstood }; // Skipped: blank or a com
 LineKind ReadLine(std::string_view line, Line *out);
 
 // Whether the game's fonts can show the text: every character is in Windows-1252 and has an image in the game's letter
-// table (character - 0x20 -> the number of its image, 0: none; nullptr: only Windows-1252 is asked), or is a space or a
-// new line. The {values} are not looked at. A no-break space the fonts do not have becomes a plain one. missing: the first character they do not have.
+// table (character - 0x20 -> the number of its image, 0: none; or a list of our own made like it, core/lang/pack.h
+// UseLetters; nullptr: only Windows-1252 is asked), or is a space or a new line. The {values} are not looked at. A no-break space the fonts do not have becomes a plain one. missing: the first character they do not have.
 bool Showable(std::string *text, const unsigned char *letters, char32_t *missing);
 
 // The longest translation, in bytes.

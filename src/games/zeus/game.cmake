@@ -1480,7 +1480,8 @@ macro(game_add_tests)
     # left alone (no game, no DLL).
     add_executable(test_language_names src/games/zeus/test_language_names.cpp
         src/games/zeus/language_names.cpp src/core/lang/names.cpp src/core/lang/pack.cpp src/core/lang/game_texts.cpp src/core/lang/eng_check.cpp
-        src/core/settings/ini_text.cpp src/core/lang/glyphs.cpp src/core/diag/guard.cpp src/core/log.cpp src/core/hook/hook.cpp)
+        src/core/settings/ini_text.cpp src/core/lang/glyphs.cpp src/core/lang/made_letters.cpp src/core/assets/sg3.cpp
+        src/core/diag/guard.cpp src/core/log.cpp src/core/hook/hook.cpp)
     target_include_directories(test_language_names PRIVATE src)
     target_link_options(test_language_names PRIVATE -static)
     target_link_libraries(test_language_names PRIVATE minhook)
@@ -1529,7 +1530,7 @@ macro(game_add_tests)
         src/games/zeus/world_map.cpp
         src/games/zeus/intro.cpp
         src/games/zeus/keys.cpp src/core/input/keys.cpp
-        src/games/zeus/language.cpp src/games/zeus/language_change.cpp src/games/zeus/language_names.cpp src/core/lang/names.cpp src/core/lang/change.cpp src/core/lang/originals.cpp src/core/lang/hooks.cpp src/core/lang/setting.cpp src/core/options/language_row.cpp src/core/options/credits_page.cpp src/core/lang/pack.cpp src/core/lang/game_texts.cpp src/core/lang/eng_check.cpp src/core/lang/glyphs.cpp
+        src/games/zeus/language.cpp src/games/zeus/language_change.cpp src/games/zeus/language_names.cpp src/core/lang/names.cpp src/core/lang/change.cpp src/core/lang/originals.cpp src/core/lang/hooks.cpp src/core/lang/setting.cpp src/core/options/language_row.cpp src/core/options/credits_page.cpp src/core/lang/pack.cpp src/core/lang/game_texts.cpp src/core/lang/eng_check.cpp src/core/lang/glyphs.cpp src/core/lang/made_letters.cpp
         src/games/zeus/game_menu.cpp src/games/zeus/save_window.cpp src/games/zeus/painter.cpp src/core/options/pause_menu.cpp
         src/games/zeus/save_preview_host.cpp src/games/zeus/save_preview.cpp
         src/core/options/replay.cpp src/games/zeus/before_read.cpp

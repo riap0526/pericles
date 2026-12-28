@@ -34,7 +34,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - A bug in the original game: with several gods in your city, a god that appeared often played another god's sound, or no sound. Each god now plays its own.
 - A bug in the original game: over time, fewer people could be out in your city at once. Loading a city now brings the lost room back.
 - A bug in the original game: Ares disappeared for good if the army he joined came home without fighting. He now returns within a game month, even in older saves.
-- A bug in the original game: accented letters such as à, ä, è and ê showed as other letters. Fonts without a capital È or Ò show É or Ó.
+- A bug in the original game: curly quotation marks and accented letters such as à, ä and Ç showed as other letters or not at all. They now show correctly.
 - A bug in the original game: accented letters and signs such as ß stood higher or lower than the letters around them. They now line up.
 - A bug in the original game: the English text had more than 200 mistakes, such as misspellings or the wrong leader's name. Pericles now shows the corrected text ([full list](docs/ORIGINAL_TEXT_FIXES.md)).
 - A bug in the original game: the employee line in granary, storehouse and trading post windows was too close to the top of its box. It is now lower.

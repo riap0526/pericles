@@ -400,22 +400,32 @@ const GameFont *FontNumbered(int font, int *number)
     return *number >= 0 && *number < g_game->count ? &g_game->fonts[*number] : nullptr;
 }
 
-// While the fonts are there for the languages' names only, two one-byte letters of the game's own texts may look like one
-// character of two bytes: one such character alone is not taken for a text of ours then.
+// A byte that is a letter or sign the game's fonts show (core/lang/glyphs.h).
+bool ShownByte(char byte)
+{
+    const unsigned char c = static_cast<unsigned char>(byte);
+    return glyphs::HasImage(c, 0) || glyphs::IsMade(c, 0) || c == 0xa0;
+}
+
+// While the fonts are there for the languages' names only, the one-byte letters of the game's own texts may look like one
+// character of ours: two of them like one of two bytes, an e with an accent, a no-break space and the closing quotation
+// mark of French like a Chinese one. One such character alone is not taken for a text of ours then; one with a byte that no
+// text for the game's fonts has is.
 bool SurelyOurs(std::string_view text)
 {
-    int ofTwoBytes = 0;
+    int doubtful = 0;
     for (size_t at = 0; at < text.size();) {
         const cjk::Decoded d = cjk::Decode(text, at);
         if (d.character < cjk::kCutOff && !cjk::InWindows1252(d.character)) {
-            if (d.character >= 0x800) {
+            const std::string_view bytes = text.substr(at, static_cast<size_t>(d.bytes));
+            if (d.character >= 0x800 && !std::all_of(bytes.begin(), bytes.end(), &ShownByte)) {
                 return true;
             }
-            ++ofTwoBytes;
+            ++doubtful;
         }
         at += static_cast<size_t>(d.bytes);
     }
-    return ofTwoBytes > 1;
+    return doubtful > 1;
 }
 
 // A name the player typed is in one byte a letter; in a sentence of the language's it stands among characters of three.

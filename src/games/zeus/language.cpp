@@ -54,17 +54,17 @@ using core::lang::glyphs::Fix;
 const Fix kFixes[] = {{0xe0, 83}, {0xe4, 81}, {0xe6, 103}, {0xc6, 109}, {0x8c, 110}, {0x9c, 111}, {0xbf, 128}};
 
 // The fonts: the font pack's groups (Zeus_Fonts), 8 bytes each with the first image's number at +4, from the pointer
-// at 0x12afbec, their count at 0x12bc820 (text_draw compares its font with these). Which pairs each of the 17 has the
-// other way round, judged by the accents' shapes: the circumflex is the image whose accent rises to a point in the
-// middle. In the small fonts (8, 10, 11, 13, 16) the accents are a few pixels, read pixel by pixel.
+// at 0x12afbec, their count at 0x12bc820 (text_draw compares its font with these): font n is group n + 1 of the file.
+// Which images each has in another order, judged by looking at every one of them and by the accents' pixels.
 const Var<DWORD> kFontGroups{0x12afbec};
 const Var<int> kFontGroupCount{0x12bc820};
-using core::lang::glyphs::kCapitalE;
-using core::lang::glyphs::kCapitalO;
-using core::lang::glyphs::kLower;
-constexpr unsigned L = kLower, E = kCapitalE, O = kCapitalO;
-constexpr unsigned kFontSwitches[17] = {
-    L | E, 0, L | E, 0, L, 0, L | E, L | E, L | E, L, L | E, L | E | O, L | E | O, L | E | O, L | E | O, 0, L, // 0 .. 16
+constexpr int kFontCount = 17;
+constexpr unsigned L = core::lang::glyphs::kLower, E = core::lang::glyphs::kCapitalE, O = core::lang::glyphs::kCapitalO,
+                   P = core::lang::glyphs::kPlainE, D = core::lang::glyphs::kDark;
+constexpr unsigned kFontSwitches[kFontCount + 1] = {
+    0,                                                                   // 0: not a font
+    L | E, D, L | E, 0, L, D, L | E | D, L | E, L | E | D, L, L | E | D, // 1 .. 0xb
+    L | E | O, L | E | O, L | E | O, L | E | O, 0, L | E | O | P,        // 0xc .. 0x11
 };
 
 // Which of the 17 a font is, -1: none.
@@ -78,7 +78,7 @@ int FontNumber(int font)
     }
     int number = -1;
     const int count = *kFontGroupCount;
-    for (int n = 0; groups && n < count && n < 17; ++n) {
+    for (int n = 0; groups && n < count && n < kFontCount; ++n) {
         if (*reinterpret_cast<const int *>(groups + 8 * static_cast<DWORD>(n) + 4) == font) {
             number = n;
             break;
@@ -90,10 +90,10 @@ int FontNumber(int font)
     return number;
 }
 
-unsigned FontSwitches(int font)
+// Its group in the font file, 0: none.
+int FontGroup(int font)
 {
-    const int n = FontNumber(font);
-    return n < 0 ? 0 : kFontSwitches[n];
+    return FontNumber(font) + 1;
 }
 
 // The heights, as text_draw_glyph and rich_text_draw_glyph read them (disassembly 0x508b74 .. 0x508c88 and
@@ -106,20 +106,20 @@ const Var<int> kLineHeight{0xf13960};
 constexpr unsigned char kFixedTwo[] = {0xb9, 0xa5, 0xea, 0xca, 0xe6, 0xc6, 0xf1, 0xd1, 0xb3,
                                        0xa3, 0xf3, 0xd3, 0x9f, 0x8f, 0xbf, 0xaf, 0x9c, 0x8c};
 
-int ImageHeight(int image)
+unsigned char *ImageEntry(int image)
 {
     if (image < 0 || (image >> 14) >= 16) {
-        return -1;
+        return nullptr;
     }
     const DWORD pak = kImagePaks + kPakSize * static_cast<DWORD>(image >> 14);
     const DWORD entries = *core::site::At<DWORD>(pak);
     const int count = *core::site::At<int>(pak + kPakCount);
     if (entries == 0) {
-        return -1;
+        return nullptr;
     }
     const int index = image & 0x3fff;
     const DWORD entry = index > count ? entries : entries + 72 * static_cast<DWORD>(index);
-    return *reinterpret_cast<const short *>(entry + 0x16);
+    return reinterpret_cast<unsigned char *>(entry);
 }
 
 int DrawLineHeight()
@@ -151,8 +151,9 @@ const core::lang::glyphs::FontFile kEnglishFonts[] = {
 };
 
 const core::lang::glyphs::Game kGlyphGame{
-    kGlyphMap, kFixes, static_cast<int>(sizeof(kFixes) / sizeof(kFixes[0])), &FontSwitches,
-    core::lang::glyphs::Heights{&ImageHeight, &DrawLineHeight, 11, kFixedTwo, static_cast<int>(sizeof(kFixedTwo))},
+    kGlyphMap, kFixes, static_cast<int>(sizeof(kFixes) / sizeof(kFixes[0])),
+    core::lang::glyphs::Fonts{kFontSwitches, kFontCount + 1, &FontGroup},
+    core::lang::glyphs::Heights{&ImageEntry, &DrawLineHeight, 11, kFixedTwo, static_cast<int>(sizeof(kFixedTwo))},
     core::lang::glyphs::English{kEnglishFonts, static_cast<int>(sizeof(kEnglishFonts) / sizeof(kEnglishFonts[0])),
                                 kEnglishTable}};
 
@@ -284,6 +285,7 @@ void RegisterSettings()
 
 void Attach()
 {
+    core::lang::UseLetters(core::lang::glyphs::Prepare(kGlyphSites, kGlyphGame));
     core::lang::font_text::Offer(kFontGame); // before a language with fonts of its own is read
     core::lang::hooks::Attach(kLangLoad, kKeyedLoad, kGameFiles);
 }

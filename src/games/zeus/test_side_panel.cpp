@@ -94,6 +94,14 @@
 
 // The side panel tells the languages' fonts that it draws; nothing here is drawn in one, and this part of them is not linked.
 namespace core::lang::glyphs {
+bool HasImage(unsigned char, unsigned)
+{
+    return false;
+}
+bool IsMade(unsigned char, unsigned)
+{
+    return false;
+}
 TextWidth_fn AskWidthFirst(WidthFirst_fn)
 {
     return nullptr;

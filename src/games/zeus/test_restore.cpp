@@ -3274,6 +3274,16 @@ void AccentedLetters()
     Check(draw(77, 0xe2 - 0x20, 0, 0) == 9 && g_glyphSeen == 84, "letters: a font that is not one of the 17: the fixes only");
     Check(At<unsigned char>(aGlyphMap + 0xe2 - 0x20) == 84 && At<unsigned char>(aGlyphMap + 0xca - 0x20) == 115,
           "letters: the table as the game has it between calls");
+    // The four O and the three E of the capitals: Ó Ô Ò Ö are the table's 120 .. 123; É's 106 is a plain E in one font.
+    At<unsigned char>(aGlyphMap + 0xd3 - 0x20) = 120;
+    At<unsigned char>(aGlyphMap + 0xd6 - 0x20) = 123;
+    At<unsigned char>(aGlyphMap + 0xc9 - 0x20) = 106;
+    const auto number = [&](int c, int f) { return charWidth(c, 1000 + 10 * f) == 6 ? static_cast<int>(g_glyphSeen) : -1; };
+    Check(number(0xd6, 12) == 120 && number(0xd3, 12) == 121 && number(0xd4, 12) == 122 && number(0xd2, 12) == 123,
+          "letters: Ö Ó Ô Ò where they are the first to the fourth");
+    Check(number(0xd6, 4) == 123 && number(0xd3, 4) == 120 && number(0xd4, 4) == 121 && number(0xd2, 4) == 122,
+          "letters: ... and where they are as in the table");
+    Check(number(0xc9, 16) == 115 && number(0xca, 16) == 116 && number(0xc9, 4) == 106, "letters: É 115 in the font whose 106 has no accent");
     // The heights: pack 0's image entries (72 bytes each, the height at +0x16), every image 12 high and the two
     // accented ones taller; text_line_height 11; e's image 5.
     static unsigned char entries[1300 * 72];

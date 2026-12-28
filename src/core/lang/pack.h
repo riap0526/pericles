@@ -164,6 +164,10 @@ void LoadFontsForNames(const std::vector<Language> &languages);
 
 // The language in use ("" none): its folder name.
 const std::string &Current();
+// From now on these are the characters the fonts can show (as the letter tables above; nullptr: the table given to Prepare),
+// for a game whose fonts show more or less than its table says (core/lang/glyphs.h Prepare).
+void UseLetters(const unsigned char *letters);
+
 // Whether a text of a pack.ini can be shown, in the game's fonts (core/lang/strings.h Showable, with the letter table given
 // at the last Prepare; may change it as Showable does) or in the language's fonts there are now.
 bool ShowableNow(std::string *text);

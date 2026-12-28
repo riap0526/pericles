@@ -11,7 +11,7 @@ A pack can have two kinds of files, and each kind works without the other:
 - **Pericles's own text**: the Options window, the Pause menu, the load and save windows, and the messages that Pericles adds. This is about 460 short lines in two plain text files, `common.txt` and `game.txt`. Most of this page is about them.
 - **The game's own text**: everything the original game says. This is much more, about 13,900 lines. See [The game's own text](#the-games-own-text).
 
-Most packs use the fonts that come with the game. They have the letters of Western European languages, such as é, ñ, ö and ß (the Windows-1252 code page). If a translated line has any other letter, the game shows the English line instead, so languages such as Polish aren't supported yet. The Traditional and Simplified Chinese packs have their own fonts in their folders, so all of the game's text can be shown in Chinese.
+Most packs use the fonts that come with the game. With Pericles, these fonts show every letter, quotation mark and dash of Catalan, Danish, Dutch, Estonian, Finnish, French, German, Icelandic, Italian, Norwegian, Portuguese, Spanish and Swedish. If a translated line has a letter or sign that the fonts can't show, such as the Polish letter ł or €, the game shows the English line instead, so languages such as Polish aren't supported yet. The Traditional and Simplified Chinese packs have their own fonts in their folders, so all of the game's text can be shown in Chinese.
 
 ## Your first line
 
