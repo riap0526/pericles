@@ -51,6 +51,7 @@
 #include "games/zeus/state_check.h"
 #include "games/zeus/text_layout.h"
 #include "games/zeus/timing.h"
+#include "games/zeus/trade_goods_list.h"
 #include "games/zeus/uptime.h"
 #include "games/zeus/world_map.h"
 #include "games/zeus/zoom.h"
@@ -213,6 +214,7 @@ extern "C" void zeus_attach(void)
     zeus::god_attack_sound::Attach();
     zeus::ares_defends::Attach(); // [gameplay] ares_defends (after god_attack_sound: a hook of its sounds is shared)
     zeus::ares_left_hidden::Attach(); // Ares back when the army he went with came home without a battle
+    zeus::trade_goods_list::Attach(); // the side panel's list of goods ends at its last row
     zeus::ares_sanctuary_text::Attach(); // his sanctuary's window says that he fights invaders, with ares_defends on
     // The allies' flags at the original's pace; the map drawn with the game's own height (without it the map
     // reads past its picture on a screen higher than 768, so the logical resolution needs it).

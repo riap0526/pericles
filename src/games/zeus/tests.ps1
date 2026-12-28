@@ -9,6 +9,8 @@
 #               setting off, hostile, other gods, no sanctuary, no enemies), the sound's flag, faults (no DLL)
 #   test_ares_left_hidden games/zeus/ares_left_hidden: Ares let out when no army he went with is on its way, never
 #               while one is, as in the original when switched off, faults (no DLL)
+#   test_trade_goods_list games/zeus/trade_goods_list: the side panel's list of goods with any number of goods and
+#               messages looks up no good past its last row and changes nothing behind it (no DLL)
 #   test_ares_sanctuary_text games/zeus/ares_sanctuary_text: our sentence in the window of Ares's sanctuary only with the
 #               setting on and only there, translations, no room, faults (no DLL)
 #   test_god_attack_rule games/zeus/god_attack_rule: when a god's missile gets its attack sound (each attack and
@@ -224,6 +226,7 @@ Run 'test_anim_clock' 'emulated' @()
 Run 'test_god_appear_rule' 'emulated' @()
 Run 'test_ares_defends' 'emulated' @()
 Run 'test_ares_left_hidden' 'emulated' @()
+Run 'test_trade_goods_list' 'emulated' @()
 Run 'test_ares_sanctuary_text' 'emulated' @()
 Run 'test_god_attack_rule' 'emulated' @()
 Run 'test_custom_adventures' 'emulated' @()

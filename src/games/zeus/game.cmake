@@ -126,6 +126,7 @@ set(GAME_SOURCES
     src/games/zeus/sound.cpp
     src/games/zeus/ares_defends.cpp
     src/games/zeus/ares_left_hidden.cpp
+    src/games/zeus/trade_goods_list.cpp
     src/games/zeus/ares_sanctuary_text.cpp
     src/games/zeus/god_appear_rule.cpp
     src/games/zeus/god_appear_sound.cpp
@@ -1453,6 +1454,14 @@ macro(game_add_tests)
     target_compile_options(test_ares_left_hidden PRIVATE -fno-exceptions)
     target_link_options(test_ares_left_hidden PRIVATE -static)
     target_link_libraries(test_ares_left_hidden PRIVATE minhook)
+    # games/zeus/trade_goods_list: the real detour on a copy of the game's address range with a fake drawing (no game, no
+    # DLL).
+    add_executable(test_trade_goods_list src/games/zeus/test_trade_goods_list.cpp src/games/zeus/trade_goods_list.cpp
+        src/core/diag/guard.cpp src/core/log.cpp src/core/hook/hook.cpp src/core/platform/files.cpp src/core/game.cpp)
+    target_include_directories(test_trade_goods_list PRIVATE src)
+    target_compile_options(test_trade_goods_list PRIVATE -fno-exceptions)
+    target_link_options(test_trade_goods_list PRIVATE -static)
+    target_link_libraries(test_trade_goods_list PRIVATE minhook)
     # games/zeus/ares_sanctuary_text: the changed call on a copy of the game's address range (no game, no DLL).
     add_executable(test_ares_sanctuary_text src/games/zeus/test_ares_sanctuary_text.cpp
         src/games/zeus/ares_sanctuary_text.cpp src/core/diag/guard.cpp src/core/log.cpp
