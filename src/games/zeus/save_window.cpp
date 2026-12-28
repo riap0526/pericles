@@ -303,10 +303,9 @@ bool Attach()
                                     co::save_files::ExtraLetters{kLetters, 1252}, co::Font::Title, &Frame, ".svx",
                                     &zeus::save_svx::Classify, &zeus::save_svx::ChooseFile, &kExport,
                                     &zeus::save_svx::StandIns, &Refused);
-    sh::Attach(kGame);
-    if (!Install(kLoad, &Load_detour, o_Load) || !Install(kSave, &Save_detour, o_Save) ||
-        !Install(kDelete, &Delete_detour, o_Delete)) {
-        core_log("save window: the File menu's functions could not be hooked; the game's own file dialog stays");
+    const bool hooked = Install(kLoad, &Load_detour, o_Load) && Install(kSave, &Save_detour, o_Save) &&
+                        Install(kDelete, &Delete_detour, o_Delete);
+    if (!sh::AttachWhen(hooked, kGame)) {
         return false;
     }
     if (!Matches(kResume) || !Install(kResume, &Resume_detour, o_Resume)) {

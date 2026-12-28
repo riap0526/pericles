@@ -5,6 +5,7 @@
 #include "core/options/save_minimap.h"
 #include "core/lang/convert.h"
 #include "core/lang/font_text.h"
+#include "core/lang/name_text.h"
 #include "core/log.h"
 #include "games/zeus/site.h"
 
@@ -162,23 +163,23 @@ public:
     {
         Draw(core::lang::ForGame(t).Get(), x, y, f);
     }
-    int TextWidth(const char *t, co::Font f) override { return NameTextWidth(core::lang::ForGame(t).Get(), f); }
+    int TextWidth(const char *t, co::Font f) override { return DrawnWidth(core::lang::ForGame(t).Get(), f); }
     void Draw(const char *t, int x, int y, co::Font f) // the game's bytes
     {
         const int font = FontOf(f);
         core::lang::font_text::OursNext();
         Function<TextDraw_fn>(kTextDraw)(t, ox + x, oy + y + kTextDown, font, 0, 0);
     }
-    int NameTextWidth(const char *t, co::Font f) override
+    int DrawnWidth(const char *t, co::Font f)
     {
         const int font = FontOf(f);
         core::lang::font_text::OursNext();
         return Function<TextWidth_fn>(kTextWidth)(t, font);
     }
-    // A file's name with its '_' drawn: text_draw turns every '_' into a space (0x508900), so the pieces between
+    // A piece of a file's name in the game's letters, with its '_' drawn: text_draw turns every '_' into a space (0x508900), so the pieces between
     // them go through text_draw and each '_' is its own glyph, put where text_draw would put a glyph (its top at the
-    // text's y, as Text's). text_get_width measures '_' as its glyph, so NameTextWidth's is the drawn one.
-    void NameText(const char *t, int x, int y, co::Font f) override
+    // text's y, as Text's). text_get_width measures '_' as its glyph, so DrawnWidth's is the drawn one.
+    void DrawName(const char *t, int x, int y, co::Font f)
     {
         const std::string s(t);
         const int n = At<unsigned char>(kGlyphMap)['_' - 0x20]; // the glyph's number in a font (0: none)
@@ -189,7 +190,7 @@ public:
             const std::string piece = s.substr(from, u == std::string::npos ? std::string::npos : u - from);
             if (!piece.empty()) {
                 Draw(piece.c_str(), cx, y, f);
-                cx += NameTextWidth(piece.c_str(), f);
+                cx += DrawnWidth(piece.c_str(), f);
             }
             if (u == std::string::npos) {
                 break;
@@ -200,6 +201,19 @@ public:
             cx += TextWidth("_", f);
             from = u + 1;
         }
+    }
+    core::lang::name_text::Own NameLetters(int y, co::Font f)
+    {
+        return {[this, f](const char *t) { return DrawnWidth(t, f); },
+                [this, y, f](const char *t, int x) { DrawName(t, x - ox, y, f); }};
+    }
+    void NameText(const std::string &name, const std::string &whole, int x, int y, co::Font f) override
+    {
+        core::lang::name_text::Draw(name, whole, ox + x, oy + y + kTextDown, FontOf(f), NameLetters(y, f));
+    }
+    int NameTextWidth(const std::string &name, const std::string &whole, co::Font f) override
+    {
+        return core::lang::name_text::Width(name, whole, NameLetters(0, f));
     }
     // The save window's text cursor, as the game's own text boxes (the leader's name): a white line 7 pixels wide and
     // 2 high, 2 pixels under the line the letters stand on (13 pixels below y in the box's font).
