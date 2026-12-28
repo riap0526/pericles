@@ -75,6 +75,8 @@
 //                Poseidon's); not on a screen it does not fit; original and the editors the game's code
 //   panel_fault  a fault in the requests' input: off, every change back (the world map's too), the game's own
 #include "core/diag/guard.h"
+#include "core/lang/convert.h"
+#include "core/lang/glyphs.h"
 #include "core/log.h"
 #include "games/zeus/minimap_part.h"
 #include "games/zeus/side_panel.h"
@@ -89,6 +91,14 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
+
+// The side panel tells the languages' fonts that it draws; nothing here is drawn in one, and this part of them is not linked.
+namespace core::lang::glyphs {
+TextWidth_fn AskWidthFirst(WidthFirst_fn)
+{
+    return nullptr;
+}
+} // namespace core::lang::glyphs
 
 namespace {
 
@@ -2057,6 +2067,12 @@ void Box()
     Check(g_box.wrapped == 2 && g_box.wrappedText[0] == 'c' && g_box.wrappedY[0] == 517 &&
               g_box.wrappedText[1] == 'd' && g_box.wrappedY[1] == 517 + 48 + 6,
           "scrolled by one: message 2 at the top, 3 (nine lines) fits after it");
+    core::lang::g_drawnInOwnFont = true;
+    g_box = {};
+    ColumnFrame(false);
+    core::lang::g_drawnInOwnFont = false;
+    Check(g_box.wrapped == 2 && g_box.wrappedY[0] == 521 && g_box.wrappedY[1] == 521 + 48 + 6,
+          "a language with a font of its own: the first message 4 rows lower, clear of the frame");
     At<int>(aList + 0x18) = 0;
     At<int>(aList + 0x10) = 1;
     g_box = {};

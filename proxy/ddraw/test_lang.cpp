@@ -188,8 +188,37 @@ void Keyed()
     Check(refused("; niets\n", "none of the English") && refused("", "none of the English"), "event messages: no name at all: not used");
 }
 
+void Utf8Files()
+{
+    const std::string chinese = "\xe5\x9c\x8b", index(kTextStrings, '\xff');
+    const auto refused = [](const std::string &file, unsigned from, const char *why) {
+        const Verdict v = CheckUtf8(file, from, Verdict{true, {}, {}});
+        return !v.ok && v.why.find(why) != std::string::npos;
+    };
+    const Verdict before{true, {}, {"PHRASE_x"}};
+    const Verdict v = CheckUtf8(index + chinese + '\0' + "Pause" + '\0' + chinese, kTextStrings, before);
+    Check(v.ok && v.missing.size() == 1, "UTF-8: whole characters, the index is not looked at: as it was");
+    Check(refused(index + chinese + '\0' + "Caf\xe9 x", kTextStrings, "byte 8035"), "UTF-8: a letter in another encoding: not used");
+    Check(refused(index + chinese.substr(0, 2) + '\0' + chinese, kTextStrings, "not UTF-8"), "UTF-8: a character cut off by the text's end: not used");
+    Check(refused(chinese + chinese.substr(0, 2), 0, "byte 3"), "UTF-8: ... by the file's end: not used");
+    Check(CheckUtf8("", 0, before).ok, "UTF-8: an empty file: as it was");
+}
+
 void Packs()
 {
+    const std::string fonts = "[fonts]\nsmall = a.ttf\ntext = a.ttf\nlarge = a.ttf\n";
+    PackInfo u = ReadPack("[pack]\nformat = 1\n" + fonts, "zeus");
+    Check(u.ok && u.utf8 && u.gameFilesOk, "pack.ini: a language with fonts: the game's files in UTF-8");
+    u = ReadPack("[pack]\nformat = 1\nencoding = UTF-8\n" + fonts, "zeus");
+    Check(u.ok && u.utf8 && u.gameFilesOk, "pack.ini: ... said so");
+    u = ReadPack("[pack]\nformat = 1\nencoding = 1252\n" + fonts, "zeus");
+    Check(u.ok && !u.utf8 && u.gameFilesOk, "pack.ini: ... in 1252");
+    u = ReadPack("[pack]\nformat = 1\nencoding = big5\n" + fonts, "zeus");
+    Check(u.ok && !u.utf8 && !u.gameFilesOk && u.gameFilesWhy.find("only utf-8 or 1252") != std::string::npos,
+          "pack.ini: ... in another encoding: only the game's own files are not used");
+    u = ReadPack("[pack]\nformat = 1\nencoding = utf-8\n", "zeus");
+    Check(u.ok && !u.utf8 && !u.gameFilesOk && u.gameFilesWhy.find("needs [fonts]") != std::string::npos,
+          "pack.ini: UTF-8 without fonts: they are not used");
     Check(ReadPack("[pack]\nformat = 1\nname = Nederlands\n", "zeus").ok, "pack.ini: format 1");
     Check(ReadPack("[pack]\nformat = 1\nencoding = 1252\ngame = Zeus\n", "zeus").ok,
           "pack.ini: encoding 1252, this game (any case)");
@@ -258,7 +287,7 @@ void Folder()
     const GameFile files[] = {{"Game_Text.eng", FileKind::Text},
                               {"Game_MM.eng", FileKind::Messages},
                               {"Model\\Game eventmsg.txt", FileKind::Keyed}};
-    const GameFiles game{"zeus", files, 3, 0};
+    const GameFiles game{"zeus", files, 3, 0, false};
     const std::string base = kTmp;
     RemoveTree(base);
     CreateDirectoryA(kTmp, nullptr);
@@ -868,6 +897,7 @@ int main(int argc, char **argv)
     Texts();
     Messages();
     Keyed();
+    Utf8Files();
     Packs();
     Folder();
     Lines();

@@ -133,6 +133,8 @@ set(GAME_SOURCES
     src/games/zeus/language.cpp
     src/games/zeus/language_texts.cpp
     src/games/zeus/language_change.cpp
+    src/games/zeus/text_layout.cpp
+    src/games/zeus/text_order.cpp
     src/games/zeus/scroll_arrows.cpp
     src/games/zeus/painter.cpp
     src/games/zeus/game_menu.cpp
@@ -1172,6 +1174,16 @@ macro(game_add_tests)
     target_include_directories(test_relocation PRIVATE src)
     target_link_options(test_relocation PRIVATE -static)
     target_link_libraries(test_relocation PRIVATE minhook julius_zip)
+    # games/zeus/text_layout: the numbers of the windows' texts for a language with fonts of its own, on your own
+    # Zeus.exe's image at its own address (this program lies elsewhere), where the game's own code draws the two lists
+    # with fake functions below it (no game, no DLL).
+    add_executable(test_text_layout src/games/zeus/test_text_layout.cpp src/games/zeus/text_layout.cpp
+        src/games/zeus/text_order.cpp
+        src/core/hook/layout_table.cpp src/core/hook/hook.cpp src/core/diag/guard.cpp src/core/platform/files.cpp
+        src/core/platform/exe_identity.cpp src/games/zeus/relocation.cpp src/core/log.cpp src/core/game.cpp)
+    target_include_directories(test_text_layout PRIVATE src)
+    target_link_options(test_text_layout PRIVATE -static -Wl,--image-base=0x60000000 -Wl,--disable-dynamicbase)
+    target_link_libraries(test_text_layout PRIVATE minhook)
     # games/zeus/debug_log: reading the game's texts safely, the repeat limit (no game, no DLL).
     add_executable(test_debug_log src/games/zeus/test_debug_log.cpp src/games/zeus/debug_log.cpp)
     target_include_directories(test_debug_log PRIVATE src)

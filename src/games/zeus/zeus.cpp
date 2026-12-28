@@ -48,6 +48,7 @@
 #include "games/zeus/replaced.h"
 #include "games/zeus/site.h"
 #include "games/zeus/state_check.h"
+#include "games/zeus/text_layout.h"
 #include "games/zeus/timing.h"
 #include "games/zeus/uptime.h"
 #include "games/zeus/world_map.h"
@@ -288,6 +289,8 @@ extern "C" void zeus_attach(void)
     zeus::preview_colors::Attach(); // [video] colorblind_mode (after every module that checks image_draw's first bytes)
     // After every module that checks the first bytes of text_get_width or text_char_width (notice, side_panel).
     zeus::language::AttachGlyphs(); // each font's own images for the accented letters
+    // After every module that checks the game's code: it changes numbers in it.
+    zeus::text_layout::Apply();
     // Screenshot file names and the present mode log's lines carry game_screen 0xf2a6dd (one byte, reads only).
     core::capture::SetTagProvider([](char *out, size_t size) {
         std::snprintf(out, size, "screen_0x%02x", *reinterpret_cast<volatile unsigned char *>(0xf2a6dd));

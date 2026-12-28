@@ -9,6 +9,8 @@
 // Nothing here knows a game: the game layer names its files and its folder name for pack.ini's "game".
 #pragma once
 
+#include "core/lang/cjk/font_set.h"
+
 #include <string>
 #include <vector>
 
@@ -27,15 +29,18 @@ struct GameFile {
     GameFile(const char *name, FileKind kind) : name(name), kind(kind) {}
 };
 
-// What the game layer tells the core: pack.ini's name for this game ("zeus", "emperor"), its text files and the game
-// address of its letter table (character - 0x20 -> the number of its image in a font, 0: none; core/lang/glyphs.h).
+// What the game layer tells the core: pack.ini's name for this game ("zeus", "emperor"), its text files, the game
+// address of its letter table (character - 0x20 -> the number of its image in a font, 0: none; core/lang/glyphs.h), and
+// whether every way the game draws a text of its own takes UTF-8 when the language has fonts (core/lang/font_text.h,
+// text_lines.h, message_text.h: without the lines of the last two, a Chinese paragraph is not drawn at all).
 struct GameFiles {
     const char *game;
     const GameFile *files;
     int count;
     unsigned long letters;
-    GameFiles(const char *game, const GameFile *files, int count, unsigned long letters)
-        : game(game), files(files), count(count), letters(letters)
+    bool utf8;
+    GameFiles(const char *game, const GameFile *files, int count, unsigned long letters, bool utf8)
+        : game(game), files(files), count(count), letters(letters), utf8(utf8)
     {
     }
 };
@@ -50,11 +55,15 @@ struct PackInfo {
     std::string name, nameEn;                            // [pack] name (in the language itself), name_en
     std::string madeFor;                                 // [pack] made_for: the version of ours it was made with (only told)
     std::string translators, translatorsEn, reviewedBy; // [credits] translators, translators_en, reviewed_by
+    bool hasFonts = false; // [fonts]: the language's own, for the letters the game's have not
+    cjk::FontNames fonts;  // small (12 px), normal (14 px; none: small's), text (16 px), large (24 px)
+    bool utf8 = false; // the game's own files of it are in UTF-8 (one with fonts, unless its encoding says 1252)
 };
 
 // pack.ini's text: [pack] format = 1 (another or none: not usable); game missing or this game's name; encoding is that
-// of the game's own files only (missing or 1252: the game's fonts have the letters of Windows-1252 only, with another
-// one they are not used); our texts are always UTF-8.
+// of the game's own files only: 1252, or utf-8 in a language with fonts (the game's fonts have the letters of
+// Windows-1252 only); missing: utf-8 with fonts, 1252 without. With another one they are not used. Our texts are always
+// UTF-8.
 PackInfo ReadPack(const std::string &ini, const char *game);
 
 // Whether a folder name can be a language: letters, digits, '-' and '_' only (it is put into the game's file names).
@@ -93,10 +102,11 @@ struct Prepared;
 // wanted one (kAuto, kEnglish or a folder's name; ui: Windows' display language) and reads its texts of ours (letters:
 // the letter table, or nullptr). Logs what it found. nullptr: the wanted folder is not there or not usable. check: every
 // file of the game is checked now, and a language of which nothing can be used is nullptr; otherwise each file is checked
-// when the game first asks for it.
+// when the game first asks for it. A language with [fonts] has them loaded here; one whose fonts cannot be used is nullptr.
 const Prepared *Prepare(const GameFiles &files, const std::string &base, const std::string &want, const std::string &ui,
                         const unsigned char *letters, bool check);
-// In use from now on: Redirect, Current and our own texts. nullptr: English. Game thread. Returns what was in use before.
+// In use from now on: Redirect, Current, our own texts and the fonts. nullptr: English. Game thread. Returns what was in
+// use before.
 const Prepared *Use(const Prepared *language);
 // Its folder's name ("": English).
 const std::string &Folder(const Prepared *language);
@@ -120,10 +130,21 @@ bool PretendIfAsked();
 // loaded too (event messages, core/lang/eng_check.h).
 const char *Redirect(const char *name, bool *gaps = nullptr);
 
+// Whether a language found by the last Prepare has fonts of its own.
+bool FontsNamed();
+// The language in use has fonts and they cannot draw any more (an error).
+bool FontsLost();
+// The fonts cannot be used in this run (core/lang/font_text.h could not be attached): a language with fonts of its own is
+// not used any more, its texts English.
+void FontsFailed();
+// While no language with fonts is in use: loads the fonts of the first of these languages whose fonts can be used, so that
+// its name can be shown. Once in a run.
+void LoadFontsForNames(const std::vector<Language> &languages);
+
 // The language in use ("" none): its folder name.
 const std::string &Current();
-// Whether the game's fonts can show a text of a pack.ini (core/lang/strings.h Showable, with the letter table given at the
-// last Prepare); may change it as Showable does.
+// Whether a text of a pack.ini can be shown, in the game's fonts (core/lang/strings.h Showable, with the letter table given
+// at the last Prepare; may change it as Showable does) or in the language's fonts there are now.
 bool ShowableNow(std::string *text);
 // Whether something the game reads is in English although a language is in use: a file of it that cannot be used, or
 // sentences it lacks. Checks the files that were not asked for yet.

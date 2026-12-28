@@ -262,6 +262,7 @@ constexpr int kMinimapDrawCols = kMinimapCols + 1;
 constexpr int kToggleX = 160, kToggleY = 515, kToggleSize = 18;
 // The messages: the game's text drawing (its width, its lines), one after another from the top, as many as fit.
 constexpr int kTextX = 13, kTextW = 148, kTextY = 517, kTextBottom = 726, kMessageGap = 6;
+constexpr int kTallTextDown = 4; // a language's own font fills its row: the first message as far from the frame as the English
 constexpr int TextBottom(int cut)
 {
     return kTextBottom - cut;

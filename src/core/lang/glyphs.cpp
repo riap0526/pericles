@@ -27,13 +27,13 @@ const Pair kPairs[] = {
 
 using DrawGlyph_fn = int(__cdecl *)(int font, int character, int x, int y);
 using RichDrawGlyph_fn = int(__cdecl *)(int font, int character, int x, int y, int measure);
-using TextWidth_fn = int(__cdecl *)(const char *text, int font);
 using CharWidth_fn = int(__cdecl *)(int character, int font);
 
 DrawGlyph_fn o_drawGlyph = nullptr;
 RichDrawGlyph_fn o_richDrawGlyph = nullptr;
 TextWidth_fn o_textWidth = nullptr;
 CharWidth_fn o_charWidth = nullptr;
+WidthFirst_fn g_widthFirst = nullptr;
 const Site *g_drawGlyph = nullptr, *g_richDrawGlyph = nullptr, *g_textWidth = nullptr, *g_charWidth = nullptr;
 Game g_game{0, nullptr, 0, nullptr, Heights{nullptr, nullptr, 0, nullptr, 0}, English{nullptr, 0, nullptr}};
 core::diag::Feature g_feature{"accented letters (core/lang/glyphs)"};
@@ -183,6 +183,10 @@ int __cdecl RichDrawGlyph_detour(int font, int character, int x, int y, int meas
 
 int __cdecl TextWidth_detour(const char *text, int font)
 {
+    int width = 0;
+    if (g_widthFirst && g_widthFirst(text, font, &width)) {
+        return width;
+    }
     Applied a;
     Apply(font, &a);
     const int r = Original(o_textWidth, *g_textWidth)(text, font);
@@ -366,6 +370,14 @@ void Attach(const Sites &sites, const Game &game)
         ++installed;
     }
     core_log("accented letters: each font's own letter images (%d of 4 functions)", installed);
+}
+
+TextWidth_fn AskWidthFirst(WidthFirst_fn first)
+{
+    if (o_textWidth) {
+        g_widthFirst = first;
+    }
+    return o_textWidth;
 }
 
 const core::site::Detour *Detours(const Sites &sites, const Game &game, int *count)

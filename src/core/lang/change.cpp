@@ -193,6 +193,20 @@ void Ask()
     g_asked = true;
 }
 
+// The fonts of the language in use had an error: English from now on, at least our own texts.
+void LeaveLostFonts()
+{
+    core_log("language: %s: its fonts had an error", Current().c_str());
+    const bool hooked = g_forTest || !hooks::WhyFixed();
+    if (!hooked || !TryLoad(nullptr, Hold(), g_backFeature, kEnglish)) {
+        Use(nullptr);
+    }
+    setting::Set(kEnglish);
+    g_before = kEnglish;
+    Rebuilt();
+    Tell(core::ui::notice::kLanguageBack);
+}
+
 } // namespace
 
 void Attach(const Game &game)
@@ -218,13 +232,19 @@ void AttachForTest(const Game &game, const char *base)
 
 void OnLoop()
 {
-    if (!g_asked || !g_game->ready()) {
+    const bool lost = g_game && FontsLost();
+    if ((!g_asked && !lost) || !g_game->ready()) {
         return;
     }
-    g_asked = false;
-    const std::string value = setting::Wanted();
-    if (value != g_before) { // changed and changed back before the window closed
-        Change(value);
+    if (g_asked) {
+        g_asked = false;
+        const std::string value = setting::Wanted();
+        if (value != g_before) { // changed and changed back before the window closed
+            Change(value);
+        }
+    }
+    if (lost && FontsLost()) {
+        LeaveLostFonts();
     }
 }
 

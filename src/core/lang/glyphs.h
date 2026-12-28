@@ -137,6 +137,12 @@ struct Sites {
 // the table or the fonts are not the English edition's (CheckEdition), no hook is installed, logged.
 void Attach(const Sites &sites, const Game &game);
 
+// Asked before text_width's detour does anything: true, and the width, for a text that is not drawn in the game's fonts
+// (core/lang/font_text). Returns the game's own function behind the hook; nullptr: text_width is not hooked here.
+using WidthFirst_fn = bool (*)(const char *text, int font, int *width);
+using TextWidth_fn = int(__cdecl *)(const char *text, int font);
+TextWidth_fn AskWidthFirst(WidthFirst_fn first);
+
 // The offline tests: the four detours (draw_glyph's, rich_draw_glyph's, text_width's, char_width's), for these
 // sites and this game (no hook installed: each calls the function at its site's address).
 const core::site::Detour *Detours(const Sites &sites, const Game &game, int *count);

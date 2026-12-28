@@ -134,7 +134,7 @@ const char *Lang(int group, int index)
 // The same as UTF-8, to go with our texts.
 std::string Words(int group, int index)
 {
-    return core::lang::FromGame(Lang(group, index));
+    return core::lang::FromGameFile(Lang(group, index));
 }
 
 // Screens that close with a right click: the dialogs and pop-ups. The dialogs' code does

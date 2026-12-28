@@ -1,6 +1,9 @@
 #include "games/zeus/side_panel.h"
 
 #include "core/diag/guard.h"
+#include "core/lang/convert.h"
+#include "core/lang/font_text.h"
+#include "core/lang/text_lines.h"
 #include "core/log.h"
 #include "core/settings/settings.h"
 #include "games/zeus/minimap_part.h"
@@ -955,6 +958,8 @@ void DrawTitle()
     }
     const bool clickable = lay::TitleClickable(category, ReportKind(category), poseidon);
     g_titleHover = clickable && MouseOnTitle();
+    // The game's small capitals, but in a language with fonts of its own the size of the menus next to it.
+    const core::lang::font_text::InSize size(core::lang::cjk::Level::Normal);
     Function<Text_fn>(kText)(kGroupSidebar, text, *kSidebarX + lay::kTitleX, lay::kTitleY, lay::kTitleW,
                              Font(lay::TitleFont(clickable, g_titleHover)), 0);
 }
@@ -1163,7 +1168,7 @@ void DrawMessages()
     const int x = *kSidebarX;
     char *text = At<char>(kMessageText);
     *kWrapHeight = 0;
-    int y = lay::kTextY, counted = 0;
+    int y = lay::kTextY + (core::lang::g_drawnInOwnFont.load() ? lay::kTallTextDown : 0), counted = 0;
     for (int i = 0; i < count; ++i) {
         void *m = At<void>(kMessages + static_cast<DWORD>(i * kMessageSize));
         if (Filter(m) == 0) {
@@ -1178,15 +1183,19 @@ void DrawMessages()
         Function<TextGet_fn>(kTextGet)(id, text, kMessageTextSize);
         *kMessageCurrent = was;
         int f = font;
-        const int lines = lay::WrapLines(reinterpret_cast<const unsigned char *>(text), lay::kTextW, &CharWidth, &f);
-        if (g_list.Count() > 0 && !lay::MessageFits(y, lines, g_lineHeight, cut)) {
+        int pitch = 5 + g_lineHeight;
+        int lines = core::lang::text_lines::Count(text, lay::kTextW, font, g_lineHeight, &pitch); // the language's font
+        if (lines == 0) {
+            lines = lay::WrapLines(reinterpret_cast<const unsigned char *>(text), lay::kTextW, &CharWidth, &f);
+        }
+        if (g_list.Count() > 0 && !lay::MessageFits(y, lines, pitch - 5, cut)) {
             break;
         }
-        const int before = *kWrapHeight;
+        const int before = *kWrapHeight, lineHeight = g_lineHeight;
         Function<Wrapped_fn>(kWrapped)(text, x + lay::kTextX, y, lay::kTextW, font, 0);
         const int rows = *kWrapHeight - before;
         g_lineHeight = *kLineHeight;
-        if (!g_loggedMeasure && rows != lines * (5 + g_lineHeight)) {
+        if (!g_loggedMeasure && rows != lines * (g_lineHeight + pitch - lineHeight)) {
             g_loggedMeasure = true;
             core_log("side panel: a message measured %d lines but drew %d rows (line height %d)", lines, rows,
                      g_lineHeight);
@@ -1409,6 +1418,7 @@ void EveryDraw()
 
 int __cdecl PanelDraw_detour()
 {
+    const core::lang::font_text::OnSide side;
     SyncPatches();
     if (ActiveNow()) {
         ColumnCall c{false, false};
@@ -1423,6 +1433,7 @@ int __cdecl PanelDraw_detour()
             }
         }
         else {
+            side.AfterError();
             FallBack("drawing the side panel's column");
         }
     }
@@ -1609,12 +1620,14 @@ void ArmyBox()
 
 void __cdecl ArmyContent_detour()
 {
+    const core::lang::font_text::OnSide side;
     Original(o_ArmyContent, kArmyContent)();
     ArmyBox();
 }
 
 void __cdecl ShipContent_detour()
 {
+    const core::lang::font_text::OnSide side;
     Original(o_ShipContent, kShipContent)();
     ArmyBox();
 }

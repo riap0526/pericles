@@ -189,13 +189,78 @@ bool Preview(const char *name)
     return false;
 }
 
+// The window of a message or a help page, one after the other, to look at every text there is: message_window_open
+// 0x4f2600 (number, 0 or 1, 0: not one of the list's), __cdecl, 3 arguments. The table: 1000 of 80 bytes, the text's place
+// at 0xf13cfc (0x4f2d86 .. 0x4f2dad); 0: there is none. The screen it goes back to, 0xef8cb0, stays the first one's.
+bool NextMessage(char *why, int size)
+{
+    static int next = 0;
+    const auto text = [](int i) { return *At<int>(0xf13cfc + 80u * static_cast<DWORD>(i)); };
+    while (next < 1000 && text(next) == 0) {
+        ++next;
+    }
+    if (next >= 1000) {
+        std::snprintf(why, size, "message_next: there are no more");
+        return false;
+    }
+    int *const back = At<int>(0xef8cb0);
+    const int before = *back;
+    const bool open = *At<BYTE>(0xf2a6dd) == 5;
+    reinterpret_cast<void(__cdecl *)(int, int, int)>(0x4f2600 + g_imageShift)(next, 0, 0);
+    if (open) {
+        *back = before;
+    }
+    core_log("zeus: smoke: message %d", next++);
+    return true;
+}
+
+// The window of one building of each kind the city has, one kind after the other, to look at every window there is:
+// info_window_open 0x5717d0, __cdecl without arguments, which takes the tile the cursor is on (0xda2f70, 0xda2f74; the map's
+// first tile is [0xda2f80], a row is 228 tiles: 0x571802 .. 0x57185f), the building there (building_grid 0xd26e98) and its
+// kind (0x92e668, 280 bytes a building: 0x57187a).
+bool NextWindow(char *why, int size)
+{
+    static bool shown[0x200];
+    constexpr DWORD kOpen = 0x5717d0;
+    constexpr BYTE kOpenCode[8] = {0xa1, 0x2c, 0x5e, 0x66, 0x00, 0x53, 0x55, 0xbd};
+    constexpr BYTE kInfoWindow = 9;
+    BYTE *const screen = At<BYTE>(0xf2a6dd);
+    if ((*screen != kCityScreen && *screen != kInfoWindow) || !Same(kOpen, kOpenCode)) {
+        std::snprintf(why, size, "window_next: not on the city screen (screen 0x%02x), or not the tested exe", *screen);
+        return false;
+    }
+    const int first = *At<int>(0xda2f80);
+    for (int y = 0; y < 228; ++y) {
+        for (int x = 0; x < 228; ++x) {
+            const int tile = first + y * 228 + x;
+            if (tile < 0 || tile >= 228 * 228) {
+                continue;
+            }
+            const int building = At<short>(0xd26e98)[tile];
+            const int kind = building > 0 ? *At<short>(0x92e668 + 280u * static_cast<DWORD>(building)) : 0;
+            if (kind <= 0 || kind >= 0x200 || shown[kind]) {
+                continue;
+            }
+            shown[kind] = true;
+            *screen = kCityScreen; // what the window goes back to
+            *At<int>(0xda2f70) = x;
+            *At<int>(0xda2f74) = y;
+            reinterpret_cast<int(__cdecl *)()>(kOpen + g_imageShift)();
+            core_log("zeus: smoke: the window of building %d, kind 0x%x, at %d, %d", building, kind, x, y);
+            return true;
+        }
+    }
+    core_log("zeus: smoke: window_next: there are no more"); // the script goes on: how many there are depends on the city
+    return true;
+}
+
 } // namespace
 
 const char kActions[] =
     "win lose side_pause notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
     "message_kinds message_list display_options menu_logos "
     "preview_small preview_large preview_none colorblind_on colorblind_off save_load save_save save_delete box_ok box_yes_no "
-    "save_export_check replay replay_menu options_next pause_menu language_next";
+    "save_export_check replay replay_menu options_next pause_menu language_next message_next window_next";
 
 bool Action(const char *name, char *why, int size)
 {
@@ -249,6 +314,12 @@ bool Action(const char *name, char *why, int size)
             return false;
         }
         return true;
+    }
+    if (std::strcmp(name, "window_next") == 0) {
+        return NextWindow(why, size);
+    }
+    if (std::strcmp(name, "message_next") == 0) {
+        return NextMessage(why, size);
     }
     if (std::strcmp(name, "message_list") == 0) {
         zeus::message_list::LogState(); // the list's counts, for a run that fills it (message_list_full)

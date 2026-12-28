@@ -75,6 +75,9 @@
 #               copy of the game's address range with fake callees: hand-written cases, random states against a
 #               second model, the callees' calls and arguments (this included), only the declared bytes written,
 #               every branch mark reached (no DLL)
+#   test_text_layout games/zeus/text_layout: where the windows' texts are for a language with fonts of its own, on your
+#               own Zeus.exe's image: every changed number, back byte for byte, the goods and the gods of the side panel
+#               drawn by the game's own code with fake functions below it (--exe; no DLL; writes test_text_layout.log)
 #   test_event_shared_helpers games/zeus/reimpl/event_shared_helpers: the helpers the event loop and other parts
 #               of the simulation share (soldiers, a figure's cycle, the map's edge, heights, image tables, a
 #               footprint, a foreign city, the population, a chain of buildings, goods, terrain, categories, three
@@ -297,6 +300,9 @@ else {
     Run 'test_relocation' 'emulated' @()
     $script:notRun += "test_relocation's list on Zeus.exe: no Zeus.exe"
 }
+# The windows' layout for a language with fonts of its own: nothing without your own Zeus.exe.
+if ($zeusExe -and (Test-Path $zeusExe)) { Run 'test_text_layout' 'emulated' @('--exe', (Resolve-Path $zeusExe).Path) }
+else { $script:notRun += "test_text_layout: no Zeus.exe" }
 # The framing's panel tiles from the player's own DATA\Zeus_Interface.sg3 (version 213; run_tests.ps1 -GamePath):
 # they must decode exactly as the Python reader decodes them (hashes from the Python reader, GOG Zeus 2.1.4.0;
 # nothing written).

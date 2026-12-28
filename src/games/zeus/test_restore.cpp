@@ -453,6 +453,10 @@ void SetExtras(const Extras *extras) { g_extrasGiven = extras; }
 bool g_worldLayout = false; // the world map sidebar laid out as Pericles's side panel has it
 bool WorldLayout() { return g_worldLayout; }
 } // namespace zeus::side_panel
+namespace zeus::text_layout { // games/zeus/text_layout: its own test (test_text_layout)
+int g_applied = 0;
+void Apply() { ++g_applied; }
+} // namespace zeus::text_layout
 
 namespace {
 
@@ -3087,7 +3091,16 @@ void LanguageChange()
     d.langLoad = reinterpret_cast<decltype(d.langLoad)>(detours[0].detour);
     d.keyedLoad = reinterpret_cast<decltype(d.keyedLoad)>(detours[1].detour);
     const core::lang::change::Game &game = zeus::language_change::TheGame();
-    language_change::Run(game, d, &Check, &LogContains);
+    language_change::Run(game, d, &Check, &LogContains, zeus::language::FontGame());
+    // Which of the game's fonts are dark letters with a light edge: of the two large ones the first only.
+    const core::lang::font_text::Game &fonts = zeus::language::FontGame();
+    bool right = fonts.count == 17;
+    for (int i = 1; i < fonts.count; ++i) {
+        const bool dark = i == 1 || i == 5 || i == 6 || i == 8 || i == 10;
+        right = right && fonts.fonts[i].main ==
+                             (dark ? core::lang::font_text::Main::Darker : core::lang::font_text::Main::Lighter);
+    }
+    Check(right, "language: which of the game's fonts are dark letters");
 
     // The game layer's own part: not while a question or a message is open; then the menus' widths, the boxes and the
     // whole screen again.
@@ -3105,8 +3118,10 @@ void LanguageChange()
     }
     At<unsigned char>(0xf2a6dd) = 1;
     At<char>(0xf2a6ce) = 0;
+    zeus::text_layout::g_applied = 0;
     language_change::Loop();
     Check(language_change::NotIn("nl").empty(), "change: closed: changed");
+    Check(zeus::text_layout::g_applied == 1, "change: ... where the windows' texts are");
     Check(g_widthsMade == 1 && g_boxesClosed == 1 && At<char>(0xf2a6ce) == 1,
           "change: ... the menus' widths, the notice boxes, the whole screen");
     Check(g_buildWidthMade == 1 && g_buildWidthIn == "nl", "change: ... the build submenus' width, in the new language");

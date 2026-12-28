@@ -5,8 +5,10 @@
 #pragma once
 
 #include "core/display/virtual_display.h"
+#include "core/diag/guard.h"
 #include "core/hook/site.h"
 #include "core/lang/change.h"
+#include "core/lang/font_text.h"
 #include "core/lang/hooks.h"
 #include "core/lang/originals.h"
 #include "core/lang/pack.h"
@@ -20,6 +22,7 @@
 
 #include "credits_window.h"
 #include "draw_accents.h"
+#include "made_font.h"
 
 #include <algorithm>
 #include <atomic>
@@ -474,7 +477,9 @@ inline void Rebuilt()
 }
 
 // game: the game layer's; its two functions are LangLoad and KeyedLoad above by now. logged: whether text is in the log.
-inline void Run(const Game &real, const Detours &d, Check_fn check, bool (*logged)(const char *text))
+// fonts: the game layer's text functions, for a language with fonts of its own.
+inline void Run(const Game &real, const Detours &d, Check_fn check, bool (*logged)(const char *text),
+                const core::lang::font_text::Game &fonts)
 {
     static const Game game(real.files, real.text, real.messages, real.events, real.memory, real.names, &Ready, &Rebuilt);
     g_world.game = &game;
@@ -489,9 +494,16 @@ inline void Run(const Game &real, const Detours &d, Check_fn check, bool (*logge
         Write(Folder("zz") + real.files.files[i].name, "none of these");
     }
     DeleteFileA((Folder("zz") + "common.txt").c_str());
+    PutLanguage("zh", 7, -1); // with fonts of its own
+    made_font::Bytes font = made_font::MakeFile(made_font::MakeGlyphs());
+    made_font::FixSums(&font);
+    made_font::WriteFont((Folder("zh") + "a.ttf").c_str(), font);
+    g_kept.files.push_back(Folder("zh") + "a.ttf");
+    Write(Folder("zh") + "pack.ini", "[pack]\nformat = 1\nname = zh\nencoding = 1252\n[fonts]\nsmall = a.ttf\ntext = a.ttf\nlarge = a.ttf\n");
+    core::lang::font_text::AttachForTest(&fonts);
     std::memset(core::site::At<char>(real.files.letters), 1, 224); // the game's fonts have every letter
     core::lang::setting::RegisterForTest(real.files, g_world.base);
-    check(core::lang::setting::Offered().size() == 3, "change: three languages offered");
+    check(core::lang::setting::Offered().size() == 4, "change: four languages offered");
     const auto is = [check](const std::string &lang, int missing, const char *what) {
         const std::string wrong = NotIn(lang, missing);
         check(wrong.empty(), what);
@@ -624,7 +636,7 @@ inline void Run(const Game &real, const Detours &d, Check_fn check, bool (*logge
 
     // An error while the language is read: the same, and no change after it in this run.
     const core::lang::GameFiles bad(real.files.game, real.files.files, real.files.count,
-                                    16 - core::site::g_imageShift);
+                                    16 - core::site::g_imageShift, real.files.utf8);
     const Game unreadable(bad, real.text, real.messages, real.events, real.memory, real.names, &Ready, &Rebuilt);
     Start(d, "nl");
     core::lang::change::AttachForTest(unreadable, g_world.base.c_str());
@@ -688,6 +700,68 @@ inline void Run(const Game &real, const Detours &d, Check_fn check, bool (*logge
     Loop();
     check(!core::options::fit::On(), "change: ... and not in English again");
     Write(Folder("nl") + "common.txt", "test.language - = ours:nl\n");
+
+    // A language with fonts of its own: they come and go with its texts.
+    namespace cjk = core::lang::cjk;
+    const auto hasFonts = [] { return cjk::FontOf(cjk::Level::Side) != nullptr; };
+    core::diag::Feature &fontFeature = cjk::FontFeature();
+    Choose("zh");
+    check(!hasFonts(), "fonts: chosen: not at once");
+    Loop();
+    is("zh", -1, "fonts: a language with fonts of its own");
+    check(hasFonts(), "fonts: ... and its fonts");
+    Choose("nl");
+    Loop();
+    check(NotIn("nl").empty() && !hasFonts(), "fonts: another language: none");
+    for (const Fail f : {Fail::NoText, Fail::FaultMessages, Fail::EventsFault}) {
+        Start(d, "zh");
+        g_world.fail = f;
+        g_world.failures = 99;
+        Choose("nl");
+        Loop();
+        check(NotIn("zh").empty() && hasFonts(), "fonts: another language that fails: they stay with their texts");
+        Start(d, "nl");
+        g_world.fail = f;
+        g_world.failures = 99;
+        Choose("zh");
+        Loop();
+        check(NotIn("nl").empty() && !hasFonts(), "fonts: the change to it fails: neither its texts nor its fonts");
+    }
+    // An error in them: English at the next pass that allows it, once.
+    Start(d, "zh");
+    core::diag::Disable(fontFeature, "the test");
+    g_world.ready = false;
+    Loop();
+    check(NotIn("zh").empty(), "fonts: an error while a window is open: nothing changed yet");
+    g_world.ready = true;
+    Loop();
+    is("en", -1, "fonts: an error: everything in English");
+    check(Setting() == "english" && g_world.rebuilt == 1 && logged("its fonts had an error"), "fonts: ... the setting too, logged");
+    Loop();
+    check(g_world.rebuilt == 1, "fonts: ... once");
+    Choose("zh");
+    Loop();
+    check(NotIn("en").empty() && Setting() == "english", "fonts: ... it cannot be chosen again in this run");
+    fontFeature.off = false;
+    Start(d, "zh");
+    core::diag::Disable(fontFeature, "the test");
+    g_world.fail = Fail::NoText;
+    g_world.failures = 99;
+    Loop();
+    Loop();
+    check(core::lang::Current().empty() && core::lang::Tr(kOurs) == std::string("ours:en") && g_world.rebuilt == 1 &&
+              Setting() == "english",
+          "fonts: an error, and the English files cannot be loaded: our own texts at least, once");
+    fontFeature.off = false;
+    // ... and another language is chosen before the window is closed: that one.
+    Start(d, "zh");
+    core::diag::Disable(fontFeature, "the test");
+    Choose("nl");
+    Loop();
+    Loop();
+    check(NotIn("nl").empty() && Setting() == "nl" && g_world.rebuilt == 1, "fonts: an error, another language is chosen: that one");
+    fontFeature.off = false;
+    Start(d, "english");
 
     // A folder that looks usable and has nothing that is: not used, nothing loaded.
     g_world.opened.clear();

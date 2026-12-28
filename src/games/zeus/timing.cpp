@@ -14,6 +14,7 @@
 #include "core/diag/stall.h"
 #include "core/diag/trace.h"
 #include "core/lang/change.h"
+#include "core/lang/text_record.h"
 #include "core/log.h"
 #include "core/output/sdl_output.h"
 #include "core/scroll/zoom.h"
@@ -447,6 +448,7 @@ void AutorunQuit()
 void __cdecl ScreenPresent_detour(int param)
 {
     zeus::game_menu::OnPresent(GameAddress(__builtin_return_address(0))); // over the frame just drawn
+    core::lang::text_record::FrameEnd();
     if (param == 1 || *kRedrawRequest != 0) {
         core::output::HoldNextFrame(kPresentGateMs);
     }

@@ -10,6 +10,7 @@
 #include "games/zeus/notice.h"
 #include "games/zeus/options_entry.h"
 #include "games/zeus/site.h"
+#include "games/zeus/text_layout.h"
 
 namespace zeus::language_change {
 namespace {
@@ -43,6 +44,7 @@ void Rebuilt()
 {
     using Void_fn = void(__cdecl *)();
     *kRedraw = 1; // first: also when something below fails
+    text_layout::Apply();
     if (g_widthsKnown) {
         Function<Void_fn>(kMenuWidths)();
     }

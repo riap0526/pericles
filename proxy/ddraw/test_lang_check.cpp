@@ -49,6 +49,12 @@ void EachWindow(void (*use)(void *, Window &, std::vector<Page>, const std::stri
 }
 } // namespace core::options::options_host
 
+// glyphs.cpp's Attach hashes the font files (core/platform/exe_identity); this test never attaches, so the hash is a stand-in
+// that reads nothing.
+namespace core::exe {
+bool Sha256File(const wchar_t *, char *, std::uint64_t *) { return false; }
+} // namespace core::exe
+
 namespace {
 
 int g_failures = 0;
@@ -543,7 +549,7 @@ void Job()
     const std::string text = MakeText({{"Pause"}, {"x"}, {"word", "file", "word"}, {"", "a.sav"}});
     static const GameFile files[] = {{"Text.eng", FileKind::Text}, {"MM.eng", FileKind::Messages},
                                      {"Edit.eng", FileKind::Text}};
-    static const GameFiles game{"test", files, 3, 0};
+    static const GameFiles game{"test", files, 3, 0, true};
     const std::string nl = base + "languages\\nl\\", de = base + "languages\\de\\", bad = base + "languages\\bad name\\";
     WriteText(base + "Text.eng", text);
     WriteText(nl + "Text.eng", MakeText({{"Pauze"}, {"x"}, {"woord", "bestand", "woord"}, {"", "a.sav"}}));

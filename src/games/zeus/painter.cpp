@@ -4,6 +4,7 @@
 #include "core/options/menu.h"
 #include "core/options/save_minimap.h"
 #include "core/lang/convert.h"
+#include "core/lang/font_text.h"
 #include "core/log.h"
 #include "games/zeus/site.h"
 
@@ -164,9 +165,16 @@ public:
     int TextWidth(const char *t, co::Font f) override { return NameTextWidth(core::lang::ForGame(t).Get(), f); }
     void Draw(const char *t, int x, int y, co::Font f) // the game's bytes
     {
-        Function<TextDraw_fn>(kTextDraw)(t, ox + x, oy + y + kTextDown, FontOf(f), 0, 0);
+        const int font = FontOf(f);
+        core::lang::font_text::OursNext();
+        Function<TextDraw_fn>(kTextDraw)(t, ox + x, oy + y + kTextDown, font, 0, 0);
     }
-    int NameTextWidth(const char *t, co::Font f) override { return Function<TextWidth_fn>(kTextWidth)(t, FontOf(f)); }
+    int NameTextWidth(const char *t, co::Font f) override
+    {
+        const int font = FontOf(f);
+        core::lang::font_text::OursNext();
+        return Function<TextWidth_fn>(kTextWidth)(t, font);
+    }
     // A file's name with its '_' drawn: text_draw turns every '_' into a space (0x508900), so the pieces between
     // them go through text_draw and each '_' is its own glyph, put where text_draw would put a glyph (its top at the
     // text's y, as Text's). text_get_width measures '_' as its glyph, so NameTextWidth's is the drawn one.

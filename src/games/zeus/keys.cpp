@@ -412,7 +412,7 @@ const char *GameText(int group, int index)
 std::string Words(int group, int index)
 {
     const char *text = GameText(group, index);
-    return core::lang::FromGame(text ? text : "");
+    return core::lang::FromGameFile(text ? text : "");
 }
 
 void GameTextForTest()
