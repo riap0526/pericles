@@ -1460,7 +1460,7 @@ macro(game_add_tests)
         src/core/diag/guard.cpp src/core/log.cpp src/core/hook/hook.cpp src/core/platform/files.cpp src/core/game.cpp)
     target_include_directories(test_trade_goods_list PRIVATE src)
     target_compile_options(test_trade_goods_list PRIVATE -fno-exceptions)
-    target_link_options(test_trade_goods_list PRIVATE -static)
+    target_link_options(test_trade_goods_list PRIVATE -static -Wl,--image-base=0x60000000 -Wl,--disable-dynamicbase)
     target_link_libraries(test_trade_goods_list PRIVATE minhook)
     # games/zeus/ares_sanctuary_text: the changed call on a copy of the game's address range (no game, no DLL).
     add_executable(test_ares_sanctuary_text src/games/zeus/test_ares_sanctuary_text.cpp

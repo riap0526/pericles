@@ -782,11 +782,11 @@ void AllRows()
     Check(apart, "no two rows share a byte");
     tl::Apply();
     // The game's bytes in such a language: all but the numbers of the rows that every language gets, five about the workers
-    // of the stores and two about the titles.
+    // of the stores and three about the titles.
     const std::vector<BYTE> plain = Image();
     std::vector<BYTE> but = plain;
     const int numbers = GamesNumbers(but);
-    Check(but == g_game && plain != g_game && t.RowsChanged() == 0 && numbers == 7 && tl::TableOfAll().RowsChanged() == 7,
+    Check(but == g_game && plain != g_game && t.RowsChanged() == 0 && numbers == 8 && tl::TableOfAll().RowsChanged() == 8,
           "a language without fonts of its own: the game's bytes but for the workers of the stores and the titles");
     core::lang::cjk::g_fonts = true;
     bool all = true, same = true;
@@ -1190,7 +1190,7 @@ void Titles()
     const BYTE leave[] = {0x5b, 0x5e, 0x5d, 0xc3}; // pop them; ret
     BYTE *const code = static_cast<BYTE *>(VirtualAlloc(nullptr, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
     bool frame = code != nullptr;
-    for (const Place &p : {Place{0x4f323a, 0x4f3282, 90 + 17}, Place{0x4f3287, 0x4f32cd, 90 + 14}}) {
+    for (const Place &p : {Place{0x4f323a, 0x4f3282, 90 + 17}, Place{0x4f3287, 0x4f32cd, 90 + 19}}) {
         BYTE *const end = reinterpret_cast<BYTE *>(p.end);
         std::array<BYTE, sizeof(leave)> was;
         std::memcpy(was.data(), end, was.size());
@@ -1206,7 +1206,7 @@ void Titles()
         }
         std::memcpy(end, was.data(), was.size());
     }
-    Check(frame, "the game's own code with a window at 200, 480 wide: the title in its middle");
+    Check(frame, "the game's own code with a window at 200, 480 wide: the title in its middle, 19 below its edge or where the message has it");
     Fakes();
 }
 

@@ -167,6 +167,10 @@ void Rows(Cell &c, int y, int pitch)
 // text_get_width counts a letter of the title's font 1 wider and a blank 2 wider (0x507dd9, 0x507de1) than text_draw goes on
 // (0x508840), so a title is about half of all that further left: a long one looks right, a short one does not. A text in a
 // language's own font is measured as it is drawn. A title that has its own x stays there.
+//
+// Its y is 14 below the window's upper edge (0x4f32b8), but the one the message gives for kind 4. The frame's dashed line is in
+// the rows 7 and 8, the field below the title begins at 48. A capital's accent reaches 10 above the y: at 14 it lies on that
+// line, at 19 it is free, and so is a letter's tail above the field.
 
 constexpr int kTitleIn = 8, kTitleWider = 20; // the game's frame
 constexpr int kTitleBlank = 8, kTitleOver = 1;
@@ -868,6 +872,7 @@ const Row kStoreWorkerRows[] = {
 };
 // The title of a help page or a message without a picture. In every language.
 const Row kMessageTitleRows[] = {
+    Byte(0x4f32b8, {0x83, 0xc1, 0x0e}, 19),
     Jump(0x4f327a, {0xe8, 0xf1, 0x53, 0x01, 0x00}, To(&MessageTitle)),
     Jump(0x4f32c5, {0xe8, 0xa6, 0x53, 0x01, 0x00}, To(&MessageTitle)),
 };

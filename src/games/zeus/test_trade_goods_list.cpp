@@ -156,13 +156,27 @@ bool BehindAsBefore(int messages)
 
 const int kMessages[] = {0, 1, 2, 17, 35, 36, 100, 387, 388, 1000, 0x7fffffff / 96};
 
+// The page of the function's own address, in a process of this program that has not started yet. Once it runs, Windows
+// puts its own data (code pages, stacks) at low addresses and may take the page first; this program itself is linked at
+// a high address for the same reason.
+constexpr DWORD kPage = 0x510000;
+constexpr DWORD kPageSize = 0x10000;
+
+bool KeepPage(HANDLE process)
+{
+    void *const page = reinterpret_cast<void *>(kPage);
+    return VirtualAllocEx(process, page, kPageSize, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) == page;
+}
+
 // The function at its own address, with the game's first bytes: room for its locals, ebx and ebp kept, the fake called.
 BYTE *RealFunction()
 {
-    constexpr DWORD kPage = 0x510000;
-    if (VirtualAlloc(reinterpret_cast<void *>(kPage), 0x10000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) !=
-        reinterpret_cast<void *>(kPage)) {
-        ExitProcess(kTaken); // another process may have it free
+    MEMORY_BASIC_INFORMATION m{};
+    const bool kept = VirtualQuery(reinterpret_cast<void *>(kPage), &m, sizeof(m)) == sizeof(m) &&
+                      m.AllocationBase == reinterpret_cast<void *>(kPage) && m.RegionSize == kPageSize &&
+                      m.State == MEM_COMMIT && m.Type == MEM_PRIVATE && m.Protect == PAGE_EXECUTE_READWRITE;
+    if (!kept && !KeepPage(GetCurrentProcess())) { // not kept: a scenario started by hand
+        ExitProcess(kTaken);
     }
     BYTE code[] = {0x81, 0xec, 0xf8, 0x03, 0x00, 0x00, 0x53, 0x55, 0xe8, 0, 0, 0, 0,
                    0x5d, 0x5b, 0x81, 0xc4, 0xf8, 0x03, 0x00, 0x00, 0xc3};
@@ -349,7 +363,9 @@ int main(int argc, char **argv)
         PROCESS_INFORMATION pi{};
         DWORD code = 99;
         for (int tries = 0; tries < 20 && (tries == 0 || code == kTaken); ++tries) {
-            if (CreateProcessA(nullptr, cmd, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+            if (CreateProcessA(nullptr, cmd, nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) {
+                KeepPage(pi.hProcess); // when it is not free, the scenario says so (kTaken)
+                ResumeThread(pi.hThread);
                 WaitForSingleObject(pi.hProcess, 30000);
                 GetExitCodeProcess(pi.hProcess, &code);
                 CloseHandle(pi.hProcess);
