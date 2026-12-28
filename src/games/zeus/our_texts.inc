@@ -468,4 +468,6 @@ const core::lang::check::OurText kOurs[] = {
 {"side.will_help", "will help", true},
 {"side.with_others", "with others", true},
 {"side.workers_needed", "Workers needed", true},
+{"side_panel.there_is", "Yes", false},
+{"side_panel.there_is_none", "No", false},
 };

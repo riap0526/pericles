@@ -26,6 +26,7 @@
 #include "games/zeus/keys.h"
 #include "games/zeus/language.h"
 #include "games/zeus/language_change.h"
+#include "games/zeus/language_names.h"
 #include "games/zeus/autosave.h"
 #include "games/zeus/message_list.h"
 #include "games/zeus/people_room.h"
@@ -288,6 +289,7 @@ extern "C" void zeus_attach(void)
     zeus::people_room::AttachExtra(); // with the larger tables: the figure numbers past the original's
     zeus::preview_colors::Attach(); // [video] colorblind_mode (after every module that checks image_draw's first bytes)
     // After every module that checks the first bytes of text_get_width or text_char_width (notice, side_panel).
+    zeus::language_names::Attach(); // the names and texts of adventures in the language (languages\\<code>\\names.txt)
     zeus::language::AttachGlyphs(); // each font's own images for the accented letters
     // After every module that checks the game's code: it changes numbers in it.
     zeus::text_layout::Apply();

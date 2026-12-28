@@ -117,6 +117,8 @@ public:
     }
 
     void Set(const Want &want);
+    // One window the game's own again, for the rest of the run.
+    void Drop(int window);
     // The window is as asked for.
     bool Written(int window) const;
     int RowsChanged() const; // how many places are not the game's own now
@@ -130,6 +132,7 @@ private:
         std::vector<char> changed;
         bool written = false, lost = false, told = false;
     };
+    void MakeStates();
     void PutBack(int window);
     bool Write(int window, const Want &want, const char **why, const Row **where);
 

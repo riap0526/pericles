@@ -1,5 +1,6 @@
 // The language folder: languages\<code>\ next to the game's exe holds the game's own text files for another language
-// (the same names and folders as the English ones), with a pack.ini that says what it is. The game layer hooks the
+// (the same names and folders as the English ones) or their texts in lines (text.txt, mm.txt, eventmsg.txt;
+// core/lang/game_texts.h), with a pack.ini that says what it is. The game layer hooks the
 // functions that open those files and asks Redirect for each name; the core decides whether a language is in use,
 // checks each file against the English one (core/lang/eng_check.h) and answers with the language's file or nothing.
 // The folder can also hold our own texts in that language (common.txt: those both games share, game.txt: this game's;
@@ -10,6 +11,7 @@
 #pragma once
 
 #include "core/lang/cjk/font_set.h"
+#include "core/lang/game_texts.h"
 
 #include <string>
 #include <vector>
@@ -129,6 +131,25 @@ bool PretendIfAsked();
 // text stays valid until the program ends. gaps: the file has not every sentence of the English one, which has to be
 // loaded too (event messages, core/lang/eng_check.h).
 const char *Redirect(const char *name, bool *gaps = nullptr);
+
+// The lines for one of the game's files in the language in use, when that has no whole file of it that is used (lines
+// nullptr: none), and the player's English file (not for the event messages).
+struct FileLines {
+    const game_texts::Lines *lines;
+    std::string english;
+    game_texts::Letters letters;
+};
+FileLines GivenLines(const char *name);
+// The player's English file of that name; false: it could not be read.
+bool EnglishFile(const char *name, std::string *english);
+// The name such a file has in a language's folder; nullptr: the game layer does not take texts in lines.
+const char *LinesFile(FileKind kind);
+// A text file of the language in use (its name in the folder) and what the log calls it; false: there is none, or it is too
+// large. And how that language's texts are shown.
+bool ReadOfLanguage(const std::string &file, std::string *text, std::string *name);
+game_texts::Letters CurrentLetters();
+// How many texts of that file stayed in English although they have something to translate (SomeEnglish).
+void NoteLeft(const char *name, int left);
 
 // Whether a language found by the last Prepare has fonts of its own.
 bool FontsNamed();

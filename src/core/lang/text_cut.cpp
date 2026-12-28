@@ -5,6 +5,7 @@
 #include "core/lang/cjk/font_set.h"
 #include "core/lang/cjk/utf8.h"
 #include "core/lang/font_text.h"
+#include "core/lang/pack.h"
 #include "core/log.h"
 
 #include <algorithm>
@@ -47,7 +48,7 @@ int __cdecl Length_detour(const char *text)
 unsigned char __fastcall Expand_detour(void *self, void *, const char *sentence, char *buffer, int size)
 {
     const auto original = Original(o_expand, g_game->expand);
-    if (size <= 0 || !cjk::LanguageHasFonts()) {
+    if (size <= 0 || !(cjk::LanguageHasFonts() || !Current().empty())) {
         return original(self, sentence, buffer, size);
     }
     std::vector<char> own(static_cast<size_t>(size) + 1, '\0');
@@ -79,8 +80,12 @@ void NameNow(void *p)
         return; // one of the game's own names
     }
     const char *at = reinterpret_cast<const char *>(job.city + g_game->nameAt);
-    const std::string name(at, strnlen(at, kNameSize - 1));
-    if (!font_text::Takes(name)) {
+    std::string name(at, strnlen(at, kNameSize - 1));
+    const char *shown = g_game->shown ? g_game->shown(name.c_str()) : nullptr;
+    if (shown) {
+        name = shown;
+    }
+    else if (!cjk::LanguageHasFonts() || !font_text::Takes(name)) {
         return;
     }
     const bool always = job.font == kAlwaysShort || job.width == kAlwaysShort;
@@ -95,7 +100,7 @@ void NameNow(void *p)
 const char *__fastcall Name_detour(void *city, void *, int font, int width)
 {
     NameJob job{static_cast<const BYTE *>(city), font, width, nullptr};
-    if (cjk::LanguageHasFonts() && core::diag::Enabled(g_feature)) {
+    if ((g_game->shown || cjk::LanguageHasFonts()) && core::diag::Enabled(g_feature)) {
         core::diag::Guarded(g_feature, &NameNow, &job);
     }
     return job.name ? job.name : Original(o_name, *g_game->cityName)(city, font, width);
@@ -118,14 +123,28 @@ std::string ShortName(std::string_view name)
     return std::string(name.substr(0, at));
 }
 
-bool Attach(const Game &game, bool fonts)
+bool Attach(const Game &game, bool fonts, bool language)
 {
     g_game = &game;
     if (!core::site::Matches(game.length) || !core::site::Install(game.length, &Length_detour, o_length)) {
         core_log("%s at 0x%lx could not be hooked: a long notice may run into the next one", game.length.name,
                  static_cast<unsigned long>(game.length.address));
     }
+    const auto name = [&game] {
+        return core::site::Install(*game.cityName, reinterpret_cast<Name_fn>(reinterpret_cast<void *>(&Name_detour)), o_name);
+    };
+    const auto expand = [&game] {
+        return core::site::Install(game.expand, reinterpret_cast<Expand_fn>(reinterpret_cast<void *>(&Expand_detour)), o_expand);
+    };
     if (!fonts) {
+        if (language && !(core::site::Matches(game.expand) && expand())) {
+            core_log("language: %s at 0x%lx could not be hooked: a long event message may run into the next one", game.expand.name,
+                     static_cast<unsigned long>(game.expand.address));
+        }
+        if (language && game.cityName && game.shown && !(core::site::Matches(*game.cityName) && name())) {
+            core_log("language: %s at 0x%lx could not be hooked: the cities' own names stay as they are", game.cityName->name,
+                     static_cast<unsigned long>(game.cityName->address));
+        }
         return true;
     }
     for (const core::site::Site *s : {&game.expand, game.cityName}) {
@@ -134,8 +153,7 @@ bool Attach(const Game &game, bool fonts)
             return false;
         }
     }
-    return core::site::Install(game.expand, reinterpret_cast<Expand_fn>(reinterpret_cast<void *>(&Expand_detour)), o_expand) &&
-           (!game.cityName || core::site::Install(*game.cityName, reinterpret_cast<Name_fn>(reinterpret_cast<void *>(&Name_detour)), o_name));
+    return expand() && (!game.cityName || name());
 }
 
 const core::site::Detour *Detours(const Game &game, int *count)

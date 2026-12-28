@@ -83,6 +83,15 @@
 #include "games/zeus/reimpl/offline/offline_receiver_inputs.h"
 #include "games/zeus/reimpl/offline/offline_industry_inputs.h"
 #include "games/zeus/reimpl/offline/offline_monument_inputs.h"
+#include "games/zeus/reimpl/offline/offline_random_inputs.h"
+#include "games/zeus/reimpl/offline/offline_company_inputs.h"
+#include "games/zeus/reimpl/offline/offline_priest_inputs.h"
+#include "games/zeus/reimpl/offline/offline_missile_inputs.h"
+#include "games/zeus/reimpl/offline/offline_herd_inputs.h"
+#include "games/zeus/reimpl/offline/offline_school_inputs.h"
+#include "games/zeus/reimpl/offline/offline_cart_sender_inputs.h"
+#include "games/zeus/reimpl/offline/offline_vendor_inputs.h"
+#include "games/zeus/reimpl/offline/offline_immigrant_inputs.h"
 #include "games/zeus/reimpl/offline/offline_message_inputs.h"
 #include "games/zeus/reimpl/offline/offline_order_inputs.h"
 #include "games/zeus/reimpl/offline/offline_city_inputs.h"
@@ -7686,6 +7695,51 @@ const core::reimpl::offline::Inputs kInputs[] = {
     // Who can walk on a tile (offline_route_mask_inputs.cpp).
     {"route_mask", RouteMaskSynthetic, RouteMaskReal},
     {"route_mask_all", RouteMaskAllSynthetic, RouteMaskAllReal},
+    // A turn of the random numbers (offline_random_inputs.cpp).
+    {"random_next", RandomNextSynthetic, RandomNextReal},
+    // The companies made and taken away (offline_company_inputs.cpp).
+    {"company_create", CompanyCreateSynthetic, CompanyCreateReal},
+    {"company_remove", CompanyRemoveSynthetic, CompanyRemoveReal},
+    // A sanctuary's priests (offline_priest_inputs.cpp).
+    {"priest_spawn", PriestSpawnSynthetic, PriestSpawnReal},
+    {"priest_collect", PriestCollectSynthetic, PriestCollectReal},
+    // Missiles, carts and what is thrown at a building (offline_missile_inputs.cpp).
+    {"missile_launch", MissileLaunchSynthetic, MissileLaunchReal},
+    {"cart_train", CartTrainSynthetic, CartTrainReal},
+    {"effect_at_building", EffectAtBuildingSynthetic, EffectAtBuildingReal},
+    // The herds and the day's round of the companies (offline_herd_inputs.cpp).
+    {"herd_spawn", HerdSpawnSynthetic, HerdSpawnReal},
+    {"formation_update", FormationUpdateSynthetic, FormationUpdateReal},
+    {"herd_animals", HerdAnimalsSynthetic, HerdAnimalsReal},
+    // The schools' walkers and the carts of the corrals and the chariot factories (offline_school_inputs.cpp,
+    // offline_cart_sender_inputs.cpp).
+    {"scholar_send", ScholarSendSynthetic, ScholarSendReal},
+    {"astronomer_send", AstronomerSendSynthetic, AstronomerSendReal},
+    {"trainees_send", TraineesSendSynthetic, TraineesSendReal},
+    {"inventor_send", InventorSendSynthetic, InventorSendReal},
+    {"workshop_trainee", WorkshopTraineeSynthetic, WorkshopTraineeReal},
+    {"curator_send", CuratorSendSynthetic, CuratorSendReal},
+    {"corral_cart", CorralCartSynthetic, CorralCartReal},
+    {"chariot_buyer", ChariotBuyerSynthetic, ChariotBuyerReal},
+    // The agoras' vendors and the carriers behind them (offline_vendor_inputs.cpp).
+    {"vendor_food_slot", VendorCartSyntheticOf<kVendorCartFoodSlot>, VendorCartRealOf<kVendorCartFoodSlot>},
+    {"vendor_goods_slot", VendorCartSyntheticOf<kVendorCartGoodsSlot>, VendorCartRealOf<kVendorCartGoodsSlot>},
+    {"vendor_arm_slot", VendorCartSyntheticOf<kVendorCartArmamentSlot>, VendorCartRealOf<kVendorCartArmamentSlot>},
+    {"vendor_arms_take", VendorCartSyntheticOf<kVendorCartArmsTake>, VendorCartRealOf<kVendorCartArmsTake>},
+    {"vendor_food_take", VendorCartSyntheticOf<kVendorCartFoodTake>, VendorCartRealOf<kVendorCartFoodTake>},
+    {"vendor_goods_take", VendorCartSyntheticOf<kVendorCartGoodsTake>, VendorCartRealOf<kVendorCartGoodsTake>},
+    {"vendor_arm_take", VendorCartSyntheticOf<kVendorCartArmamentTake>, VendorCartRealOf<kVendorCartArmamentTake>},
+    {"vendor_arms_make", VendorCartSyntheticOf<kVendorCartArmsMake>, VendorCartRealOf<kVendorCartArmsMake>},
+    {"vendor_goods_make", VendorCartSyntheticOf<kVendorCartGoodsMake>, VendorCartRealOf<kVendorCartGoodsMake>},
+    {"vendor_arm_make", VendorCartSyntheticOf<kVendorCartArmamentMake>, VendorCartRealOf<kVendorCartArmamentMake>},
+    {"vendor_food_make", VendorCartSyntheticOf<kVendorCartFoodMake>, VendorCartRealOf<kVendorCartFoodMake>},
+    // The immigrants, the homeless and the houses' walkers (offline_immigrant_inputs.cpp).
+    {"immigrant_cart", ImmigrantCartSynthetic, ImmigrantCartReal},
+    {"immigrant_family", ImmigrantFamilySynthetic, ImmigrantFamilyReal},
+    {"immigrants_send", ImmigrantsSendSynthetic, ImmigrantsSendReal},
+    {"homeless_create", HomelessCreateSynthetic, HomelessCreateReal},
+    {"houses_evict", HousesEvictSynthetic, HousesEvictReal},
+    {"house_walkers_random", HouseWalkersSynthetic, HouseWalkersReal},
 };
 const int kInputCount = static_cast<int>(sizeof kInputs / sizeof kInputs[0]);
 
@@ -7774,6 +7828,21 @@ const core::reimpl::offline::CalleeArgs kCalleeArgs[] = {
     {"palace_road_tile", 0}, // 0x4a3d40: no arguments; ecx is written before it is read (0x4a3d43)
     {"goods_not_needed", 1}, // 0x4873f0 (building); 4 after it (0x48ac19, 0x5b44d6)
     {"building_count_stocks", 1}, // 0x40f630 (building): cdecl, reads [esp+4] only, ecx is written first
+    {"figure_create", 6},        // 0x4d9fd0 (owner, kind, x, y, direction, on the map); 0x18 after it (0x40d772)
+    {"figure_delete", 1},        // 0x4da250 (figure); 4 after it (0x4de9d4)
+    // storage_take_400_any (0x4e9e50) has no row: its second argument is the address of its caller's own local, which a
+    // row can say only of a registration. Its first, the storage, is so not compared either: a wrong one shows in the
+    // goods that leave it (its memory is compared), not in a call that finds too few and writes nothing.
+    {"invasion_counters_day", 0}, // 0x500910: no arguments (nothing taken off after 0x4ddd66)
+    {"figure_start_roaming", 1}, // 0x4d6630 (figure); 4 after it (0x432ae3)
+    {"good_total_or_market", 1}, // 0x40f890 (good); 4 after it (0x495dac)
+    {"vendor_chain_end", 1},               // 0x4ce740 (figure); one push before each call (0x4cfcd6)
+    {"vendor_loads_of_armament", 6},       // 0x4ceb40; 0x18 after it (0x4cfcc8)
+    {"vendor_loads_from_food_storage", 6}, // 0x4ced40; 0x18 after it (0x4cfa27)
+    {"effect_figure_create", 10}, // 0x4104d0; 0x28 after it (0x412ddf)
+    // 0x5bff90 (building, kind): ret 8 (0x5c002b); the one caller sets ecx (0x5bff28)
+    {"house_walker_create", 2, core::reimpl::offline::CalleeThis::kCompared},
+    {"company_deselect", 1}, // 0x5248d0 (company); 4 after it (0x4de9e7)
 };
 const int kCalleeArgCount = static_cast<int>(sizeof kCalleeArgs / sizeof kCalleeArgs[0]);
 
@@ -7952,13 +8021,15 @@ const core::reimpl::offline::BufferArg kBufferRows[] = {
     // 0x4f7b85).
     {"fig_count_type", 2, 4, BufferBytesFill, true},
     {"fig_count_type", 3, 4, BufferBytesFill, true},
-    // fig_count_three (0x4f7ba0): three counts and three last numbers, six dwords of its one caller's frame.
-    {"fig_count_three", 0, 4, BufferBytesFill},
-    {"fig_count_three", 1, 4, BufferBytesFill},
-    {"fig_count_three", 2, 4, BufferBytesFill},
-    {"fig_count_three", 3, 4, BufferBytesFill},
-    {"fig_count_three", 4, 4, BufferBytesFill},
-    {"fig_count_three", 5, 4, BufferBytesFill},
+    // fig_count_three (0x4f7ba0): three counts and three last numbers, six dwords of its one caller's frame, which leaves
+    // them as they are: the counts are set to 0 before they are read (0x4f7bb4, 0x4f7bbf, 0x4f7bc5), the numbers only
+    // written (0x4f7bec, 0x4f7bfd, 0x4f7c0c).
+    {"fig_count_three", 0, 4, BufferBytesFill, true},
+    {"fig_count_three", 1, 4, BufferBytesFill, true},
+    {"fig_count_three", 2, 4, BufferBytesFill, true},
+    {"fig_count_three", 3, 4, BufferBytesFill, true},
+    {"fig_count_three", 4, 4, BufferBytesFill, true},
+    {"fig_count_three", 5, 4, BufferBytesFill, true},
     // military_totals (0x568540): three dwords of each of its 4 callers' frames.
     {"military_totals", 0, 4, BufferBytesFill},
     {"military_totals", 1, 4, BufferBytesFill},
@@ -8099,6 +8170,7 @@ const core::reimpl::offline::EndsDomain kEndsDomainRows[] = {
     {"morale_loss", CompanyLossStateInDomain},
     {"morale_add", CompanyStateInDomain},
     {"monster_release", ReleaseStateInDomain},
+    {"formation_update", FormationUpdateStateInDomain},
 };
 
 } // namespace

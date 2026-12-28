@@ -36,6 +36,8 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - A bug in the original game: Ares disappeared for good if the army he joined came home without fighting. He now returns within a game month, even in older saves.
 - A bug in the original game: accented letters such as à, ä, è and ê showed as other letters. Fonts without a capital È or Ò show É or Ó.
 - A bug in the original game: accented letters and signs such as ß stood higher or lower than the letters around them. They now line up.
+- A bug in the original game: the English text had more than 200 mistakes, such as misspellings or the wrong leader's name. Pericles now shows the corrected text ([full list](docs/ORIGINAL_TEXT_FIXES.md)).
+- A bug in the original game: the employee line in granary, storehouse and trading post windows was too close to the top of its box. It is now lower.
 - A bug in the original game: custom adventures with different folder and .pak file names could be missing from the list, open as an empty black map or crash.
 - A bug in the original game: when about 40 or more custom adventures were installed, some were missing from the list. Up to 1,000 are now listed.
 - A bug in the original game: Replay map and Replay episode went back to the mission you had started most recently, even after you loaded a game from another mission.

@@ -388,7 +388,7 @@ constexpr Region kDeleteWrites[] = {
     {0xfeb084, 4},       {0xfeb0c8, 4},         {0xfeb0e8, 8},
     {0xfeb3e8, 8},       {0x8fbac0, 0x23c, 0x23c, 22}, // the world's cities
     {kTileFigures, kTiles * 2},
-    {0xf0e4e8, 4},
+    {0xf0e4e8, 4, 0x1c, 8},
 };
 constexpr Region kRouteSlotWrites[] = {
     Region(kFigureTable.address + kRoute, 2, kFigureTable.size, kFigureTable.count),

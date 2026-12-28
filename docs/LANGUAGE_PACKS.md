@@ -9,9 +9,9 @@ You need the English edition of the game, Pericles and a text editor that saves 
 A pack can have two kinds of files, and each kind works without the other:
 
 - **Pericles's own text**: the Options window, the Pause menu, the load and save windows, and the messages that Pericles adds. This is about 460 short lines in two plain text files, `common.txt` and `game.txt`. Most of this page is about them.
-- **The game's own text**: everything the original game says. This is much more, and it is in the game's own file format. See [The game's own files](#the-games-own-files).
+- **The game's own text**: everything the original game says. This is much more, about 13,900 lines. See [The game's own text](#the-games-own-text).
 
-Pericles uses the fonts that come with the game. They have the letters of Western European languages, such as é, ñ, ö and ß (the Windows-1252 code page). A line with any other letter stays in English, so languages such as Polish or Chinese can't be fully translated yet.
+Most packs use the fonts that come with the game. They have the letters of Western European languages, such as é, ñ, ö and ß (the Windows-1252 code page). If a translated line has any other letter, the game shows the English line instead, so languages such as Polish aren't supported yet. The Traditional and Simplified Chinese packs have their own fonts in their folders, so all of the game's text can be shown in Chinese.
 
 ## Your first line
 
@@ -86,15 +86,57 @@ Many places in the game are narrow. When a translation is too long, the game cut
 - A message at the top of the city view is one line of about 60 letters.
 - The descriptions that appear when you point at a setting can be longer: the game breaks them into lines for you.
 
-## The game's own files
+## The game's own text
 
-These go in the same folder, with the same names as the English ones: `Zeus_Text.eng`, `Zeus_MM.eng`, `Zeus_Editor_Text.eng` and `Model\Zeus eventmsg.txt`. You can leave any of them out.
+The original game's text goes in the same folder, in files with lines like the ones in `common.txt` (see [How to write a line](#how-to-write-a-line)): one line for each text. You can leave out any file and any line. What you leave out stays in English.
 
-`Model\Zeus eventmsg.txt` is a text file. The `.eng` files are not: you need a program that can edit them. Pericles doesn't have one for you yet. We plan a simpler format for them: one line for each text, as in `common.txt`.
+| File | What is in it | The name of a line (its first part) |
+|---|---|---|
+| `text.txt` | menus, buttons, and the names of buildings and goods | `21.37`: the group and the number of the text, both counted from 0 |
+| `mm.txt` | messages, the help, and the text of the adventures that come with the game | `12.title`, `12.subtitle` or `12.body` |
+| `eventmsg.txt` | what gods, heroes and other cities write to you | the name of the message, such as `PHRASE_benevolent` |
+| `names.txt` | the names of cities, leaders and adventures | `city.`, `leader.` or `adventure.`, and then the code made from the English name (the same code as after it) |
+| `adventures\<name of the adventure>.txt` | the text of a custom adventure | the name of the field, such as `Adventure_Title` |
 
-- Start from the files of the English edition. Pericles only uses a file that has the same groups with the same number of texts. If something doesn't match, that whole file stays in English and the report says why.
+For example, this line in `text.txt` translates the first menu at the top of the screen:
+
+```text
+1.0 - = Bestand
+```
+
+Pericles can't write out these lines with their English for you yet, as it does for its own text. To find the name or number of a text, you need a program that can open the game's `.eng` files. The `report.txt` in the `check` folder only says whether these files are there. It doesn't look at their lines yet. When Pericles can't use some of your lines, for example because a `%d` is missing, those texts stay in English. The file `ddraw_proxy.log` in the game's folder then says for each file how many there are, and names the first one.
+
+- **`%d`, `%s` and `#`** are places where the game puts a number or a word. Your line needs the same ones as the English, in the same order.
+- **Words in square brackets**, such as `[city_name]`, are filled in by the game too. You can move them, or leave one out. Don't add one that the English line doesn't have: the whole text then stays in English.
+- **`@P` and `@L`** start a new paragraph and a new line. **`@` with a number**, such as `@63`, makes a link to another page of the help. Your line needs every link that the English has, with the same number.
+- **Names** of cities, leaders and adventures are only translated on the screen. Saved games and file names keep the English names, so you can switch to another language and still load your saves.
+- **Some texts always stay in English**, because the original game uses them as file names or to find something. Players can see a few of them: the title of the game's window, the name a new player starts with, and the file names of the autosaves. In `text.txt` these are numbers 0, 5, 7, 10 and 11 in group 9, all of groups 53 and 95, and text 0 in group 96. In the adventure editor, the names of the game's own cities, leaders and places stay in English too, because the editor saves them in the adventure.
+
+### Mistakes in the English
+
+Some of the game's English texts have mistakes, such as misspellings or the wrong building. When you play in English, Pericles shows the corrected text, but the mistakes are still in the game's own files. [ORIGINAL_TEXT_FIXES.md](ORIGINAL_TEXT_FIXES.md) lists every correction. When you translate one of those texts, translate the corrected version.
+
+Six of the messages in `eventmsg.txt` have a wrong tag. In your translation, use the tags as described here instead of copying them from the English.
+
+In these five, use `[player_name]` for the player. Pericles accepts it there, although the English line in the game's file doesn't have it. In the original game, the first one is missing its opening bracket, so it shows `player_name]` on the screen. The other four call the player by another leader's name.
+
+- `PHRASE_dionysus_disaster_ends_oracle_prediction`
+- `PHRASE_economic_change_initial_announcement_I`
+- `PHRASE_economic_change_initial_announcement_D`
+- `PHRASE_vassal_terrorized_last_reminder`
+- `PHRASE_parentcity_terrorized_last_reminder`
+
+In `PHRASE_economic_change_initial_announcement_I` and `PHRASE_vassal_terrorized_last_reminder`, the English has `[leader_name]` twice. Only the first one is wrong. Keep the second one.
+
+In the sixth message, `PHRASE_independent_chimera_invades_initial_announcement`, the English has `[reason_phrase]` twice. Leave out the first one. Keep the second one.
+
+### If you have translated files of the game already
+
+You can also use whole files with the same names as the English ones: `Zeus_Text.eng`, `Zeus_MM.eng`, `Zeus_Editor_Text.eng` and `Model\Zeus eventmsg.txt`. When such a file is there, Pericles uses it and not the lines above for that part of the game.
+
+- Start from the files of the English edition. Pericles only uses a file that has the same groups with the same number of texts. If something doesn't match, that whole file is not used, and `report.txt` says why.
 - The letters have to be saved in Windows-1252, not in UTF-8.
-- The original game needs some of the texts in English, for example because it uses them as file names. You don't need to translate these: even if your pack changes them, Pericles uses the English ones. Players can see a few of them: the title of the game's window, the name a new player starts with, and the file names of the autosaves. In `Zeus_Text.eng` and `Zeus_Editor_Text.eng`, the texts that stay in English are numbers 0, 5, 7, 10 and 11 in group 9, all of groups 53 and 95, and text 0 in group 96. Groups and texts are counted from 0. The report lists the ones your pack changed.
+- Even if your file changes the texts that always stay in English, Pericles uses the English ones. `report.txt` lists the ones your file changed.
 
 ## Before you share it
 

@@ -3,6 +3,7 @@
 
 #include "core/diag/guard.h"
 #include "core/hook/site.h"
+#include "core/lang/game_texts.h"
 #include "core/lang/hooks.h"
 #include "core/lang/originals.h"
 #include "core/lang/setting.h"
@@ -84,6 +85,12 @@ void LoadNow(void *p)
     }
     if (langText) {
         originals::Keep(text);
+    }
+    else {
+        game_texts::Texts(text);
+    }
+    if (!langMessages) {
+        game_texts::Messages(g_game->messages);
     }
     bool gaps = false;
     const char *langEvents = Redirect(g_game->events, &gaps);

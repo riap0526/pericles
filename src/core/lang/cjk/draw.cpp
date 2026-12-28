@@ -4,6 +4,7 @@
 #include "core/diag/guard.h"
 
 #include <algorithm>
+#include <vector>
 
 namespace core::lang::cjk {
 namespace {
@@ -59,20 +60,95 @@ bool PaintLetter(const Canvas &c, const Style &s, char32_t character, int x, int
     return true;
 }
 
+// The games draw some texts in every frame without what is under them. Shades would add up then, until every pixel a
+// letter only touches is as dark as the letter. So what a line in shades covered is kept, and where that line is still
+// there it is taken away before one is drawn in the same place: the pixels are as if only the last had been drawn.
+struct Box {
+    int left, top, right, bottom;
+    bool operator==(const Box &) const = default;
+    int Width() const { return right - left; }
+    int Pixels() const { return right > left && bottom > top ? Width() * (bottom - top) : 0; }
+};
+struct Kept {
+    const uint16_t *pixels = nullptr; // the picture it is in
+    int pitch = 0;
+    Box box{0, 0, 0, 0};
+    std::vector<uint16_t> under, drawn; // of the box: before and after
+};
+constexpr size_t kMostKept = 32;       // lines in shades that one screen has at a time, and more
+constexpr int kMostPixels = 256 * 1024; // a line across the widest screen
+std::vector<Kept> g_kept; // the one drawn last at the end
+
+void Copy(const Canvas &c, const Box &b, std::vector<uint16_t> *to)
+{
+    to->clear();
+    for (int y = b.top; y < b.bottom; ++y) {
+        const uint16_t *row = c.pixels + static_cast<ptrdiff_t>(y) * c.pitch;
+        to->insert(to->end(), row + b.left, row + b.right);
+    }
+}
+
+// Before a line is drawn: takes away what is left of the one in its place, and keeps what is there then.
+Kept *TakeAway(const Canvas &c, const Box &box)
+{
+    if (box.Pixels() == 0 || box.Pixels() > kMostPixels) {
+        return nullptr;
+    }
+    auto k = std::find_if(g_kept.begin(), g_kept.end(),
+                          [&](const Kept &o) { return o.pixels == c.pixels && o.pitch == c.pitch && o.box == box; });
+    if (k != g_kept.end()) {
+        size_t i = 0;
+        for (int y = box.top; y < box.bottom; ++y) {
+            uint16_t *row = c.pixels + static_cast<ptrdiff_t>(y) * c.pitch;
+            for (int px = box.left; px < box.right; ++px, ++i) {
+                if (i < k->drawn.size() && row[px] == k->drawn[i]) {
+                    row[px] = k->under[i];
+                }
+            }
+        }
+    }
+    else {
+        if (g_kept.size() < kMostKept) {
+            g_kept.emplace_back();
+            k = g_kept.end() - 1;
+        }
+        else {
+            k = g_kept.begin(); // not drawn for the longest time
+        }
+        k->pixels = c.pixels, k->pitch = c.pitch, k->box = box;
+    }
+    k->drawn.clear();
+    Copy(c, box, &k->under);
+    std::rotate(k, k + 1, g_kept.end());
+    return &g_kept.back();
+}
+
 } // namespace
 
 int DrawLine(const Canvas &canvas, std::string_view text, int x, int baseline, const Format &format, const Style &style,
              const Style *links, int link)
 {
     // Every picture first, so that an error in one leaves no half a line.
+    constexpr int kAround = 3; // the edge and where the shadow ends, on any side
+    Box box{canvas.width, canvas.height, 0, 0};
     Walk first(text, format, x, link);
     for (Item i; first.Next(&i);) {
         if (i.type == Item::Ink) {
-            format.face->Get(i.character);
+            const Glyph g = format.face->Get(i.character);
+            box.left = std::min(box.left, i.x + g.x - kAround);
+            box.top = std::min(box.top, baseline + g.y - kAround);
+            box.right = std::max(box.right, i.x + g.x + g.width + kAround);
+            box.bottom = std::max(box.bottom, baseline + g.y + g.height + kAround);
         }
     }
     if (!core::diag::Enabled(FontFeature())) {
         return x;
+    }
+    Kept *kept = nullptr;
+    if (format.face->GetLook().smooth) {
+        box = {std::max({box.left, canvas.left, 0}), std::max({box.top, canvas.top, 0}),
+               std::min({box.right, canvas.right, canvas.width}), std::min({box.bottom, canvas.bottom, canvas.height})};
+        kept = TakeAway(canvas, box);
     }
     for (const int step : {2, 1, 0}) { // from the main color: where the shadow ends, the edge, the letters
         Walk walk(text, format, x, link);
@@ -99,6 +175,9 @@ int DrawLine(const Canvas &canvas, std::string_view text, int x, int baseline, c
             const int py = baseline + g.y + (s.edgeY < 0 ? 1 : 0) + step * s.edgeY;
             Paint(canvas, g, px, py, step == 2 ? s.fade : step == 1 ? s.edge : s.main);
         }
+    }
+    if (kept) {
+        Copy(canvas, box, &kept->drawn);
     }
     return x + Measure(text, format, link);
 }

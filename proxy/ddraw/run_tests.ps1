@@ -37,6 +37,8 @@
 #   test_display_dialog core/options/display_dialog: the Display options dialog on a fake game layer (scale steps,
 #               what it draws, its buttons, Cancel / OK / closed without OK) (no DLL; writes and removes engine.ini)
 #   test_ini   core/settings/ini_text: changing values in the ini, keeping everything else (no DLL)
+#   test_game_texts core/lang/game_texts: the game's own texts out of a language's files in lines (writes
+#              test_game_texts.log, makes and removes test_game_texts_tmp\)
 #   test_lang  core/lang: the language folder's file checks, pack.ini, the choice of a folder, the redirection; our own
 #              texts and their translations, the conversion to and from the game's bytes (no DLL; writes
 #              test_lang.log, makes and removes test_lang_tmp\)
@@ -347,6 +349,7 @@ Run 'test_save_minimap' 'emulated' @()
 Run 'test_display_dialog' 'emulated' @()
 Run 'test_ini' 'emulated' @()
 Run 'test_lang' 'emulated' @()
+Run 'test_game_texts' 'emulated' @()
 Run 'test_layout_table' 'emulated' @()
 Run 'test_lang_check' 'emulated' @()
 Run 'test_cjk' 'emulated' @()

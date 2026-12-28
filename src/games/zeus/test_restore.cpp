@@ -3091,7 +3091,31 @@ void LanguageChange()
     d.langLoad = reinterpret_cast<decltype(d.langLoad)>(detours[0].detour);
     d.keyedLoad = reinterpret_cast<decltype(d.keyedLoad)>(detours[1].detour);
     const core::lang::change::Game &game = zeus::language_change::TheGame();
+    core::lang::game_texts::Attach(zeus::language::TextsGame());
     language_change::Run(game, d, &Check, &LogContains, zeus::language::FontGame());
+    Check(language_change::g_linesRun, "lines: a language in lines was among them");
+    // English sentences with a wrong tag are put right in every language that shows them: here two whose end is wrong.
+    {
+        namespace gt = core::lang::game_texts;
+        static const std::string english[2] = {std::string(language_change::kNames[0]) + ":en", std::string(language_change::kNames[1]) + ":en"};
+        static const std::string prints[2] = {core::lang::Fingerprint(english[0]), core::lang::Fingerprint(english[1])};
+        static const gt::Wrong wrong[2] = {
+            {language_change::kNames[0], prints[0].c_str(), static_cast<int>(english[0].size()), ":en", ":right"},
+            {language_change::kNames[1], prints[1].c_str(), static_cast<int>(english[1].size()), ":en", ":right"}};
+        static gt::Game texts = zeus::language::TextsGame();
+        texts.wrongEvents = {wrong, 2};
+        gt::Attach(texts);
+        const auto ends = [&](const char *language, const char *first, const char *second) {
+            language_change::Start(d, language);
+            const char *const *s = reinterpret_cast<const char *const *>(core::site::At<DWORD>(game.memory.events)[1]);
+            return s && s[0] == std::string(language_change::kNames[0]) + first && s[1] == std::string(language_change::kNames[1]) + second;
+        };
+        Check(ends("english", ":right", ":right"), "wrong: put right in English");
+        Check(ends("fr", ":fr", ":right"), "wrong: ... and where a language has none of its own");
+        Check(ends("nl", ":nl", ":nl"), "wrong: a language's own files: as they are");
+        Check(ends(language_change::kLines, ":ln", ":ln"), "wrong: a translation of the wrong English: used");
+        gt::Attach(zeus::language::TextsGame());
+    }
     // Which of the game's fonts are dark letters with a light edge: of the two large ones the first only.
     const core::lang::font_text::Game &fonts = zeus::language::FontGame();
     bool right = fonts.count == 17;

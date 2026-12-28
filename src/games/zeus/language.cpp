@@ -3,11 +3,17 @@
 #include "games/zeus/language.h"
 
 #include "core/lang/font_text.h"
+#include "core/lang/game_texts.h"
 #include "core/lang/glyphs.h"
 #include "core/lang/hooks.h"
 #include "core/lang/pack.h"
 #include "core/lang/setting.h"
 #include "core/lang/text_record.h"
+#include "games/zeus/english_messages.h"
+#include "games/zeus/english_texts.h"
+#include "games/zeus/language_names.h"
+
+#include <iterator>
 
 namespace zeus::language {
 namespace {
@@ -247,18 +253,32 @@ const core::lang::message_text::Game kMessageGame{
 const Site kTextLength{"text_length", 0x507f00, {0x56, 0x8b, 0x74, 0x24, 0x08, 0xba, 0x10, 0x27}};
 const Site kExpand{"keyed_text_expand", 0x505690, {0x51, 0x53, 0x55, 0x56, 0x57, 0x8b, 0x7c, 0x24}};
 const Site kCityName{"city_name_get", 0x42e2d0, {0x56, 0x8b, 0xf1, 0x57, 0x8a, 0x46, 0x03, 0x3c}};
-const core::lang::text_cut::Game kCutGame{kTextLength, 99, kExpand, kTextWidth, &kCityName, 3, 0x1f9, 0x7773a0};
+const core::lang::text_cut::Game kCutGame{kTextLength, 99, kExpand, kTextWidth, &kCityName, 3, 0x1f9, 0x7773a0,
+                                         &language_names::City};
 
 // The texts that are names to the game: 9: its window's title, by which it finds itself already running, the name a new
 // player starts with (a folder's name later), names of files, a web address; 53: the autosaves; 95: the fields of an
 // adventure's text file (0x428a30); 96: the file a new one is copied from.
 constexpr core::lang::originals::NameText kNames[] = {{9, 0},  {9, 5},   {9, 7},   {9, 10},
                                                       {9, 11}, {53, -1}, {95, -1}, {96, 0}};
+// The editor of the world map copies the name of a city (group 21, short 331), of a leader (139) and of a place (196) into its
+// box; when something is typed there, the box is stored in the map (0x5c2d78, 0x5c2e15, 0x5c2f64). A new map gets texts 37 and
+// 38 of group 44 as its description (0x51d04e, 0x51d07f).
+constexpr core::lang::originals::NameText kEditorNames[] = {{21, -1}, {331, -1}, {139, -1}, {196, -1}, {44, 37}, {44, 38}};
+// lang_load reads the text file's start (0x1c bytes) and index (0x1f40) into one place, the messages' index into another,
+// and the texts into two buffers it allocates. An event message's title or reason goes into 200 bytes (0x4f2e26, 0x4f2e5b,
+// 0x5228f9), the others into 1000 (0x4f2df1).
+constexpr core::lang::game_texts::Game kTextsGame{
+    0xf29f64, 0xf27f30, 0xf29f68, 0xf13c98, kNames, static_cast<int>(std::size(kNames)), 19, 99, 199, 999,
+    {kWrong, static_cast<int>(std::size(kWrong))}, {kWrongTexts, static_cast<int>(std::size(kWrongTexts))},
+    {kWrongPages, static_cast<int>(std::size(kWrongPages))}, {kWrongAdventures, static_cast<int>(std::size(kWrongAdventures))},
+    "Zeus_Editor_Text.eng", kEditorNames, static_cast<int>(std::size(kEditorNames))};
 
 } // namespace
 
 void RegisterSettings()
 {
+    core::lang::game_texts::Attach(kTextsGame); // before the languages are looked at
     core::lang::setting::Register(kGameFiles);
 }
 
@@ -275,7 +295,7 @@ void AttachGlyphs()
     bool all = font::Attach(core::lang::FontsNamed());
     const bool fonts = all && !font::WhyNot();
     all = (!fonts || (core::lang::text_lines::Attach(kLinesGame) && core::lang::message_text::Attach(kMessageGame))) && all;
-    if (!core::lang::text_cut::Attach(kCutGame, fonts && all)) {
+    if (!core::lang::text_cut::Attach(kCutGame, fonts && all, !core::lang::setting::Offered().empty())) {
         font::Refuse("the game's functions that cut a text could not be hooked");
         all = false;
     }
@@ -283,6 +303,11 @@ void AttachGlyphs()
         core::lang::FontsFailed();
     }
     core::lang::text_record::Attach(kShapes, static_cast<int>(std::size(kShapes)), 0xf2a6dd);
+}
+
+const core::lang::game_texts::Game &TextsGame()
+{
+    return kTextsGame;
 }
 
 const core::lang::font_text::Game &FontGame()

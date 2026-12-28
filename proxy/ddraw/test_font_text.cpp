@@ -1137,13 +1137,16 @@ void TestCuts()
     static const core::site::Site wrong = SiteOf("wrong", reinterpret_cast<void *>(&GameExpand), true);
     static const core::site::Site name = SiteOf("name", reinterpret_cast<void *>(&GameCityName));
     static const core::site::Site width = SiteOf("width", reinterpret_cast<void *>(&GameWidth));
-    const auto gameOf = [](const core::site::Site &expanding) {
-        return text_cut::Game{length, 99, expanding, width, &name, offsetof(City, kind), offsetof(City, name), Address(g_nameBuffer)};
+    const auto gameOf = [](const core::site::Site &expanding, const char *(*shown)(const char *) = nullptr) {
+        return text_cut::Game{length, 99, expanding, width, &name, offsetof(City, kind), offsetof(City, name), Address(g_nameBuffer), shown};
     };
     static const text_cut::Game bad = gameOf(wrong), game = gameOf(expand);
+    // A language's names: one city's.
+    static const std::string shownName = kGuo + kZhong + kGuo + kZhong;
+    static const text_cut::Game withNames = gameOf(expand, [](const char *of) { return std::strcmp(of, "Athens") == 0 ? shownName.c_str() : nullptr; });
 
     Check(g_length(std::string(300, 'x').c_str()) == 300, "cuts: (the game's own: any length)");
-    Check(!text_cut::Attach(bad, true) && core_hook_is_installed(reinterpret_cast<void *>(&GameLength)) &&
+    Check(!text_cut::Attach(bad, true, false) && core_hook_is_installed(reinterpret_cast<void *>(&GameLength)) &&
               !core_hook_is_installed(reinterpret_cast<void *>(&GameExpand)) &&
               !core_hook_is_installed(reinterpret_cast<void *>(&GameCityName)),
           "cuts: other bytes: only the notices' hook");
@@ -1160,13 +1163,25 @@ void TestCuts()
           "cuts: ... at a whole character");
     Check(CountInLog("the game has room for 99") == 1, "cuts: ... the log says so once");
 
-    // The other two are not there without a language with fonts.
+    // The other two are not there without a language.
     core_hook_remove_all();
-    Check(text_cut::Attach(game, false) && core_hook_is_installed(reinterpret_cast<void *>(&GameLength)) &&
+    Check(text_cut::Attach(game, false, true) && core_hook_is_installed(reinterpret_cast<void *>(&GameLength)) &&
+              core_hook_is_installed(reinterpret_cast<void *>(&GameExpand)) &&
+              !core_hook_is_installed(reinterpret_cast<void *>(&GameCityName)),
+          "cuts: a language and no fonts in this run: the notices and the sentences");
+    core_hook_remove_all();
+    Check(text_cut::Attach(bad, false, true) && !core_hook_is_installed(reinterpret_cast<void *>(&GameExpand)) &&
+              CountInLog("a long event message may run into the next one") == 1,
+          "cuts: ... other bytes: told, and the rest goes on");
+    core_hook_remove_all();
+    Check(text_cut::Attach(withNames, false, false) && !core_hook_is_installed(reinterpret_cast<void *>(&GameCityName)) &&
               !core_hook_is_installed(reinterpret_cast<void *>(&GameExpand)),
-          "cuts: no fonts in this run: only the notices' hook");
+          "cuts: ... names, and no language to choose: the same");
     core_hook_remove_all();
-    Check(text_cut::Attach(game, true) && core_hook_is_installed(reinterpret_cast<void *>(&GameExpand)) &&
+    Check(text_cut::Attach(withNames, false, true) && core_hook_is_installed(reinterpret_cast<void *>(&GameCityName)),
+          "cuts: ... names and a language: the cities' too");
+    core_hook_remove_all();
+    Check(text_cut::Attach(game, true, true) && core_hook_is_installed(reinterpret_cast<void *>(&GameExpand)) &&
               core_hook_is_installed(reinterpret_cast<void *>(&GameCityName)),
           "cuts: all three hooked");
 
@@ -1212,6 +1227,13 @@ void TestCuts()
     font_text::Use(nullptr);
     Check(named(three, 101, 5) == "game101,5", "cuts: no language with fonts in use: the game's function");
     font_text::Use(Fonts());
+    core_hook_remove_all();
+    Check(text_cut::Attach(withNames, true, true), "cuts: (with a language's names)");
+    const int all = g_width(shownName.c_str(), 101);
+    Check(named("Athens", 101, all + 1) == shownName && named("Athens", 101, all) == kGuo + kZhong && std::strcmp(g_city.name, "Athens") == 0,
+          "cuts: a name the language has: whole where there is room, else its first two characters; what is stored stays");
+    Check(named("Athens", -100, 500) == kGuo + kZhong && named("Athens", 101, -100) == kGuo + kZhong, "cuts: ... asked for the short one");
+    Check(named("Sparta", 101, 5) == "game101,5" && named(three, 101, all) == three, "cuts: ... one it does not have: as before");
 }
 
 // What cannot be drawn: English where it is known.

@@ -52,6 +52,7 @@ struct Style {
 // moves one pixel right or down, as in the original images. links: the style of the links' text, nullptr: the same.
 // Returns the x where the pen ends: x + Measure. When an error switched the font off (FontOf gives nullptr then),
 // nothing of the line is drawn and the return is x: the caller draws it the game's way.
+// A line in shades drawn over one in the same place is as if only the last was drawn. Game thread only.
 int DrawLine(const Canvas &canvas, std::string_view text, int x, int baseline, const Format &format, const Style &style,
              const Style *links = nullptr, int link = kNoLink);
 

@@ -26,4 +26,23 @@ template <MonumentInput W> void MonumentRealOf(core::reimpl::offline::Feed &f)
     MonumentReal(f, W);
 }
 
+// The palace that 0x4a3d40 looks for a road beside, for the inputs of other functions that call it: a map, and parts
+// that lead to a road, none that does, or no palace. The function needs the heap objects "monument_layouts". One of
+// these for a generator's whole run (it takes scratch memory); Back() puts back what Make() changed.
+class PalaceMaker {
+public:
+    explicit PalaceMaker(core::reimpl::offline::Feed &f, bool synthetic);
+    ~PalaceMaker();
+    PalaceMaker(const PalaceMaker &) = delete;
+    PalaceMaker &operator=(const PalaceMaker &) = delete;
+    bool Room() const;
+    void Make(int first); // its parts are buildings from first on, kParts at most
+    void Back();
+    static constexpr int kParts = 40;
+
+private:
+    struct Inside;
+    Inside *in_;
+};
+
 } // namespace zeus::reimpl::offline

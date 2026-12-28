@@ -120,6 +120,30 @@ void PutInAndBack()
     Check(Now() == game && t.RowsChanged() == 0, "and back: byte for byte the game's");
 }
 
+void OneDropped()
+{
+    Code();
+    const std::vector<BYTE> game = Now();
+    Table t(kWindows, 4);
+    t.Set(kValues);
+    std::vector<BYTE> but = Now();
+    for (int i = 0; i < kWindows[1].count; ++i) {
+        const Row &r = kWindows[1].rows[i];
+        std::memcpy(&but[r.address - kBase], r.expect, r.size);
+    }
+    t.Drop(1);
+    Check(Now() == but && t.Written(0) && !t.Written(1) && t.Written(2), "one window dropped: the game's own, the others stay");
+    t.Set(kValues);
+    Check(Now() == but && !t.Written(1), "and it stays so");
+    t.Set({});
+    Check(Now() == game, "back");
+    Table u(kWindows, 4);
+    u.Drop(1);
+    u.Set(kValues);
+    Check(Now() == but, "dropped before anything was asked for: the same");
+    u.Set({});
+}
+
 void Wider()
 {
     Code();
@@ -304,6 +328,7 @@ int main()
     cs::g_imageShift = reinterpret_cast<DWORD>(g_memory) - kBase;
     VirtualProtect(g_memory, kSize, PAGE_EXECUTE_READWRITE, &old);
     PutInAndBack();
+    OneDropped();
     Wider();
     NotKnown();
     ChangedAfterUs();

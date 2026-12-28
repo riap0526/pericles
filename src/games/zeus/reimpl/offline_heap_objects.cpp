@@ -210,6 +210,14 @@ const HeapUse kHeapUseRows[] = {
     {"monuments_tick", "monument_layouts"}, {"monument_5_6d", "monument_layouts"},
     {"sanct_entrance", "monument_layouts"}, {"altar_road_tile", "monument_layouts"},
     {"soldiers_count", "monument_layouts"},
+    // 0x4a3d40 looks for a road beside the palace's parts.
+    {"company_create", "monument_layouts"},
+    // A sanctuary's entrance and altar among its parts.
+    {"priest_spawn", "monument_layouts"},   {"priest_collect", "monument_layouts"},
+    // The ways of an enemy army over a monument's parts (0x502370).
+    {"formation_update", "monument_layouts"},
+    // What the figure deleted was: a priest's altar among its sanctuary's parts.
+    {"company_remove", "monument_layouts"},
 };
 
 } // namespace

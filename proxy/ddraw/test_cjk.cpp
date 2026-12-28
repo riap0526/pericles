@@ -29,6 +29,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -864,6 +865,90 @@ std::vector<std::string> Lines(const std::string &text, int room, const Format &
     return out;
 }
 
+// A line in shades over itself: as if it was drawn once.
+void TestAgain()
+{
+    std::string why;
+    Bytes f = MakeFile(MakeGlyphs());
+    FixSums(&f);
+    const auto smooth = Face::Make(Load(f), Look{13, true, true}, &why);
+    const std::string text = S(u8"\u4e2d\u570b\u4e8b"), other = S(u8"\u5bb6\u6d77");
+    const Format format(smooth.get(), Codes::None, 1, 0);
+    Style gold{0xF689, 0x30C1, 1, 1}, white{0xFFFF, 0x2104, 1, 1};
+    gold.fade = 0x6204, gold.fades = true;
+    const auto draw = [&](Pixels *p, const std::string &t, int x, const Style &s) { DrawLine(p->canvas, t, x, 30, format, s); };
+    Pixels once, white1, many;
+    draw(&once, text, 20, gold);
+    draw(&white1, text, 20, white);
+    std::set<uint16_t> colors(once.p.begin(), once.p.end());
+    Check(colors.size() > 5, "again: the line has shades");
+    for (int i = 0; i < 20; ++i) {
+        draw(&many, text, 20, gold);
+    }
+    Check(many.p == once.p, "again: a line drawn twenty times over itself is as drawn once");
+    draw(&many, text, 20, white);
+    const bool over = many.p == white1.p;
+    draw(&many, text, 20, gold);
+    Check(over && many.p == once.p, "again: in another color, and back: nothing is left of the one before");
+    Pixels two, twice;
+    draw(&two, text, 20, gold);
+    draw(&two, other, 120, gold);
+    for (int i = 0; i < 5; ++i) {
+        draw(&twice, text, 20, gold);
+        draw(&twice, other, 120, gold);
+    }
+    Check(twice.p == two.p, "again: two lines by turns");
+    // What is under it is drawn again, in a part of it or everywhere, and is another one.
+    Pixels part, all;
+    for (int i = 0; i < 3; ++i) {
+        std::fill(part.p.begin(), part.p.end(), static_cast<uint16_t>(0x4321 + 0x1111 * (2 - i)));
+        draw(&part, text, 20, gold);
+        draw(&part, text, 20, gold);
+    }
+    std::fill(all.p.begin(), all.p.end(), 0x4321);
+    DrawLine(all.canvas, text, 20, 30, Format(smooth.get(), Codes::None, 1, 0), gold);
+    Check(part.p == all.p, "again: with another picture under it: that one's");
+    Pixels left;
+    draw(&left, text, 20, gold);
+    for (int y = 0; y < Pixels::kH; ++y) {
+        std::fill_n(left.canvas.pixels + y * left.canvas.pitch, 30, 0x1234);
+    }
+    draw(&left, text, 20, gold);
+    Check(left.p == once.p, "again: with the picture under a part of it drawn again");
+    // Many places, more than are kept; the canvas's part changes.
+    Pixels crowd, crowded;
+    for (int i = 0; i < 3; ++i) {
+        for (int k = 0; k < 70; ++k) {
+            std::fill(crowd.p.begin(), crowd.p.end(), 0x1234);
+            draw(&crowd, text, k, gold);
+        }
+    }
+    draw(&crowded, text, 69, gold);
+    Check(crowd.p == crowded.p, "again: more places than are kept");
+    // One that stays, among more others than are kept.
+    Pixels stays, others;
+    for (int k = 0; k < 70; ++k) {
+        draw(&stays, text, 20, gold);
+        draw(&others, text, k, gold);
+    }
+    Check(stays.p == once.p, "again: one that is drawn all the time is kept, whatever else is drawn");
+    Pixels cut, half;
+    half.canvas.right = 40;
+    draw(&half, text, 20, gold);
+    cut.canvas.right = 40;
+    draw(&cut, text, 20, gold);
+    draw(&cut, text, 20, gold);
+    bool same = cut.p == half.p && cut.Untouched();
+    cut.canvas.right = Pixels::kW;
+    draw(&cut, text, 20, gold);
+    for (int x = 44; x < 100; ++x) { // away from the border of the part
+        for (int y = 0; y < Pixels::kH; ++y) {
+            same = same && cut.At(x, y) == once.At(x, y);
+        }
+    }
+    Check(same, "again: in a part of the pixels, then in all of them");
+}
+
 void TestLines()
 {
     auto face = MakeFace();
@@ -1461,6 +1546,7 @@ int main(int argc, char **argv)
     TestShades();
     TestBaseline();
     TestDraw();
+    TestAgain();
     TestLines();
     TestCodes();
     TestSet(); // last: it switches the feature off

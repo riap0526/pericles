@@ -136,7 +136,41 @@
     &::zeus::reimpl::kStorageFindGoodToSend, &::zeus::reimpl::kGoodsReceiverExists,                                    \
     &::zeus::reimpl::kWorkshopReceiverExists, &::zeus::reimpl::kStorageCanSendGood,                                    \
     &::zeus::reimpl::kMarketFindSupply, &::zeus::reimpl::kAgoraMainOf,                                                 \
-    &::zeus::reimpl::kRouteMaskUpdate,
+    &::zeus::reimpl::kRouteMaskUpdate,                                                                                 \
+    &::zeus::reimpl::kImmigrantCartCreate,                                                                             \
+    &::zeus::reimpl::kImmigrantFamilyCreate,                                                                           \
+    &::zeus::reimpl::kHousesSendImmigrants,                                                                            \
+    &::zeus::reimpl::kHomelessCreate,                                                                                  \
+    &::zeus::reimpl::kHousesEvictOvercrowded,                                                                          \
+    &::zeus::reimpl::kHousesSpawnRandomWalkers,                                                                        \
+    &::zeus::reimpl::kVendorTakeFoodSlot,                                                                              \
+    &::zeus::reimpl::kVendorTakeGoodsSlot,                                                                             \
+    &::zeus::reimpl::kVendorTakeArmamentSlot,                                                                          \
+    &::zeus::reimpl::kVendorCreateArmsCarriers,                                                                        \
+    &::zeus::reimpl::kVendorTakeArms,                                                                                  \
+    &::zeus::reimpl::kVendorCreateGoodsCarriers,                                                                       \
+    &::zeus::reimpl::kVendorCreateArmamentCarriers,                                                                    \
+    &::zeus::reimpl::kVendorCreateFoodCarriers,                                                                        \
+    &::zeus::reimpl::kVendorTakeFood,                                                                                  \
+    &::zeus::reimpl::kVendorTakeGoods,                                                                                 \
+    &::zeus::reimpl::kVendorTakeArmament,                                                                              \
+    &::zeus::reimpl::kBibliothekeSendScholar,                                                                          \
+    &::zeus::reimpl::kObservatorySendAstronomer,                                                                       \
+    &::zeus::reimpl::kUniversitySendTrainees,                                                                          \
+    &::zeus::reimpl::kLaboratorySendInventor,                                                                          \
+    &::zeus::reimpl::kInventorsWorkshopSendTrainee,                                                                    \
+    &::zeus::reimpl::kMuseumSendCurator,                                                                               \
+    &::zeus::reimpl::kCorralSendCart,                                                                                  \
+    &::zeus::reimpl::kChariotFactorySendBuyer,                                                                         \
+    &::zeus::reimpl::kFormationHerdSpawn,                                                                              \
+    &::zeus::reimpl::kFormationUpdateAll,                                                                              \
+    &::zeus::reimpl::kHerdAnimalsBreedAndCull,                                                                         \
+    &::zeus::reimpl::kSanctuarySpawnPriest,                                                                            \
+    &::zeus::reimpl::kPriestCollectOffering,                                                                           \
+    &::zeus::reimpl::kFigureLaunchMissile,                                                                             \
+    &::zeus::reimpl::kCartTrainCreate,                                                                                 \
+    &::zeus::reimpl::kEffectShootAtBuilding,                                                                           \
+    &::zeus::reimpl::kCompanyCreateForBuilding, &::zeus::reimpl::kCompanyRemove,
 
 // They read or write a table that moves, but no number of theirs passes the game's own count: the companies' table,
 // which gets no more records, or record 0 of the figures. Each takes the table's place where it uses it, and was
@@ -150,6 +184,7 @@
 // leads. Some call functions that do reach a moved table: the game's own, whose code the move changed, or a
 // registration of the first group.
 #define ZEUS_LARGER_APART                                                                                              \
+    &::zeus::reimpl::kRandomGenerateNext,                                                                              \
     &::zeus::reimpl::kCalcGeneralDirection, &::zeus::reimpl::kCalcMissileShooterDirection,                             \
     &::zeus::reimpl::kCalcMissileDirection, &::zeus::reimpl::kDesirabilityAddRect, &::zeus::reimpl::kFigureTrailMark,  \
     &::zeus::reimpl::kBuildingPairRoadAccessTile, &::zeus::reimpl::kBuildingPairHasRoadAccess,                         \

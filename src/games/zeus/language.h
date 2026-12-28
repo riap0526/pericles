@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/lang/font_text.h"
+#include "core/lang/game_texts.h"
 #include "core/lang/glyphs.h"
 #include "core/lang/message_text.h"
 #include "core/lang/originals.h"
@@ -30,6 +31,8 @@ void AttachGlyphs();
 
 // The game's fonts as the texts in a language's own font need them (core/lang/font_text.h), for the offline tests.
 const core::lang::font_text::Game &FontGame();
+// Where the game's own texts are, for a language's files in lines (core/lang/game_texts).
+const core::lang::game_texts::Game &TextsGame();
 const core::lang::text_lines::Game &LinesGame();
 const core::lang::text_cut::Game &CutGame();
 const core::lang::message_text::Game &MessageGame();

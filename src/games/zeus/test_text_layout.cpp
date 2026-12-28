@@ -105,10 +105,10 @@ template <typename T> T &G(DWORD address)
 // ---- the image at its own address ----
 
 // Memory at 0x400000 can be taken in a new process only before its first instruction: this program starts itself again.
-int StartAgain()
+int StartAgain(const wchar_t *how)
 {
     std::wstring cmd = GetCommandLineW();
-    cmd += L" --child";
+    cmd += how;
     wchar_t path[MAX_PATH];
     GetModuleFileNameW(nullptr, path, MAX_PATH);
     STARTUPINFOW si{};
@@ -1369,9 +1369,105 @@ void DatesInTheGamesOrder()
     Check(first && drawn(kDates[0]), "a fault: this date and the next ones in the game's order");
 }
 
+// The language changed before the game has made its list of goods (all of it 0), with any number of messages behind it, and
+// lists with numbers that are no good's: nothing is read where there are no records.
+void ListsNotMade()
+{
+    zeus::side_panel::g_active = true;
+    const int noGood[] = {36, 387, 1000, 20000, 300000, -4, -5000, -300000};
+    int *const list = &G<int>(0xf9fd28);
+    int &messages = list[18];
+    Goods(16, {5, 5, 5}, true);
+    bool all = true;
+    const auto good = [&all] {
+        tl::ApplyForTest(false);
+        tl::ApplyForTest(true);
+        for (int w = 0; w < g_windowCount; ++w) {
+            all = all && tl::TheTable().Written(w);
+        }
+    };
+    for (int count : {0, 1, 15, 16, 17, 18, 1000, -5}) {
+        G<int>(0x10dfe3c) = count;
+        for (int behind : noGood) {
+            std::fill_n(list, 18, 0);
+            messages = behind;
+            good();
+        }
+    }
+    G<int>(0x10dfe3c) = 16;
+    for (int number : noGood) {
+        for (int row : {0, 7, 16, 17}) {
+            std::fill_n(list, 18, 1);
+            list[row] = number;
+            messages = 1000;
+            good();
+        }
+    }
+    Check(all, "the goods' list not made yet, or with numbers that are no good's: every window is written");
+
+    // A full list, all of one kind: the line below the last row has its room whatever is behind the list, but for a good of
+    // this kind. The records around the 36 are given the same kind: they are not looked at.
+    const int around[] = {36, -4};
+    for (int number : around) {
+        G<int>(0x1607ec4 + number * 0x60) = 5;
+    }
+    const auto places = [&](int behind) {
+        std::fill_n(list, 18, 1);
+        messages = behind;
+        tl::ApplyForTest(false);
+        tl::ApplyForTest(true);
+        const BYTE *table = G<const BYTE *>(0x517706);
+        return std::vector<BYTE>(table, table + 18 * 0x1c);
+    };
+    G<int>(0x1607ec4 + 35 * 0x60) = 5;
+    const std::vector<BYTE> none = places(1), line = places(0);
+    bool same = none != line && places(35) == none;
+    for (int number : noGood) {
+        same = same && places(number) == line;
+    }
+    Check(same, "18 rows: room for the line below the last, whatever number is behind the list");
+    for (int number : around) {
+        G<int>(0x1607ec4 + number * 0x60) = 0;
+    }
+    G<int>(0x1607ec4 + 35 * 0x60) = 0;
+    messages = 0;
+}
+
+// The image as it was, with the game's own numbers in one window.
+std::vector<BYTE> WithoutWindow(std::vector<BYTE> image, const char *name)
+{
+    int found = 0;
+    for (const Window &w : g_every) {
+        if (std::strcmp(w.name, name) != 0) {
+            continue;
+        }
+        ++found;
+        for (int i = 0; i < w.count; ++i) {
+            const Row &r = w.rows[i];
+            for (DWORD a = r.address + r.size - r.width; a < r.address + r.size; ++a) {
+                image[a - 0x401000] = g_game[a - 0x401000];
+            }
+        }
+    }
+    return found == 1 ? image : std::vector<BYTE>();
+}
+
+bool SameDrawing(const std::vector<Text> &own)
+{
+    bool same = g_drawn.size() == own.size() && !own.empty();
+    for (size_t i = 0; same && i < own.size(); ++i) {
+        same = g_drawn[i].x == own[i].x && g_drawn[i].y == own[i].y && g_drawn[i].what == own[i].what;
+        if (!same) {
+            std::printf("  %s at %d, %d; the game: %s at %d, %d\n", g_drawn[i].what.c_str(), g_drawn[i].x - kX, g_drawn[i].y,
+                        own[i].what.c_str(), own[i].x - kX, own[i].y);
+        }
+    }
+    return same;
+}
+
 void Faults()
 {
-    // Last: the lists are off for the rest of the run.
+    // Last: each part is off for the rest of the run.
     zeus::side_panel::g_active = true;
     tl::ApplyForTest(false);
     G<int>(0xf9fff8) = 1;
@@ -1379,23 +1475,67 @@ void Faults()
     g_attackers = 4;
     g_monsters = 3;
     g_letter = 6;
+    Goods(10, {5, 7, 9}, false);
     std::vector<BYTE> game = Image();
-    GamesNumbers(game);
     DrawList(0x51a5d0);
-    const std::vector<Text> own = g_drawn;
+    const std::vector<Text> gods = g_drawn;
+    DrawList(0x517f50);
+    std::vector<Text> goods = g_drawn;
+    for (Text &t : goods) {
+        t.x = t.what == "130/13" ? kX + 0x94 : t.x; // "Selling" stays above its prices: a window of its own
+    }
     tl::ApplyForTest(true);
+    std::vector<BYTE> now = WithoutWindow(Image(), "the gods");
     g_faults = 3;
     DrawList(0x51a5d0);
-    Check(tl::TheTable().RowsChanged() == 0 && tl::TableOfAll().RowsChanged() == 0 && Image() == game,
-          "a fault in the gods' list: everything is the game's again");
+    Check(Image() == now, "a fault in the gods' list: only this list is the game's again");
     DrawList(0x51a5d0);
-    bool same = g_drawn.size() == own.size();
-    for (size_t i = 0; same && i < own.size(); ++i) {
-        same = g_drawn[i].x == own[i].x && g_drawn[i].y == own[i].y && g_drawn[i].what == own[i].what;
-    }
-    Check(same, "and the next list is drawn as the game draws it");
+    Check(SameDrawing(gods), "and the next one is drawn as the game draws it");
+
+    now = WithoutWindow(now, "the goods");
+    DWORD old = 0;
+    VirtualProtect(reinterpret_cast<void *>(0xf9f000), 0x1000, PAGE_NOACCESS, &old);
     tl::ApplyForTest(true);
-    Check(Image() == game, "and stays so");
+    VirtualProtect(reinterpret_cast<void *>(0xf9f000), 0x1000, PAGE_EXECUTE_READWRITE, &old);
+    Check(Image() == now, "a fault in the goods' list when the language changes: only this list, too");
+    DrawList(0x517f50);
+    Check(SameDrawing(goods), "and it is drawn as the game draws it, \"Selling\" where it was");
+
+    now = WithoutWindow(now, "the side panel's sentences");
+    using Wrapped_fn = int(__cdecl *)(const char *, int, int, int, int, int);
+    const std::string sentence(30, 'x'); // two rows of 20 letters
+    g_faults = 1;
+    reinterpret_cast<Wrapped_fn>(const_cast<void *>(Ours(0x51855b)))(sentence.c_str(), 10, 20, 140, 14, 15);
+    Check(g_faults == 0 && Image() == now, "a fault in a sentence: only the sentences");
+
+    now = WithoutWindow(now, "the workers of the storage windows");
+    G<int>(0xffa158) = -7000000; // no building
+    using Word_fn = int(__cdecl *)(int, int, int, int, int, int);
+    reinterpret_cast<Word_fn>(const_cast<void *>(Ours(0x5b1f7a)))(69, 0, 11, 100, 14, 15);
+    G<int>(0xffa158) = 3;
+    Check(Image() == now, "a fault in a store's workers: only these");
+
+    tl::ApplyForTest(true);
+    const bool stays = Image() == now && tl::TheTable().RowsChanged() > 150;
+    GamesNumbers(game);
+    tl::ApplyForTest(false);
+    Check(stays && Image() == game, "and stays so; a language without fonts of its own has the game's");
+}
+
+// The rows' own tables cannot be read: a run of its own, for everything is off after it.
+void TablesFault()
+{
+    g_game = Image();
+    zeus::side_panel::g_active = true;
+    DWORD old = 0;
+    VirtualProtect(reinterpret_cast<void *>(0x63d000), 0x1000, PAGE_NOACCESS, &old);
+    tl::ApplyForTest(true);
+    VirtualProtect(reinterpret_cast<void *>(0x63d000), 0x1000, PAGE_EXECUTE_READWRITE, &old);
+    const bool back = Image() == g_game;
+    tl::ApplyForTest(true);
+    const bool stays = Image() == g_game;
+    tl::ApplyForTest(false);
+    Check(back && stays && Image() == g_game, "a fault in the lists' tables: everything is the game's, in every language");
 }
 
 // --rows: every number as it is for a language with fonts of its own (the longer panel), for tools.
@@ -1421,13 +1561,16 @@ int PrintRows()
 int main(int argc, char **argv)
 {
     const char *exe = nullptr;
-    bool child = false, rows = false;
+    bool child = false, rows = false, tables = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--exe") == 0 && i + 1 < argc) {
             exe = argv[++i];
         }
         else if (std::strcmp(argv[i], "--child") == 0) {
             child = true;
+        }
+        else if (std::strcmp(argv[i], "--tables") == 0) {
+            tables = true;
         }
         else if (std::strcmp(argv[i], "--rows") == 0) {
             rows = true;
@@ -1438,7 +1581,9 @@ int main(int argc, char **argv)
         return 2;
     }
     if (!child) {
-        return StartAgain();
+        const int first = rows ? 0 : StartAgain(L" --child --tables");
+        const int rest = StartAgain(L" --child");
+        return first ? first : rest;
     }
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     DeleteFileW(L"test_text_layout.log");
@@ -1454,6 +1599,11 @@ int main(int argc, char **argv)
     g_every.insert(g_every.end(), g_ofAll, g_ofAll + g_ofAllCount);
     if (rows) {
         return PrintRows();
+    }
+    if (tables) {
+        TablesFault();
+        core_log_close();
+        return g_failures ? 1 : 0;
     }
     AllRows();
     EachWindowAlone();
@@ -1492,6 +1642,7 @@ int main(int argc, char **argv)
     Sizes();
     DatesInTheGamesOrder();
     Fakes();
+    ListsNotMade();
     Faults();
     core_log_close();
     std::printf("%s (%d failure(s))\n", g_failures ? "FAILED" : "PASSED", g_failures);

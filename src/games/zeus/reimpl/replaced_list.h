@@ -66,6 +66,17 @@
 #include "games/zeus/reimpl/building/goods_receivers.h"
 #include "games/zeus/reimpl/city/industry_day.h"
 #include "games/zeus/reimpl/city/soldiers_count.h"
+#include "games/zeus/reimpl/city/random_draw.h"
+#include "games/zeus/reimpl/figure/company_making.h"
+#include "games/zeus/reimpl/figure/priest_errands.h"
+#include "games/zeus/reimpl/figure/missiles_and_trains.h"
+#include "games/zeus/reimpl/figure/herds.h"
+#include "games/zeus/reimpl/figure/school_walkers.h"
+#include "games/zeus/reimpl/figure/cart_senders.h"
+#include "games/zeus/reimpl/figure/vendor_carriers.h"
+#include "games/zeus/reimpl/figure/vendor_takes.h"
+#include "games/zeus/reimpl/figure/immigrants.h"
+#include "games/zeus/reimpl/city/houses_and_people.h"
 #include "games/zeus/reimpl/building/monument_parts.h"
 #include "games/zeus/reimpl/event/event_message_fill.h"
 #include "games/zeus/reimpl/map/map_walks.h"
@@ -304,7 +315,42 @@
         &::zeus::reimpl::kWorkshopReceiverExists, &::zeus::reimpl::kStorageCanSendGood, \
         &::zeus::reimpl::kStoragesRoomForGood, \
         &::zeus::reimpl::kMarketFindSupply, &::zeus::reimpl::kAgoraMainOf, \
-        &::zeus::reimpl::kRouteMaskUpdate, &::zeus::reimpl::kRouteMaskRebuild
+        &::zeus::reimpl::kRouteMaskUpdate, &::zeus::reimpl::kRouteMaskRebuild, \
+        &::zeus::reimpl::kImmigrantCartCreate, \
+        &::zeus::reimpl::kImmigrantFamilyCreate, \
+        &::zeus::reimpl::kHousesSendImmigrants, \
+        &::zeus::reimpl::kHomelessCreate, \
+        &::zeus::reimpl::kHousesEvictOvercrowded, \
+        &::zeus::reimpl::kHousesSpawnRandomWalkers, \
+        &::zeus::reimpl::kVendorTakeFoodSlot, \
+        &::zeus::reimpl::kVendorTakeGoodsSlot, \
+        &::zeus::reimpl::kVendorTakeArmamentSlot, \
+        &::zeus::reimpl::kVendorCreateArmsCarriers, \
+        &::zeus::reimpl::kVendorTakeArms, \
+        &::zeus::reimpl::kVendorCreateGoodsCarriers, \
+        &::zeus::reimpl::kVendorCreateArmamentCarriers, \
+        &::zeus::reimpl::kVendorCreateFoodCarriers, \
+        &::zeus::reimpl::kVendorTakeFood, \
+        &::zeus::reimpl::kVendorTakeGoods, \
+        &::zeus::reimpl::kVendorTakeArmament, \
+        &::zeus::reimpl::kBibliothekeSendScholar, \
+        &::zeus::reimpl::kObservatorySendAstronomer, \
+        &::zeus::reimpl::kUniversitySendTrainees, \
+        &::zeus::reimpl::kLaboratorySendInventor, \
+        &::zeus::reimpl::kInventorsWorkshopSendTrainee, \
+        &::zeus::reimpl::kMuseumSendCurator, \
+        &::zeus::reimpl::kCorralSendCart, \
+        &::zeus::reimpl::kChariotFactorySendBuyer, \
+        &::zeus::reimpl::kFormationHerdSpawn, \
+        &::zeus::reimpl::kFormationUpdateAll, \
+        &::zeus::reimpl::kHerdAnimalsBreedAndCull, \
+        &::zeus::reimpl::kSanctuarySpawnPriest, \
+        &::zeus::reimpl::kPriestCollectOffering, \
+        &::zeus::reimpl::kFigureLaunchMissile, \
+        &::zeus::reimpl::kCartTrainCreate, \
+        &::zeus::reimpl::kEffectShootAtBuilding, \
+        &::zeus::reimpl::kRandomGenerateNext, \
+        &::zeus::reimpl::kCompanyCreateForBuilding, &::zeus::reimpl::kCompanyRemove
 
 // The matched functions (matched/) are in this build only with ZEUS_MATCHED: ddraw.dll when the build option is on,
 // the offline comparison always.

@@ -159,16 +159,29 @@ bool Table::Write(int window, const Want &want, const char **why, const Row **wh
     return true;
 }
 
+void Table::MakeStates()
+{
+    if (!states_.empty()) {
+        return;
+    }
+    states_.resize(count_);
+    for (int w = 0; w < count_; ++w) {
+        states_[w].before.resize(windows_[w].count);
+        states_[w].now.resize(windows_[w].count);
+        states_[w].changed.resize(windows_[w].count);
+    }
+}
+
+void Table::Drop(int window)
+{
+    MakeStates();
+    PutBack(window);
+    states_[window].lost = true;
+}
+
 void Table::Set(const Want &want)
 {
-    if (states_.empty()) {
-        states_.resize(count_);
-        for (int w = 0; w < count_; ++w) {
-            states_[w].before.resize(windows_[w].count);
-            states_[w].now.resize(windows_[w].count);
-            states_[w].changed.resize(windows_[w].count);
-        }
-    }
+    MakeStates();
     for (int w = 0; w < count_; ++w) {
         PutBack(w);
     }

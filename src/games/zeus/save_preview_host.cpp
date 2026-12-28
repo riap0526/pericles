@@ -6,6 +6,7 @@
 // and 1005). The city's name is group 21. The adventure's name: save_preview::AdventureName (the game's top panel,
 // frame_top_panel 0x58ecd8, draws the stored name as it is).
 #include "games/zeus/save_preview_host.h"
+#include "games/zeus/language_names.h"
 
 #include <windows.h>
 
@@ -35,9 +36,9 @@ uint32_t Read32(uint32_t address)
 
 void PreviewWords(const co::save_preview::Preview &p, std::string *city, std::string *date, std::string *campaign)
 {
-    *city = p.cityText >= 0 ? Words(kCityGroup, p.cityText) : core::lang::FromGame(p.city);
+    *city = p.cityText >= 0 ? Words(kCityGroup, p.cityText) : zeus::language_names::CityForUs(p.city);
     *date = sh::DateText(Words(kMonthGroup, p.month), p.year, Words(kEraGroup, 0), Words(kEraGroup, 1));
-    *campaign = core::lang::FromGame(zeus::save_preview::AdventureName(*campaign));
+    *campaign = zeus::language_names::AdventureForUs(*campaign);
 }
 
 } // namespace

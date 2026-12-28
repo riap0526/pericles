@@ -613,6 +613,26 @@ void Leave(World &m, MonumentInput which)
 
 } // namespace
 
+struct PalaceMaker::Inside {
+    World m;
+    explicit Inside(Feed &f) : m(f) {}
+};
+PalaceMaker::PalaceMaker(Feed &f, bool synthetic) : in_(new Inside(f))
+{
+    static_assert(kParts == kMostParts);
+    if (synthetic) {
+        ModelObjects(f);
+    }
+}
+PalaceMaker::~PalaceMaker() { delete in_; }
+bool PalaceMaker::Room() const { return in_->m.layout != 0; }
+void PalaceMaker::Make(int first)
+{
+    Map(in_->m);
+    Palace(in_->m, first);
+}
+void PalaceMaker::Back() { in_->m.Back(); }
+
 void MonumentSynthetic(Feed &f, MonumentInput which)
 {
     World m(f);

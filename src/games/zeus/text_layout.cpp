@@ -39,6 +39,7 @@
 //   every text's place is 0x55 + the y1 of the record of its row (table 0x63da48, its end 0x63dc40 compared at 0x517ff0);
 //   the lines below row n at 0x5d + 12 n (0x517f75, 0x517fcd), before the texts: where n is a good of another kind than
 //   the next row (0x1607ec4 + 0x60 a good; also read for the headings and nothing, 0x517f87..0x517fad), but not of kind 9.
+//   There are 36 records, from 0x1607e68 (made 0 at 0x5bb490). The list is made only when it is drawn: 0 before.
 // - The gods, 0x51a5d0: y from (0xf9fff8 * 5 + 15) * 4 (0xf9fff8: the overlay buttons above) in esi, 12 more after every
 //   text; a god is its name (0x51a697) and then its state (0x51a6fa a text of group 59, 0x51a74e with a percentage), both
 //   centered in 140 pixels from sidebar_x + 0x2d; clicked by table 0x63ee08 from sidebar_x + 0x37 and the same y: 4 gods
@@ -64,7 +65,16 @@ using core::layout::Short;
 using core::layout::Table;
 using core::layout::Window;
 
-core::diag::Feature g_feature{"the lists of the side panel for the language (games/zeus/text_layout)"};
+core::diag::Feature g_feature{"the places of the windows' texts for the language (games/zeus/text_layout)"};
+
+// The parts that read the game's memory while it runs, each switched off alone.
+enum class Part { Goods, Gods, Sentences, Workers };
+core::diag::Feature g_parts[] = {
+    {"the goods in the side panel for the language (games/zeus/text_layout)"},
+    {"the gods in the side panel for the language (games/zeus/text_layout)"},
+    {"the sentences in the side panel for the language (games/zeus/text_layout)"},
+    {"the workers in a store's window (games/zeus/text_layout)"},
+};
 
 bool g_on = false;   // as asked for last
 bool g_tall = false; // the information panel is the longer one
@@ -74,16 +84,17 @@ bool Tall()
     return side_panel::Active();
 }
 
-void PutAllBack();
+void Drop(Part part);
 
-// A part of a list that reads the game's memory: after a fault the game's own code is back at once (its instructions have
-// the same places and lengths, so the function that called us goes on).
-bool Safely(void (*part)(void *), void *what)
+// After a fault the game's own code for this part is back at once (its instructions have the same places and lengths, so the
+// function that called us goes on).
+bool Safely(Part part, void (*run)(void *), void *what)
 {
-    if (core::diag::Enabled(g_feature) && core::diag::Guarded(g_feature, part, what)) {
+    core::diag::Feature &feature = g_parts[static_cast<int>(part)];
+    if (core::diag::Enabled(feature) && core::diag::Guarded(feature, run, what)) {
         return true;
     }
-    PutAllBack();
+    Drop(part);
     return false;
 }
 
@@ -152,17 +163,22 @@ constexpr int kGoodsY = 0x55;   // what the game adds to every record
 constexpr int kGoodsFirst = -4; // 81: the letters from row 78 on, where a long list needs it
 constexpr int kGoodsDown = 6;   // a shorter list so much lower, as far from the frame as the other panels' first texts
 constexpr int kLine = 3;        // a separator's height
-constexpr int kGoodsList = 0xf9fd28, kGoodsKind = 0x1607ec4, kNothing = -3, kLastKind = 9;
+constexpr int kGoodsList = 0xf9fd28, kGoodsKind = 0x1607ec4, kGoodsKinds = 36, kNothing = -3, kLastKind = 9;
 const Var<int> kGoodsCount{0x10dfe3c};
 
-// The game's rule for a line below the row (for the last of 18 it reads the int behind the list, and so does this).
+// The game's rule for a line below the row. For the last of 18 it compares with the int behind the list, which is not of the
+// list (how many messages there are, up to 1000): one without a record counts as of another kind here, not read.
 bool LineBelow(const int *list, int row)
 {
-    if (list[row] < 0) {
+    const int good = list[row], next = list[row + 1];
+    if (good < 0 || good >= kGoodsKinds) {
         return false;
     }
-    const auto kind = [](int good) { return *core::site::At<const int>(kGoodsKind + good * 0x60); };
-    return kind(list[row]) != kLastKind && kind(list[row]) != kind(list[row + 1]);
+    const auto kind = [](int of) { return *core::site::At<const int>(kGoodsKind + of * 0x60); };
+    if (kind(good) == kLastKind) {
+        return false;
+    }
+    return next < kNothing || next >= kGoodsKinds || kind(next) != kind(good);
 }
 
 // As far apart as there is room for, 14 at most, a row with a line below it so much more that the line is free.
@@ -204,7 +220,7 @@ void PlaceGoods(void *)
 void __cdecl MakeGoods()
 {
     Game<Void_fn>(kMakeGoods)();
-    Safely(&PlaceGoods, nullptr);
+    Safely(Part::Goods, &PlaceGoods, nullptr);
 }
 
 // The line below row n, which the game puts at 0x5d + 12 n: in the middle of what is free between the two rows' letters.
@@ -289,7 +305,7 @@ void PlacePair(void *p)
 Pair DrawName(const char *state, int group, int text, int y, int width, int font)
 {
     Pair pair{state, group, text, y, width, font, g_name.x, width, g_name.x, width};
-    Safely(&PlacePair, &pair);
+    Safely(Part::Gods, &PlacePair, &pair);
     Game<LangText_fn>(kLangCentered)(g_name.group, g_name.text, pair.nameX, y, pair.nameWidth, g_name.font, g_name.color);
     return pair;
 }
@@ -340,7 +356,6 @@ void PlaceAll(void *)
     Copy(g_monuments, 0x63f058);
     Copy(g_pyramids, 0x63efb0);
     Copy(g_report, 0x644c00);
-    PlaceGoods(nullptr);
     PlaceGods();
     PlaceOthers();
 }
@@ -395,7 +410,7 @@ Sentence Placed(const char *text, int x, int width, int font)
     if (width >= kSideLeast) {
         s.Resize(kSideWidth);
     }
-    Safely(&Halve, &s);
+    Safely(Part::Sentences, &Halve, &s);
     return s;
 }
 
@@ -440,7 +455,7 @@ void FewWorkers(void *few)
 int WorkersDown()
 {
     bool few = true;
-    Safely(&FewWorkers, &few);
+    Safely(Part::Workers, &FewWorkers, &few);
     return few ? kFirstDown : kAloneDown;
 }
 
@@ -994,6 +1009,25 @@ const Window kWindowsOfAll[] = {
 constexpr int kWindowOfAllCount = static_cast<int>(sizeof(kWindowsOfAll) / sizeof(kWindowsOfAll[0]));
 Table g_tableOfAll(kWindowsOfAll, kWindowOfAllCount);
 
+void Drop(core::layout::Table &table, const Window *windows, int count, const Row *rows)
+{
+    for (int w = 0; w < count; ++w) {
+        if (windows[w].rows == rows) {
+            table.Drop(w);
+        }
+    }
+}
+
+void Drop(Part part)
+{
+    switch (part) {
+    case Part::Goods: Drop(g_table, kWindows, kWindowCount, kGoodsRows); break;
+    case Part::Gods: Drop(g_table, kWindows, kWindowCount, kGodsRows); break;
+    case Part::Sentences: Drop(g_table, kWindows, kWindowCount, kSideTextRows); break;
+    case Part::Workers: Drop(g_tableOfAll, kWindowsOfAll, kWindowOfAllCount, kStoreWorkerRows); break;
+    }
+}
+
 void PutAllBack()
 {
     g_tableOfAll.Set({});
@@ -1024,6 +1058,7 @@ void Set(bool ownFonts)
         PutAllBack();
         return;
     }
+    Safely(Part::Goods, &PlaceGoods, nullptr); // from the list as it is now; made anew each time it is drawn
     const bool first = !g_on;
     g_on = true;
     g_table.Set(want);
