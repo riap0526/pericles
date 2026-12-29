@@ -24,7 +24,8 @@ The icon is a coin with the head of Pericles. A small program cut the head out o
 
 ## Translators
 
-- **Traditional and Simplified Chinese**: [Remilia-D](https://github.com/Remilia-D)
+- **Traditional Chinese**: [Remilia-D](https://github.com/Remilia-D); edited and finalized by [the author of Pericles](https://github.com/riap0526)
+- **Simplified Chinese**: [Remilia-D](https://github.com/Remilia-D)
 
 These language packs come with Pericles. The `CREDITS.txt` file in each pack says who translated it and which parts have been checked. You can also see the names in the game: Options > General > *Credits*.
 
