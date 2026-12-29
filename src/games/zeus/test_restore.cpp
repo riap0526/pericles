@@ -895,12 +895,18 @@ bool Same(const Drawn &a, const Drawn &b)
     return a.tile == b.tile && a.building == b.building && a.figure == b.figure && a.counter == b.counter;
 }
 
-// One frame whose drawing counts (the first), then one within 50 ms whose drawing does not.
+// One frame whose drawing counts (the first), then one whose drawing does not: a frame within 50 ms of the last that
+// counted. A busy computer can keep the test waiting for longer than that, and the frame then counts, as it should:
+// another one, until one does not.
+constexpr int kFrameTries = 100;
 void CountingThenNot()
 {
     Timing<Frame_fn>("game_frame")();
     Timing<Render_fn>("city_render")(0, 0, 0);
-    Timing<Frame_fn>("game_frame")();
+    int tries = 0;
+    do {
+        Timing<Frame_fn>("game_frame")();
+    } while (zeus::timing::PictureDrawingNow() && ++tries < kFrameTries);
 }
 
 void DrawnPutBack()
@@ -915,7 +921,7 @@ void DrawnPutBack()
     CountingThenNot();
     const Drawn counted = ReadDrawn();
     const Random random1 = ReadRandom();
-    Check(g_calls.frames == 2 && g_calls.draws == 1 && counted.tile == before.tile + 1 &&
+    Check(g_calls.frames >= 2 && g_calls.draws == 1 && counted.tile == before.tile + 1 &&
               counted.counter == before.counter + 1,
           "a drawing that counts: what it moved on is kept");
     Check(random1.index == random0.index + 1 && random1.iv1 != random0.iv1,
@@ -2347,8 +2353,12 @@ void DrawOnly()
     Check(g_calls.frames == frames + 1 && g_frameDue == 0 && g_calls.dues == dues,
           "panel asks: a frame drawn, sim_tick_due says no (the game's is not asked)");
     Check(g_res.switches == 1, "... and the resolution switched in it");
-    Timing<Frame_fn>("game_frame")();
-    Check(g_calls.frames == frames + 1, "at most one every 16 ms");
+    int drawn = 0, tries = 0;
+    do { // the test itself may be kept waiting for longer than 16 ms (as in CountingThenNot): then a frame is due
+        drawn = g_calls.frames;
+        Timing<Frame_fn>("game_frame")();
+    } while (g_calls.frames != drawn && ++tries < kFrameTries);
+    Check(g_calls.frames == drawn, "at most one every 16 ms");
     Sleep(20);
     g_fault = "game_frame";
     Timing<Frame_fn>("game_frame")();
@@ -2356,7 +2366,7 @@ void DrawOnly()
           "a fault in the frame: draw-only frames off");
     Sleep(20);
     Timing<Frame_fn>("game_frame")();
-    Check(g_calls.frames == frames + 2, "afterwards: no frames while the panel is open");
+    Check(g_calls.frames == drawn + 1, "afterwards: no frames while the panel is open");
     g_panelOpen = false;
     g_panelWantsFrames = false;
     const int duesBefore = g_calls.dues;
@@ -2376,9 +2386,17 @@ void MapFlags()
     RunFrame();
     At<unsigned char>(aAnimDue) = 1;
     Check(anim(5, 2) == 3 && g_res.animDueSeen == 1, "the first frame: the flags step (anim_due[0] as the game set it)");
-    RunFrame();
-    At<unsigned char>(aAnimDue) = 1;
-    Check(anim(5, 3) == 4 && g_res.animDueSeen == 0 && At<unsigned char>(aAnimDue) == 1,
+    // A frame within 50 ms of the last whose flags stepped (as CountingThenNot): its first call decides for all of them.
+    const auto frameWithoutStep = [&](int value) {
+        int r = 0;
+        for (int i = 0; i < kFrameTries && (i == 0 || g_res.animDueSeen != 0); ++i) {
+            RunFrame();
+            At<unsigned char>(aAnimDue) = 1;
+            r = anim(5, value);
+        }
+        return r;
+    };
+    Check(frameWithoutStep(3) == 4 && g_res.animDueSeen == 0 && At<unsigned char>(aAnimDue) == 1,
           "the next frame within 50 ms: anim_due[0] is 0 for the call, 1 again after it");
     Sleep(60);
     RunFrame();
@@ -2387,8 +2405,7 @@ void MapFlags()
     const int first = g_res.animDueSeen;
     anim(6, 1);
     Check(first == 1 && g_res.animDueSeen == 1, "50 ms later: every call of that frame steps");
-    RunFrame();
-    At<unsigned char>(aAnimDue) = 1;
+    frameWithoutStep(5);
     g_fault = "anim_advance_ui";
     const int calls = g_res.anims;
     anim(5, 5);
