@@ -3783,11 +3783,11 @@ void EscAndPause()
               Trimmed(g_modalText) == core::options::menu_text::kLeaveGame.english,
           "pause menu: Replay map: asked (\"Replay map\", our text); No: the pause menu again");
     // ... and when the mission cannot be replayed: one button, the reason; after it the pause menu again.
-    zeus::game_menu::SetReplayCheck([] { return core::options::replay::Answer::MissingCity(); });
+    zeus::game_menu::SetReplayCheck([] { return core::options::replay::Answer::MissingCity(zeus::options_text::kReplayMissingCity); });
     ClickPauseItem(1, 8);
     Check(zeus::game_menu::OnLoop() && zeus::game_menu::IsOpen() && g_replayCalls == 0 && g_modalButtons == 0 &&
-              Trimmed(g_modalTitle) == core::options::menu_text::kReplayCant.english &&
-              Trimmed(g_modalText) == core::options::menu_text::kReplayMissingCity.english,
+              Trimmed(g_modalTitle) == zeus::options_text::kReplayCant.english &&
+              Trimmed(g_modalText) == zeus::options_text::kReplayMissingCity.english,
           "pause menu: Replay map of a mission that cannot be replayed: the reason, the pause menu again");
     zeus::game_menu::MenuReplay();
     Check(g_replayCalls == 0 && g_modalButtons == 0, "the File menu's Replay map: the same");

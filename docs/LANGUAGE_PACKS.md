@@ -101,6 +101,8 @@ Because of the line `check = on`, Pericles checks the pack each time it loads it
 
 If the game is in a folder that programs can't write to, such as Program Files, Pericles puts these files in `Documents\My Games\Pericles\language_check`.
 
+Before you replace a file that you have already worked on, make Pericles read your files again, as described below. Pericles writes the files in the `check` folder when it reads yours, so anything that you translated after that is not in them, and you would lose it. Then read the new `report.txt`. If it lists lines that are not in the right form, or lines that were not read, those translations are not in the `check` folder either. Correct the lines in your own file and make Pericles read your files again. The files in the `check` folder never have the notes that you wrote yourself, on lines that start with `#`, so keep a copy of your notes.
+
 This is a good way to work:
 
 1. Copy `common.txt` and `game.txt` from the `check` folder to your language's folder, in place of the ones you have there.
@@ -251,6 +253,7 @@ In the sixth message, `PHRASE_independent_chimera_invades_initial_announcement`,
 You can also use whole files with the same names as the English ones: `Zeus_Text.eng`, `Zeus_MM.eng`, `Zeus_Editor_Text.eng` and `Model\Zeus eventmsg.txt`. When such a file is there, Pericles uses it and not the lines above for that part of the game. These whole files are the only ones that you don't always save as UTF-8.
 
 - Start from the files of the English edition. Pericles only uses a file that has the same groups with the same number of texts. If something doesn't match, that whole file is not used, and `report.txt` says why.
+- **`%d` and `%s`** are places where the game puts a number or a word. If an English text has any of these, your text needs the same ones in the same order. If they don't match in one text, that whole file is not used, and `report.txt` says which text is wrong.
 - If the pack has its own fonts, save the text in these files in UTF-8. Otherwise, save it in Windows-1252, not in UTF-8. (Notepad on a Western European Windows calls it ANSI.)
 - Even if your file changes the texts that always stay in English, Pericles uses the English ones. `report.txt` lists the ones your file changed.
 

@@ -513,7 +513,7 @@ void Replay()
 
 bool Said(const char *text)
 {
-    const std::string want = std::string(mt::kReplayCant.english) + "|" + text;
+    const std::string want = std::string(zeus::options_text::kReplayCant.english) + "|" + text;
     return g_messages.size() == 1 && g_messages[0] == want;
 }
 
@@ -691,12 +691,12 @@ void Starts()
     Put(std::string(kReplay) + ".svx", Ours(GameSave(Mission(2, -2990, 9841))));
     Put(std::string(kReplay) + "-old1.svx", Ours(GameSave(Mission(2, -2991, 9840))));
     Replay();
-    Check(Untouched(two) && Said(mt::kReplayMissingCity.english), "only starts of other runs of it: none is taken for it");
+    Check(Untouched(two) && Said(zeus::options_text::kReplayMissingCity.english), "only starts of other runs of it: none is taken for it");
 
     Fresh(Later(two));
     Put(kept, Ours(GameSave(three)));
     Replay();
-    Check(Untouched(two) && Said(mt::kReplayMissingCity.english), "a copy whose content is another mission's is not used");
+    Check(Untouched(two) && Said(zeus::options_text::kReplayMissingCity.english), "a copy whose content is another mission's is not used");
 }
 
 std::string g_recycled; // the last file the Recycle Bin was to take
@@ -785,7 +785,7 @@ void Unreadable()
     Fresh(Later(two));
     Put(std::string(kReplay) + "-old1.svx", bad);
     Replay();
-    Check(Untouched(two) && Said(mt::kReplayMissingCity.english), "an older one damaged (of whatever mission): not the reason");
+    Check(Untouched(two) && Said(zeus::options_text::kReplayMissingCity.english), "an older one damaged (of whatever mission): not the reason");
 
     Fresh(Later(two));
     Bytes cut = GameSave(two);
@@ -809,7 +809,7 @@ void Unreadable()
     zeus::save_svx::SetLargerForTest(false);
     Put(file, Ours(GameSave(Mission(3)), svx::kStaysLarge));
     Replay();
-    Check(Untouched(two) && Said(mt::kReplayMissingCity.english), "... of another mission: not the reason");
+    Check(Untouched(two) && Said(zeus::options_text::kReplayMissingCity.english), "... of another mission: not the reason");
 
     Fresh(Later(two));
     zeus::save_svx::SetReadsForTest(false);
@@ -930,11 +930,11 @@ void Colonies()
         Fresh(Later(colony));
         Put("parent.dat", GameSave(h));
         Replay();
-        Check(Untouched(colony) && Said(mt::kReplayMissingCity.english), k.what);
+        Check(Untouched(colony) && Said(zeus::options_text::kReplayMissingCity.english), k.what);
     }
     Fresh(Later(colony));
     Replay();
-    Check(Untouched(colony) && Said(mt::kReplayMissingCity.english), "no home city's file");
+    Check(Untouched(colony) && Said(zeus::options_text::kReplayMissingCity.english), "no home city's file");
 
     Fresh(Later(colony));
     Bytes bad = Ours(GameSave(home));
@@ -949,7 +949,7 @@ void Colonies()
     Put("save\\Someone\\alone.svx", Ours(GameSave(Later(colony))));
     Load("save\\Someone\\alone.svx");
     Replay();
-    Check(g_briefings == 0 && Said(mt::kReplayMissingCity.english), "the file there is not this colony's (its save had none)");
+    Check(g_briefings == 0 && Said(zeus::options_text::kReplayMissingCity.english), "the file there is not this colony's (its save had none)");
 
     Fresh(Later(colony));
     Put("parent.dat", GameSave(home));
@@ -1117,7 +1117,7 @@ void Menu()
     Check(available() && g_availables == 0, "a lost mission: the button is always there");
     *At<unsigned char>(aScreen) = 0x33;
     button();
-    Check(g_fades == 0 && g_replays == 0 && Said(mt::kReplayMissingCity.english) && *At<unsigned char>(aScreen) == 0x33,
+    Check(g_fades == 0 && g_replays == 0 && Said(zeus::options_text::kReplayMissingCity.english) && *At<unsigned char>(aScreen) == 0x33,
           "... pressed when it cannot be: the music goes on, says why");
     Put(std::string(kReplay) + ".svx", Ours(GameSave(two)));
     g_messages.clear();
@@ -1132,7 +1132,7 @@ void Menu()
     Replay();
     SetEnvironmentVariableA("IMPRESSIONS_REPLAY_BOX", nullptr);
     g_automatic = false;
-    Check(Said(mt::kReplayMissingCity.english), "... unless it asks for one");
+    Check(Said(zeus::options_text::kReplayMissingCity.english), "... unless it asks for one");
 
     Fresh(two);
     g_menuAvailable = false;

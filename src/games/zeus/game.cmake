@@ -1506,7 +1506,7 @@ macro(game_add_tests)
     # games/zeus/replay, mission_start and adventure_files' missions: every kind of game, the start looked for in both
     # save formats, a colony's home city, what is missing said, faults (no game, no DLL).
     add_executable(test_replay src/games/zeus/test_replay.cpp
-        src/games/zeus/replay.cpp src/games/zeus/mission_start.cpp src/games/zeus/before_read.cpp
+        src/games/zeus/replay.cpp src/games/zeus/options_text.cpp src/core/options/option_text.cpp src/games/zeus/mission_start.cpp src/games/zeus/before_read.cpp
         src/games/zeus/adventure_files.cpp src/games/zeus/autosave.cpp src/games/zeus/save_svx.cpp
         src/core/options/replay.cpp src/core/options/menu_text.cpp src/core/options/save_files.cpp src/core/ui/notice_text.cpp
         src/core/save/mission_start.cpp src/core/save/svx.cpp src/core/save/svx_files.cpp src/core/save/replace.cpp src/core/save/autosave.cpp

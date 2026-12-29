@@ -12,6 +12,9 @@ void Register();
 
 extern const core::lang::Str kOptionsTitle;
 
+// Replay map when the episode cannot be started again: the box's title, and its line when the city it starts with is missing.
+extern const core::lang::Str kReplayCant, kReplayMissingCity;
+
 // The message box when a custom adventure cannot be started: its title and the two texts ({0}: the adventure's name).
 extern const core::lang::Str kAdventureCantStart, kAdventureMissing;
 

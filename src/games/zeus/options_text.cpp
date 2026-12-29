@@ -44,6 +44,13 @@ CHOICES(kSidePanel,
                      "panel, in a box shared with the messages (Tab switches them).", "Pericles"},
         {"original", "Zeus's own side panel.", "Original"});
 
+CHOICES(kAutosaveInterval,
+        {"1", "Every month."},
+        {"2", "Every 2 months."},
+        {"3", "Every 3 months."},
+        {"6", "Twice a year, in the same months as the original game."},
+        {"12", "Once a year."});
+
 CHOICES(kColorblind,
         {"off", "Green: you can build here. Red: you can't build here.", "Off"},
         {"on", "Blue: you can build here. Dark gray: you can't build here.", "On"});
@@ -71,6 +78,14 @@ const Text kTexts[] = {
     {"audio", "nature_sounds", "Sounds like wind and bells play in the city now and then. Each one fades in, moves "
                                "around you and fades out. The Ambient sounds slider also sets their volume.",
      nullptr, 0},
+    // The shared texts, but Zeus's adventures have episodes, not missions.
+    {"gameplay", "autosave_interval", "How often the game saves your city by itself, while the game's own Autosave "
+                                      "option is on. The save at the start of an episode is not changed.",
+     kAutosaveInterval, N(kAutosaveInterval)},
+    {"game", "difficulty", "How hard the game is. A change takes effect at once. The episode's result counts the "
+                           "lowest difficulty you played it at: once you lower it, raising it again later does not "
+                           "change that.",
+     nullptr, 0, false, "Difficulty"},
 };
 
 const Str kGameKeyUses{"hotkeys.game_key_uses", "The game also uses this key; it no longer reaches the game."};
@@ -82,6 +97,10 @@ const Str kGameKeyReacts{"hotkeys.game_key_reacts", "The game also reacts to thi
 } // namespace
 
 const Str kOptionsTitle{"options.title", "Pericles options"};
+
+const Str kReplayCant{"menu.replay_cant", "Can't replay this episode"};
+const Str kReplayMissingCity{"menu.replay_missing_city",
+    "This episode starts with your city from an earlier episode, but its save is missing."};
 
 const Str kAdventureCantStart{"menu.adventure_cant_start", "Can't start this adventure"};
 const Str kAdventureMissing{"menu.adventure_missing", "The file \"{0}.pak\" is missing from the Adventures folder."};

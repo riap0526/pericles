@@ -267,6 +267,9 @@ constexpr core::lang::originals::NameText kNames[] = {{9, 0},  {9, 5},   {9, 7},
 // box; when something is typed there, the box is stored in the map (0x5c2d78, 0x5c2e15, 0x5c2f64). A new map gets texts 37 and
 // 38 of group 44 as its description (0x51d04e, 0x51d07f).
 constexpr core::lang::originals::NameText kEditorNames[] = {{21, -1}, {331, -1}, {139, -1}, {196, -1}, {44, 37}, {44, 38}};
+constexpr core::lang::game_texts::SameTexts kSame[] = {
+#include "games/zeus/same_texts.inc"
+};
 // lang_load reads the text file's start (0x1c bytes) and index (0x1f40) into one place, the messages' index into another,
 // and the texts into two buffers it allocates. An event message's title or reason goes into 200 bytes (0x4f2e26, 0x4f2e5b,
 // 0x5228f9), the others into 1000 (0x4f2df1).
@@ -274,7 +277,8 @@ constexpr core::lang::game_texts::Game kTextsGame{
     0xf29f64, 0xf27f30, 0xf29f68, 0xf13c98, kNames, static_cast<int>(std::size(kNames)), 19, 99, 199, 999,
     {kWrong, static_cast<int>(std::size(kWrong))}, {kWrongTexts, static_cast<int>(std::size(kWrongTexts))},
     {kWrongPages, static_cast<int>(std::size(kWrongPages))}, {kWrongAdventures, static_cast<int>(std::size(kWrongAdventures))},
-    "Zeus_Editor_Text.eng", kEditorNames, static_cast<int>(std::size(kEditorNames)), &kTextRooms};
+    "Zeus_Editor_Text.eng", kEditorNames, static_cast<int>(std::size(kEditorNames)), &kTextRooms,
+    kSame, static_cast<int>(std::size(kSame))};
 
 } // namespace
 

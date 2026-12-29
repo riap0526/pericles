@@ -1,4 +1,5 @@
 #include "games/zeus/game_menu.h"
+#include "games/zeus/options_text.h"
 
 #include "core/diag/guard.h"
 #include "core/display/virtual_display.h"
@@ -379,7 +380,7 @@ core::options::replay::ReplayGame::Check_fn g_replayCheck = nullptr;
 void Replay(bool fromPause)
 {
     core::options::replay::Ask(
-        core::options::replay::ReplayGame("game menu", g_replayCheck, &OkBox,
+        core::options::replay::ReplayGame("game menu", options_text::kReplayCant, g_replayCheck, &OkBox,
                                           [] { return Confirm(Tr(mt::kMenuReplayMap), Tr(mt::kLeaveGame)); }, &ReplayNow),
         fromPause);
 }

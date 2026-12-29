@@ -17,6 +17,7 @@
 #include "games/zeus/before_read.h"
 #include "games/zeus/game_menu.h"
 #include "games/zeus/mission_start.h"
+#include "games/zeus/options_text.h"
 #include "games/zeus/save_svx.h"
 
 #include <cstdio>
@@ -250,7 +251,7 @@ void Decide(Plan *p)
             Cannot(p, Answer::Other(refusal ? *refusal : *homeRefusal));
         }
         else if (inFile) {
-            Cannot(p, Answer::MissingCity());
+            Cannot(p, Answer::MissingCity(options_text::kReplayMissingCity));
         }
         else if (pak.state == af::State::Missing) {
             Cannot(p, Answer::MissingFile(p->mission.adventure + ".pak", "Adventures"));
@@ -260,7 +261,7 @@ void Decide(Plan *p)
         }
         return;
     }
-    Cannot(p, refusal ? Answer::Other(*refusal) : Answer::MissingCity());
+    Cannot(p, refusal ? Answer::Other(*refusal) : Answer::MissingCity(options_text::kReplayMissingCity));
 }
 
 void DecideBody(void *p)
@@ -276,7 +277,7 @@ struct Say {
 
 void SayNow(void *p)
 {
-    game_menu::ShowMessage(core::lang::Tr(core::options::menu_text::kReplayCant), static_cast<Say *>(p)->text);
+    game_menu::ShowMessage(core::lang::Tr(options_text::kReplayCant), static_cast<Say *>(p)->text);
 }
 
 // An automatic run has nobody to close the box: only the log, unless it asks for the box (to take its picture).

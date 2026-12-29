@@ -252,23 +252,17 @@ bool Frame(core::options::options_host::GameFrame *out)
 
 void __cdecl Load_detour()
 {
-    if (!sh::Open(co::SaveMode::Load)) {
-        Original(o_Load, kLoad)();
-    }
+    sh::OpenOr(co::SaveMode::Load, Original(o_Load, kLoad));
 }
 
 void __cdecl Save_detour()
 {
-    if (!sh::Open(co::SaveMode::Save)) {
-        Original(o_Save, kSave)();
-    }
+    sh::OpenOr(co::SaveMode::Save, Original(o_Save, kSave));
 }
 
 void __cdecl Delete_detour()
 {
-    if (!sh::Open(co::SaveMode::Delete)) {
-        Original(o_Delete, kDelete)();
-    }
+    sh::OpenOr(co::SaveMode::Delete, Original(o_Delete, kDelete));
 }
 
 int g_fileMenu = -1; // FileMenuMatches: -1 not checked yet (checked before the hooks change the first bytes)
