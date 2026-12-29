@@ -82,6 +82,10 @@ const Site kWarningShow{"city_warning_show", 0x5231e0, {0xa0, 0xc9, 0xa7, 0xf2, 
 constexpr int kGameSaved = 7;
 const Var<char> kWarnings{0xf2a7c9};      // the Warnings switch: city_warning_show shows nothing while it is 0
 const Var<int> kMission{0x902f78};        // mission_number: a colony from 11 on (save_game_write 0x50e431)
+// The mission chosen, from 0 (the colonies 10 to 13), and its adventure's name: set before the briefing, when the city in
+// memory and its mission_number are still the last mission's (0x420dfe sets that after the parent city was read).
+const Var<signed char> kChosenMission{0xf2a7b0};
+constexpr DWORD kAdventure = 0xf2a992;
 // file_dialog_confirm's call of save_game_write (the player's save) returns to 0x401a7a; parent.dat (0x5eb97c) is
 // written at 0x52d2db and 0x52d4a0. Every other caller writes a fixed name (autosaves, last.sav).
 // mission_won_finish 0x52d2b0, a colony won: it reads the parent city (0x52d39f), does not look at what the load
@@ -124,6 +128,13 @@ bool g_parentStale = false;
 // The city in memory is not the parent city although the game takes it for that: the colony is still there because the
 // parent city was not read. It is not written as the parent city.
 bool g_notParent = false;
+// The city in memory should be the parent city and could not be written: of this adventure and mission.
+struct UnsavedHome {
+    bool is = false;
+    std::string adventure;
+    int mission = 0;
+};
+UnsavedHome g_unsavedHome;
 bool g_recordsFault = false; // a fault while the extra records of the city being read went in
 
 // What the next pass of 0x50e66f puts into the tables.
@@ -345,11 +356,11 @@ bool Sound(const std::vector<unsigned char> &d)
             (BlocksEnd(d.data(), d.size(), &end, &why) && end == d.size()));
 }
 
-Condition ConditionOf(const std::string &file)
+Condition ConditionOf(const std::string &file, rp::Patience *patience = nullptr)
 {
     std::vector<unsigned char> d;
     std::string why;
-    if (!rp::ReadAll(file, kMostFile, &d, &why)) {
+    if (!rp::ReadAll(file, kMostFile, &d, &why, patience)) {
         return Condition::Unknown;
     }
     return Sound(d) ? Condition::Good : Condition::Damaged;
@@ -369,10 +380,10 @@ std::string BackupOf(const std::string &file)
 
 // Before a parent city's file is replaced. A good one: *backup, the one who replaces it makes the .bak and does not go on
 // without. Any other is copied here; when that fails, a damaged one is not worth keeping the new one out. False: it
-// cannot be read, so it may be good, and there is no copy of it.
-bool KeepBefore(const std::string &file, bool *backup, std::string *why)
+// cannot be read, so it may be good, and there is no copy of it. patience: as for ReadAll.
+bool KeepBefore(const std::string &file, bool *backup, std::string *why, rp::Patience *patience)
 {
-    const Condition was = rp::Exists(file) ? ConditionOf(file) : Condition::Good;
+    const Condition was = rp::Exists(file) ? ConditionOf(file, patience) : Condition::Good;
     *backup = was == Condition::Good;
     if (*backup) {
         return true;
@@ -458,22 +469,37 @@ sh::Exportable ExportFrom(const unsigned char *data, size_t size, std::vector<un
 
 // --- writing
 
-// The parent city could not be written, and it is the city in memory: saved under a name of its own it is not lost.
-void ParentNotSaved()
-{
-    notice::Post(notice::kParentNotSaved, true);
-    notice::Post(notice::kParentStayHere, true);
-}
-
-// A save that was not written.
+// A save that was not written. Of the parent city nothing is said yet: it is written again before the next mission begins
+// (SaveHomeAgain), and what the player can do depends on that mission (ParentNotRead).
 void NotSaved(const char *path)
 {
-    if (IsParent(path)) {
-        ParentNotSaved();
-    }
-    else {
+    if (!IsParent(path)) {
         notice::Post(notice::kGameNotSaved, true);
     }
+}
+
+// No try can save the city in memory before the game is started again.
+bool SavesNothing()
+{
+    return !g_writable || (!core::diag::Enabled(g_feature) && g_larger &&
+                           zeus::larger_tables::Ever() != zeus::larger_tables::Fit::Fits);
+}
+
+// The parent city could not be written and the next mission has begun (shown in the city). A colony: the game clears the
+// city in memory next, only an earlier save has it. Else it is the city in memory: saved under a name of its own it is not
+// lost, if anything can be saved.
+void ParentNotSaved()
+{
+    if (ColonyIsNext()) {
+        notice::Post(notice::kParentNotRead, true);
+        return;
+    }
+    if (SavesNothing()) {
+        notice::Post(notice::kGameNotSaved, true);
+        return;
+    }
+    notice::Post(notice::kParentNotSaved, true);
+    notice::Post(notice::kParentStayHere, true);
 }
 
 // The game's writer frees the paths of its 232 routes before it opens the file (0x50e340) and makes them again at its end
@@ -535,7 +561,8 @@ bool WriteSteps(WriteArgs *a)
     const bool parentFile = IsParent(a->path);
     const std::string target = OurName(a->path);
     const std::string part = target + ".part";
-    DeleteFileA(part.c_str());
+    rp::Patience patience; // of this save, all its steps together
+    rp::ClearAway(part, &patience);
 
     // Each step's time, for the log (what a save costs beside the game's own writing of its blocks).
     double ms[5] = {}; // the game's blocks, reading them, checking and packing, building the file, the other file
@@ -555,7 +582,8 @@ bool WriteSteps(WriteArgs *a)
     lap(&ms[0]);
     std::vector<unsigned char> blocks;
     std::string why;
-    const bool read = wrote == 0 && !rp::Failing(rp::Step::Part) && rp::ReadAll(part, kMostFile, &blocks, &why);
+    const bool read = wrote == 0 && !rp::Failing(rp::Step::Part) &&
+                      rp::ReadAll(part, kMostFile, &blocks, &why, &patience);
     DeleteFileA(part.c_str());
     lap(&ms[1]);
     if (wrote != 0) {
@@ -607,7 +635,7 @@ bool WriteSteps(WriteArgs *a)
     }
     else if (TakesParent(a->parent)) {
         std::vector<unsigned char> parent;
-        if (!rp::ReadAll(from, kMostFile, &parent, &why)) {
+        if (!rp::ReadAll(from, kMostFile, &parent, &why, &patience)) {
             return WriteFail(a, "parent city: " + why);
         }
         sections.push_back(svx::Pack(svx::Kind::Parent, 0, 0, 0, parent.data(), parent.size(), nullptr));
@@ -618,7 +646,8 @@ bool WriteSteps(WriteArgs *a)
     lap(&ms[3]);
     rp::Times wt;
     bool backup = false;
-    if ((parentFile && !KeepBefore(target, &backup, &why)) || !rp::Write(target, file, backup, &why, &wt)) {
+    if ((parentFile && !KeepBefore(target, &backup, &why, &patience)) ||
+        !rp::Write(target, file, backup, &why, &wt, &patience)) {
         return WriteFail(a, why);
     }
     a->placed = true;
@@ -972,7 +1001,8 @@ int Load(const char *path, int parent)
         }
     }
     std::string why;
-    if (!rp::Write(part, blocks, false, &why)) {
+    rp::Patience patience;
+    if (!rp::Write(part, blocks, false, &why, nullptr, &patience)) {
         a.refusal = Refusal::DiskFull;
         a.why = "cannot write " + part + ": " + why;
         return Refused(a);
@@ -983,8 +1013,8 @@ int Load(const char *path, int parent)
     if ((parent & 0xff) != 0 && a.hasParent) {
         const std::string target = OurParentFile();
         bool backup = false;
-        const bool readable = KeepBefore(target, &backup, &why);
-        if (!readable || !rp::Write(target, a.parent, backup, &why)) {
+        const bool readable = KeepBefore(target, &backup, &why, &patience);
+        if (!readable || !rp::Write(target, a.parent, backup, &why, nullptr, &patience)) {
             DeleteFileA(part.c_str());
             g_pending = Pending{};
             a.refusal = readable ? Refusal::DiskFull : Refusal::InUse;
@@ -1022,6 +1052,7 @@ int __cdecl SaveLoad_detour(const char *path, int parent)
 {
     g_holding = false; // also what a read that ended in an error left
     if (!path || !IsParent(path)) {
+        ForgetHome();
         const bool start = path == At<char>(kStartFile);
         g_holding = std::exchange(g_holdNext, false) || start;
         if (start) {
@@ -1121,6 +1152,7 @@ void AdventureFinalBody(void *)
 void __cdecl AdventureFinal_detour()
 {
     Original(o_AdventureFinal, kAdventureFinal)();
+    ForgetHome(); // no mission follows; the same adventure may be started again
     // The game looked for "*.sav" only; a player whose saves are all ours has saves too. Also while our reader is off: the
     // load window then says why they are not read.
     if (g_loads && core::diag::Enabled(g_menuFeature)) {
@@ -1156,32 +1188,32 @@ BOOL __stdcall RemoveFolder_also_ours(const char *folder)
 int GameParentSave()
 {
     const std::string part = std::string(kParentFile) + ".part";
-    DeleteFileA(part.c_str());
+    rp::Patience patience;
+    rp::ClearAway(part, &patience);
     const int written = GameWrite(part.c_str(), 0);
     std::string why = "the game could not write " + part;
     std::vector<unsigned char> bytes;
     size_t end = 0;
-    bool ok = written == 0 && rp::ReadAll(part, kMostFile, &bytes, &why) &&
+    bool ok = written == 0 && rp::ReadAll(part, kMostFile, &bytes, &why, &patience) &&
               BlocksEnd(bytes.data(), bytes.size(), &end, &why);
     if (ok && end != bytes.size()) {
         why = "the game's blocks do not end with the file";
         ok = false;
     }
     bool backup = false;
-    ok = ok && KeepBefore(kParentFile, &backup, &why);
-    if (ok && backup && rp::Exists(kParentFile) &&
-        !CopyFileA(kParentFile, (std::string(kParentFile) + ".bak").c_str(), FALSE)) {
-        why = "parent.dat.bak cannot be made";
-        ok = false;
+    ok = ok && KeepBefore(kParentFile, &backup, &why, &patience);
+    if (ok && backup && rp::Exists(kParentFile)) {
+        ok = rp::KeepCopy(kParentFile, &patience, &why);
     }
-    if (ok && !MoveFileExA(part.c_str(), kParentFile, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        why = "it cannot take its place";
+    if (ok && !patience.Try([&] {
+            return MoveFileExA(part.c_str(), kParentFile, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+        })) {
+        why = "it cannot take its place (error " + std::to_string(GetLastError()) + ")";
         ok = false;
     }
     if (!ok) {
         DeleteFileA(part.c_str());
         core_log("larger saves: the parent city was not saved by the game: %s; the one there was stays", why.c_str());
-        ParentNotSaved();
         return 1;
     }
     RetireParent(OurParentFile(), kParentFile);
@@ -1225,12 +1257,19 @@ int GameSave(const char *path, int parent, zeus::larger_tables::Fit ever)
     return 1;
 }
 
+std::string AdventureName()
+{
+    constexpr size_t kRoom = 260;
+    const char *name = At<char>(kAdventure);
+    return std::string(name, strnlen(name, kRoom));
+}
+
 int SaveAny(const char *path, int parent, DWORD caller)
 {
     if (!g_writable) {
         core_log("larger tables: \"%s\" was not saved: a hook the larger tables need is missing in this run",
                  path ? path : "");
-        notice::Post(notice::kGameNotSaved, true);
+        NotSaved(path ? path : "");
         return 1;
     }
     const zeus::larger_tables::Fit ever = g_larger ? zeus::larger_tables::Ever() : zeus::larger_tables::Fit::Fits;
@@ -1256,9 +1295,13 @@ int Save(const char *path, int parent, DWORD caller)
         return 1;
     }
     const int r = SaveAny(path, parent, caller);
+    ForgetHome();
     if (r != 0) {
         g_parentStale = true; // the file there is of an earlier mission or another adventure
         g_notParent = false;
+        g_unsavedHome.is = true;
+        g_unsavedHome.adventure = AdventureName();
+        g_unsavedHome.mission = *kMission;
     }
     return r;
 }
@@ -1414,6 +1457,28 @@ bool ParentIsOurs()
 bool TakesParent(int parent)
 {
     return (parent & 0xff) != 0 && Colony();
+}
+
+HomeCity SaveHomeAgain()
+{
+    if (!g_unsavedHome.is || g_unsavedHome.mission != *kMission || g_unsavedHome.adventure != AdventureName()) {
+        return HomeCity::Safe;
+    }
+    core_log("larger saves: the parent city was not saved when its mission was won: written again before the next one");
+    if (Save(kParentFile, 0, 0) == 0) {
+        return HomeCity::Safe;
+    }
+    return SavesNothing() ? HomeCity::NeedsRestart : HomeCity::NotSaved;
+}
+
+void ForgetHome()
+{
+    g_unsavedHome = UnsavedHome{};
+}
+
+bool ColonyIsNext()
+{
+    return *kChosenMission >= 10;
 }
 
 int Write(const char *path, int parent, DWORD caller, SaveWrite_fn game, bool stays)

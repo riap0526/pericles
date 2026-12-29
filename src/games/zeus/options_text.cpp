@@ -104,6 +104,14 @@ const Str kReplayMissingCity{"menu.replay_missing_city",
 
 const Str kAdventureCantStart{"menu.adventure_cant_start", "Can't start this adventure"};
 const Str kAdventureMissing{"menu.adventure_missing", "The file \"{0}.pak\" is missing from the Adventures folder."};
+const Str kEpisodeCant{"menu.episode_cant", "Can't start this episode"};
+const Str kHomeCityNotKeptTitle{"menu.home_city_not_kept_title", "Couldn't save this city for a later episode"};
+const Str kHomeCityNotSaved{"menu.home_city_not_saved",
+    "Your home city couldn't be saved. Make sure the disk has free space, then try again."};
+const Str kHomeCityStillNotSaved{"menu.home_city_still_not_saved",
+    "Your city still isn't saved. Try again, or restart the game and load an earlier save."};
+const Str kHomeCityNeedsRestart{"menu.home_city_needs_restart",
+    "Saving won't work until you restart the game. Then load an earlier save."};
 
 const Str kAresFightsInvaders{"sanctuary.ares_defends", "Ares himself will hunt down enemy soldiers in your city."};
 

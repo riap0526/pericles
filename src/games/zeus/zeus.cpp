@@ -22,6 +22,7 @@
 #include "games/zeus/diag.h"
 #include "games/zeus/display_options.h"
 #include "games/zeus/fullscreen.h"
+#include "games/zeus/home_city.h"
 #include "games/zeus/intro.h"
 #include "games/zeus/keys.h"
 #include "games/zeus/language.h"
@@ -266,6 +267,7 @@ extern "C" void zeus_attach(void)
     zeus::box_close::Attach(); // the window closed while a message box is open (after game_menu checked the box)
     zeus::custom_adventures::Attach(); // custom adventures' files, list and messages (the game menu's message box)
     zeus::replay::Attach();      // Replay map: the mission of the city in memory (the game menu's message box)
+    zeus::home_city::Attach();   // a won city that was not saved: again before the next mission (the same box)
     zeus::save_window::Attach(); // our Load / Save / Delete window (the game menu's painter and input)
     zeus::save_preview_host::Attach(); // its preview of the selected save
     zeus::keys::Attach();

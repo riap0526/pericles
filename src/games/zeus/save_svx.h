@@ -19,8 +19,8 @@
 //   format under the same name goes: a name the game writes by itself (autosaves) is deleted, or stays while there is no
 //   copy of it (core/save/autosave); a name the player gave is moved into the Recycle Bin (kept on a drive without one).
 // - The parent city of an adventure (the game's parent.dat, in the game's folder) is written as parent.svc, a name the
-//   original game never looks for; the one it replaces is kept as parent.svc.bak (a damaged one as parent.svc.bad when
-//   the .bak there is good, which stays).
+//   original game never looks for; the one it replaces is kept as parent.svc.bak (as parent.svc.bad when
+//   another program has the .bak, and a damaged one when the .bak there is good, which stays).
 // - Any failure: the file that was there stays, the player is told, the function returns what the game returns when it
 //   cannot open the file. A failure is never followed by the game's own (truncating) save.
 //
@@ -96,6 +96,16 @@ bool TakesParent(int parent);
 // save_game_write; caller: the return address in the game; stays: the city has or had more than the game's counts
 // (marked in the file: it is never exported, and the game's own counts do not read it).
 int Write(const char *path, int parent, DWORD caller, SaveWrite_fn game, bool stays);
+
+// A mission was won and its city could not be written as the parent city (no notice of ours then: the screens after it show
+// none). SaveHomeAgain, before the next mission begins, writes it once more when it is still the city in memory.
+// Safe: written now, or there was nothing to write; NeedsRestart: this city cannot be saved before the game is started again.
+enum class HomeCity { Safe, NotSaved, NeedsRestart };
+HomeCity SaveHomeAgain();
+// The next mission has begun: the city in memory may be another one.
+void ForgetHome();
+// On a mission's briefing, and until the mission has begun: whether it is a colony.
+bool ColonyIsNext();
 
 // The save window's choice: the next load of this name reads this file (with its extension) and not the newer of the
 // two. Used once.

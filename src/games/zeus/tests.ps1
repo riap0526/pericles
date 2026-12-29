@@ -25,6 +25,9 @@
 #   test_replay games/zeus/replay and mission_start: Replay map in every kind of game, the start found in both save
 #               formats and among the older ones, a colony's home city, what is missing said, the start kept, faults
 #               (no DLL)
+#   test_home_city games/zeus/home_city: a won city that was not saved is written again before the next mission begins;
+#               when that fails, a colony does not begin and the box says why, any other mission does; no box, other
+#               bytes, a fault: as in the game (no DLL)
 #   test_save_preview games/zeus/save_preview: a save's preview read from the file alone (a save made with the same
 #               PKWARE DCL code read back; cut short, other versions, sizes and lengths refused) (no DLL)
 #   test_restore the failure fallbacks of the game layer: real detours on a copy of the game's address range with
@@ -235,6 +238,7 @@ Run 'test_custom_adventures' 'emulated' @()
 Run 'test_language_names' 'emulated' @()
 Run 'test_player_names' 'emulated' @()
 Run 'test_replay' 'emulated' @()
+Run 'test_home_city' 'emulated' @()
 Run 'test_save_preview' 'emulated' @()
 # Its sidebar_stone scenario reads the player's own Zeus_Interface pack (run_tests.ps1 -GamePath).
 $stonePack = if ($GamePath) { Join-Path $GamePath 'DATA\Zeus_Interface.sg3' } else { '' }

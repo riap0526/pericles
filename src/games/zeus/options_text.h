@@ -18,6 +18,12 @@ extern const core::lang::Str kReplayCant, kReplayMissingCity;
 // The message box when a custom adventure cannot be started: its title and the two texts ({0}: the adventure's name).
 extern const core::lang::Str kAdventureCantStart, kAdventureMissing;
 
+// The message box when a won city could not be saved and the colony after it would clear it from memory
+// (games/zeus/home_city); its title is one of the first two. The game's box has one line and does not wrap: the first
+// time, and each time after it. NeedsRestart: nothing can be saved in this run (also before another mission of that city).
+extern const core::lang::Str kEpisodeCant, kHomeCityNotKeptTitle, kHomeCityNotSaved, kHomeCityStillNotSaved,
+    kHomeCityNeedsRestart;
+
 // One sentence for the window of Ares's sanctuary while ares_defends is on (games/zeus/ares_sanctuary_text). It stands
 // between the game's own sentences about him, so it is written as they are.
 extern const core::lang::Str kAresFightsInvaders;

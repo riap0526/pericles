@@ -142,6 +142,7 @@ set(GAME_SOURCES
     src/games/zeus/mission_start.cpp
     src/games/zeus/replay.cpp
     src/games/zeus/before_read.cpp
+    src/games/zeus/home_city.cpp
     src/games/zeus/keys.cpp
     src/games/zeus/language.cpp
     src/games/zeus/language_texts.cpp
@@ -1516,6 +1517,14 @@ macro(game_add_tests)
     target_compile_options(test_replay PRIVATE -fno-exceptions)
     target_link_options(test_replay PRIVATE -static)
     target_link_libraries(test_replay PRIVATE minhook julius_zip)
+    # games/zeus/home_city: a won city that was not saved, before the next mission begins (no game, no DLL).
+    add_executable(test_home_city src/games/zeus/test_home_city.cpp src/games/zeus/home_city.cpp
+        src/core/options/menu_text.cpp src/core/diag/guard.cpp src/core/log.cpp src/core/hook/hook.cpp
+        src/core/platform/files.cpp src/core/game.cpp)
+    target_include_directories(test_home_city PRIVATE src)
+    target_compile_options(test_home_city PRIVATE -fno-exceptions)
+    target_link_options(test_home_city PRIVATE -static)
+    target_link_libraries(test_home_city PRIVATE language_texts minhook)
     # games/zeus/save_preview: a save's preview read from the file (a save made with the same PKWARE DCL code; cut
     # short, wrong versions and lengths refused) (no game, no DLL). --dump writes real saves' previews as text.
     add_executable(test_save_preview src/games/zeus/test_save_preview.cpp src/games/zeus/save_preview.cpp

@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -35,6 +36,7 @@ void (*g_check)(bool, const char *);
 
 const Var<char> kWarnings{0xf2a7c9};
 const Var<char> kAnySaves{0xf0e5c9}, kPlayer{0xf2a77c};
+const Var<signed char> kChosenMission{0xf2a7b0};
 const Var<int> kMission{0x902f78}, kHighestFigure{0xdbb83c}, kHighestBuildingEver{0x91ebf4};
 const char kDir[] = "test_save_svx_tmp\\";
 const char kMark[] = "PERICLES";
@@ -86,7 +88,8 @@ std::vector<unsigned char> Get(const std::string &path)
 {
     std::vector<unsigned char> v;
     std::string why;
-    rp::ReadAll(path, 1 << 28, &v, &why);
+    rp::Patience patience; // a virus scanner may look at a file just written
+    rp::ReadAll(path, 1 << 28, &v, &why, &patience);
     return v;
 }
 
@@ -529,6 +532,30 @@ void OtherNames(Game2_fn save, Game2_fn load)
     Told();
 }
 
+// Another program that has a file open for so long.
+class HeldFor {
+public:
+    HeldFor(const std::string &path, DWORD share, int ms)
+        : h_(CreateFileA(path.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING, 0, nullptr)), t_([this, ms] {
+              for (const ULONGLONG end = GetTickCount64() + ms; GetTickCount64() < end && !done_;) {
+                  Sleep(10);
+              }
+              CloseHandle(h_);
+          })
+    {
+    }
+    ~HeldFor()
+    {
+        done_ = true;
+        t_.join();
+    }
+
+private:
+    volatile bool done_ = false;
+    HANDLE h_;
+    std::thread t_;
+};
+
 // Every way the parent city's file is written and read: which file there is after it, and which city the game gets.
 void ParentCityFiles(Game2_fn save, Game2_fn load)
 {
@@ -570,6 +597,25 @@ void ParentCityFiles(Game2_fn save, Game2_fn load)
     r = save(kGameHome, 0);
     g_check(r == 0 && Get("parent.svc.bak") == first && HomeRead(load) == 31 && !rp::Exists(kGameHome),
             "svx home: written again: the one before is parent.svc.bak");
+    for (const DWORD share : {0ul, static_cast<DWORD>(FILE_SHARE_READ)}) {
+        put(kOurHome, first, -50);
+        city(share ? 32 : 31);
+        const HeldFor other(kOurHome, share, 300);
+        r = save(kGameHome, 0);
+        ok = r == 0 && Get("parent.svc.bak") == first && NoHomeLeftovers();
+        g_check(ok && HomeRead(load) == (share ? 32 : 31),
+                share ? "svx home: ... also while another program reads it for a moment"
+                      : "svx home: ... and while another program has it for a moment, for itself alone");
+    }
+    {
+        put(kOurHome, first, -50);
+        const std::vector<unsigned char> before = Get("parent.svc.bak");
+        city(31);
+        const HeldFor other("parent.svc.bak", FILE_SHARE_READ, 4000);
+        r = save(kGameHome, 0);
+        g_check(r == 0 && Get("parent.svc.bad") == first && Get("parent.svc.bak") == before && HomeRead(load) == 31,
+                "svx home: another program has parent.svc.bak: the new one is written, the one before it is parent.svc.bad");
+    }
 
     // Failing writes: the one there is stays, whichever it is.
     for (const char *there : {kOurHome, kGameHome}) {
@@ -784,10 +830,18 @@ void ParentCityFiles(Game2_fn save, Game2_fn load)
     Told();
     r = save(kGameHome, 0);
     rp::SetFailForTest(rp::Step::None);
-    ok = ToldParentNotSaved();
-    g_check(ok, "svx home: could not be written: two messages, save it under a new name and do not go on");
+    g_check(r == 1 && Told().empty(), "svx home: could not be written: nothing is said on the screens after a won mission");
     ok = HomeRead(load) == 0 && ToldParentNotSaved();
-    g_check(ok, "svx home: ... and the same two when it is asked for again with that city in memory");
+    g_check(ok, "svx home: ... the next mission goes on with that city: save it under a new name and do not go on");
+    for (int next = 9; next <= 13; ++next) {
+        *kChosenMission = static_cast<signed char>(next);
+        const bool colony = next >= 10;
+        ok = save_svx::ColonyIsNext() == colony && HomeRead(load) == 0 &&
+             (colony ? Told() == core::ui::notice::kParentNotRead.english : ToldParentNotSaved());
+        g_check(ok, colony ? "svx home: ... the next one is a colony, which clears it: only that it cannot be read"
+                           : "svx home: ... the last mission that is not a colony");
+    }
+    *kChosenMission = 0;
     *kMission = 12;
     city(51);
     ok = r == 1 && save(sav.c_str(), 1) == 0 && Told() == core::ui::notice::kParentNotRead.english;
@@ -803,6 +857,109 @@ void ParentCityFiles(Game2_fn save, Game2_fn load)
     city(52);
     ok = save(kGameHome, 0) == 0;
     g_check(ok && HomeRead(load) == 52, "svx home: ... and a new adventure's is written and read again");
+
+    // Not written when the mission was won: written again before the next one begins.
+    using save_svx::HomeCity;
+    const auto notWritten = [&](unsigned char which) {
+        ClearHomes();
+        put(kOurHome, ours33, -50);
+        *kMission = 2;
+        std::strcpy(At<char>(0xf2a992), "Perseus");
+        city(which);
+        rp::SetFailForTest(rp::Step::Write);
+        const bool failed = save(kGameHome, 0) == 1 && Get(kOurHome) == ours33;
+        Told();
+        return failed;
+    };
+    ok = notWritten(61) && save_svx::SaveHomeAgain() == HomeCity::NotSaved && Told().empty() && Get(kOurHome) == ours33;
+    ok = save_svx::SaveHomeAgain() == HomeCity::NotSaved && ok;
+    g_check(ok, "svx home: written again: fails as before, as often as it is tried, and nothing is said");
+    rp::SetFailForTest(rp::Step::None);
+    ok = save_svx::SaveHomeAgain() == HomeCity::Safe && HomeRead(load) == 61 && Get("parent.svc.bak") == ours33;
+    g_check(ok, "svx home: written again: the city in memory, and the next mission reads it");
+    city(62);
+    ok = save_svx::SaveHomeAgain() == HomeCity::Safe && HomeRead(load) == 61;
+    g_check(ok, "svx home: ... only once: the city in memory is not written over it later");
+    ok = notWritten(63);
+    rp::SetFailForTest(rp::Step::None);
+    std::strcpy(At<char>(0xf2a992), "Heracles");
+    ok = ok && save_svx::SaveHomeAgain() == HomeCity::Safe && Get(kOurHome) == ours33;
+    g_check(ok, "svx home: written again: not in another adventure");
+    ok = notWritten(64);
+    rp::SetFailForTest(rp::Step::None);
+    *kMission = 3;
+    ok = ok && save_svx::SaveHomeAgain() == HomeCity::Safe && Get(kOurHome) == ours33;
+    g_check(ok, "svx home: written again: not when another mission is in memory");
+    ok = notWritten(65);
+    rp::SetFailForTest(rp::Step::None);
+    save_svx::ForgetHome();
+    ok = ok && save_svx::SaveHomeAgain() == HomeCity::Safe && Get(kOurHome) == ours33;
+    g_check(ok, "svx home: written again: not after the next mission has begun");
+    ok = notWritten(66);
+    rp::SetFailForTest(rp::Step::None);
+    ok = load((dir + "m.sav").c_str(), 1) == 0 && ok;
+    *kMission = 2;
+    ok = ok && save_svx::SaveHomeAgain() == HomeCity::Safe && Get(kOurHome) == ours33;
+    g_check(ok, "svx home: written again: not after another save was read");
+    ok = notWritten(67);
+    rp::SetFailForTest(rp::Step::None);
+    save_svx::SetWritableForTest(false);
+    ok = ok && save_svx::SaveHomeAgain() == HomeCity::NeedsRestart && Told().empty() && Get(kOurHome) == ours33;
+    ok = ok && HomeRead(load) == 0 && Told() == core::ui::notice::kGameNotSaved.english;
+    save_svx::SetWritableForTest(true);
+    g_check(ok, "svx home: written again: saves are off for this run: only after a restart, and no other name is asked for");
+    // Our writer off after a fault: the game's own save of it, for a city of the game's size.
+    const auto faulted = [&](unsigned char which, bool large) {
+        off();
+        const bool failed = notWritten(which);
+        rp::SetFailForTest(rp::Step::None);
+        ClearHomes();
+        if (large) {
+            MakeLarger();
+        }
+        return failed;
+    };
+    ok = faulted(68, false);
+    CreateDirectoryA("parent.dat.part", nullptr);
+    ok = ok && save_svx::SaveHomeAgain() == HomeCity::NotSaved && Told().empty() && !rp::Exists(kGameHome);
+    RemoveDirectoryA("parent.dat.part");
+    ok = ok && save_svx::SaveHomeAgain() == HomeCity::Safe && rp::Exists(kGameHome);
+    save_svx::SetOnForTest();
+    g_check(ok, "svx home: written again: our writer is off: by the game, once it can");
+    ok = faulted(69, true) && save_svx::SaveHomeAgain() == HomeCity::NeedsRestart && Told().empty() &&
+         !rp::Exists(kGameHome) && !rp::Exists(kOurHome);
+    save_svx::SetOnForTest();
+    Fresh();
+    g_check(ok, "svx home: written again: our writer is off and the city larger than the game's: only after a restart");
+    // A colony won: its results in the home city, which cannot be written; its number is in memory by then.
+    ClearHomes();
+    put(kOurHome, ours33, -50);
+    *kMission = 12;
+    ok = HomeRead(load) == 33;
+    *kMission = 2;
+    city(70);
+    rp::SetFailForTest(rp::Step::Write);
+    ok = save_svx::SaveForTest(kGameHome, 0, kAfterColony) == 1 && Told().empty() && ok;
+    rp::SetFailForTest(rp::Step::None);
+    ok = save_svx::SaveHomeAgain() == HomeCity::Safe && HomeRead(load) == 70 && ok;
+    g_check(ok, "svx home: written again: after a won colony");
+    // The home city of the won colony could not be read: the colony is never written as it.
+    ClearHomes();
+    put(kOurHome, bad, -50);
+    *kMission = 12;
+    ok = HomeRead(load) == 0 && save_svx::SaveForTest(kGameHome, 0, kAfterColony) == 1;
+    ok = ok && save_svx::SaveHomeAgain() == HomeCity::Safe && Get(kOurHome) == bad;
+    save_svx::SetOnForTest();
+    g_check(ok, "svx home: written again: not a colony whose home city was not read");
+    ok = notWritten(71);
+    rp::SetFailForTest(rp::Step::None);
+    Place(0x4fdef0, reinterpret_cast<void *>(&AdventureFinal));
+    DetourOf<void(__cdecl *)()>(save_svx::Detours(&r), r, 0x4fdef0)();
+    ok = ok && save_svx::SaveHomeAgain() == HomeCity::Safe && Get(kOurHome) == ours33;
+    g_check(ok, "svx home: written again: not after the adventure's end");
+    Told();
+    save_svx::ForgetHome();
+    *At<char>(0xf2a992) = 0;
 
     // The game cannot write parent.dat while it reads a colony's .sav: it does not say so.
     ClearHomes();
@@ -1069,11 +1226,11 @@ void ParentCityFiles(Game2_fn save, Game2_fn load)
     h = held(kOurHome);
     r = save(kGameHome, 0);
     CloseHandle(h);
-    ok = ToldParentNotSaved();
+    ok = Told().empty();
     save_svx::SetOnForTest(); // the game started again
     g_check(ok && r == 1 && h != INVALID_HANDLE_VALUE && Get(kOurHome) == ours33 && Get(svcBak) == home20 &&
                 !rp::Exists(svcBad) && NoHomeLeftovers() && HomeRead(load) == 33,
-            "svx home: the file itself open in another program: not written, both stay, the player is told");
+            "svx home: the file itself open in another program: not written, both stay");
     // The same with files that open and cannot be read: nothing says that they are damaged.
     const auto locked = [](const std::string &p) {
         HANDLE f = CreateFileA(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
@@ -1100,11 +1257,11 @@ void ParentCityFiles(Game2_fn save, Game2_fn load)
     h = locked(kOurHome);
     r = save(kGameHome, 0);
     CloseHandle(h);
-    ok = ToldParentNotSaved();
+    ok = Told().empty();
     save_svx::SetOnForTest();
     g_check(ok && r == 1 && Get(kOurHome) == ours33 && Get(svcBak) == home20 && !rp::Exists(svcBad) && NoHomeLeftovers() &&
                 HomeRead(load) == 33,
-            "svx home: the file itself opens and cannot be read: not written, both stay, the player is told");
+            "svx home: the file itself opens and cannot be read: not written, both stay");
     // The good .bak stays whichever way the damaged one goes, and however the .bak cannot be read.
     const char *const kWays[] = {"a mission won", "a colony's .svx", "a colony's .sav", "the game's own parent.dat"};
     const char *const kUnread[] = {"is open elsewhere", "opens and cannot be read", "may not be read"};
@@ -1163,11 +1320,11 @@ void ParentCityFiles(Game2_fn save, Game2_fn load)
             : way == 3 ? save_svx::SaveForTest(kGameHome, 0, kAfterMission)
                        : load(sav.c_str(), 1);
         const std::string told = Told();
-        ok = Deny(home, false) && ok && !told.empty();
+        ok = Deny(home, false) && ok && told.empty() == (way != 1); // a won mission: said later
         save_svx::SetOnForTest();
         g_check(ok && r == 1 && Get(home) == there && Get(home + ".bak") == home20 && !rp::Exists(home + ".bad") &&
                     NoHomeLeftovers(),
-                (std::string("svx home: one that may not be read is not replaced, the player is told: ") + kWays[way]).c_str());
+                (std::string("svx home: one that may not be read is not replaced: ") + kWays[way]).c_str());
     }
     // A colony's .svx, which brings its own.
     *kMission = 12;
