@@ -12,6 +12,7 @@
 #include "games/zeus/english_messages.h"
 #include "games/zeus/english_texts.h"
 #include "games/zeus/language_names.h"
+#include "games/zeus/text_rooms.h"
 
 #include <iterator>
 
@@ -35,7 +36,7 @@ const GameFile kFiles[] = {
 };
 constexpr DWORD kGlyphMap = 0x63be2c; // the letter table (below)
 const core::lang::GameFiles kGameFiles{"zeus", kFiles, static_cast<int>(sizeof(kFiles) / sizeof(kFiles[0])),
-                                       kGlyphMap, true};
+                                       kGlyphMap, true, &kTextRooms};
 
 // The accented letters (core/lang/glyphs.h). The four functions, __cdecl, the font being its first image's number
 // (a letter's image = font + table value - 1): text_draw_glyph(font, character - 0x20, x, y) and
@@ -273,7 +274,7 @@ constexpr core::lang::game_texts::Game kTextsGame{
     0xf29f64, 0xf27f30, 0xf29f68, 0xf13c98, kNames, static_cast<int>(std::size(kNames)), 19, 99, 199, 999,
     {kWrong, static_cast<int>(std::size(kWrong))}, {kWrongTexts, static_cast<int>(std::size(kWrongTexts))},
     {kWrongPages, static_cast<int>(std::size(kWrongPages))}, {kWrongAdventures, static_cast<int>(std::size(kWrongAdventures))},
-    "Zeus_Editor_Text.eng", kEditorNames, static_cast<int>(std::size(kEditorNames))};
+    "Zeus_Editor_Text.eng", kEditorNames, static_cast<int>(std::size(kEditorNames)), &kTextRooms};
 
 } // namespace
 

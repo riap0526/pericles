@@ -163,7 +163,7 @@ For example, this line in `text.txt` translates the first menu at the top of the
 1.0 - = Bestand
 ```
 
-Pericles can't write out these lines with their English for you yet, as it does for its own text. To find the name or number of a text, you need a program that can open the game's `.eng` files. The `report.txt` in the `check` folder only says whether these files are there. It doesn't look at their lines yet. When Pericles can't use some of your lines, for example because a `%d` is missing, those texts stay in English. The file `ddraw_proxy.log` in the game's folder then says for each file how many there are, and names the first one.
+Pericles can't write out these lines with their English for you yet, as it does for its own text. To find the name or number of a text, you need a program that can open the game's `.eng` files. The `report.txt` in the `check` folder only says whether these files are there. It doesn't look at their lines yet. When Pericles can't use some of your lines, for example because a `%d` is missing or the text is too long for its place in the game, those texts stay in English. The file `ddraw_proxy.log` in the game's folder then says for each file how many there are, and names the first one.
 
 - **`%d`, `%s` and `#`** are places where the game puts a number or a word. Your line needs the same ones as the English, in the same order.
 - **Words in square brackets**, such as `[city_name]`, are filled in by the game too. You can move them, or leave one out. Don't add one that the English line doesn't have: the whole text then stays in English.
