@@ -104,8 +104,11 @@ const Table kTables[] = {{&kBuildingTable, 35}, {&kBuildingListTable, 73}, {&kFi
                          {&kRouteOwnerTable, 29}};
 constexpr uint32_t kSectionRecords = 4000;
 constexpr size_t kMostFile = 512u * 1024 * 1024;
+constexpr size_t kMostGameSave = 64u * 1024 * 1024; // the game's own are below 2 MB
 
 core::diag::Feature g_feature{"larger saves: .svx written and read (games/zeus/save_svx)"};
+// Its own: a fault in it leaves our own saves written and read, and the game's read as without it.
+core::diag::Feature g_checkFeature{"the game's own saves checked before it reads them (games/zeus/save_svx)"};
 core::diag::Feature g_menuFeature{"larger saves: .svx counted for the adventure's screen (games/zeus/save_svx)"};
 core::diag::Feature g_repairFeature{"larger saves: the route paths freed by an unfinished save made again "
                                     "(games/zeus/save_svx)"};
@@ -120,7 +123,7 @@ bool g_larger = false;  // the larger tables are in (else the game's own counts)
 bool g_writable = true; // false: a hook the larger tables need is missing, no game is saved
 std::string g_chosen;   // the save window's choice for the next load
 bool g_loads = true;    // false: the hook that keeps ours from the game is missing
-bool g_faultForTest = false;
+bool g_faultForTest = false, g_checkFaultForTest = false;
 bool g_reads = true;    // false: a hook that reading or writing ours needs is missing, ours are only kept from the game
 // The parent city's file is not the one of the adventure in memory: it could not be written when its mission was won,
 // or a colony was read whose save has none. It is not read, and no colony's save takes it along.
@@ -173,10 +176,16 @@ std::string ParentFile()
     return files::Pick(kParentFile, "", kParentNames);
 }
 
-// Never for the game. Its own saves start with their version: it writes 321, and reads none below 202 (0x50d0db).
+// The game's own saves start with their version: it writes 321, and reads none below 202 (0x50d0db).
+bool GameVersion(uint32_t first)
+{
+    return first >= 202 && first <= 321;
+}
+
+// Never for the game.
 bool MayBeOurs(const std::string &path)
 {
-    return files::MayBeOurs(path, kMark, [](uint32_t first) { return first >= 202 && first <= 321; });
+    return files::MayBeOurs(path, kMark, &GameVersion);
 }
 
 // The file a save with the game's name goes to.
@@ -305,6 +314,60 @@ bool OneBlock(const unsigned char *data, size_t size, uint32_t block, uint32_t l
            out->size() == length;
 }
 
+// The original game's save_game_write appends a colony's parent city as the first 500,000 bytes of parent.dat
+// (0x50e43d: _read of at most 0x7a120 bytes, then the count read written).
+constexpr size_t kParentMost = 500000;
+
+// Every block of a save of the game's own is there and unpacks to its length (the game's packing has no sum). More after
+// the last one is a colony's parent city, a save like it. *homeWhy: why that one is not good, else "" (nullptr: this is
+// the parent city). The blocks of the older versions the game reads are not known: taken as good.
+bool Unpacks(const unsigned char *d, size_t size, std::string *homeWhy, std::string *why)
+{
+    const bool parent = homeWhy == nullptr;
+    if (parent && svx::IsOurs(d, size, kMark)) {
+        svx::File f;
+        return size == kParentMost || svx::Parse(d, size, kMark, &f, why) != svx::Check::Damaged;
+    }
+    uint32_t version = 0;
+    if (size >= sizeof(version)) {
+        std::memcpy(&version, d, sizeof(version));
+    }
+    if (!GameVersion(version)) {
+        *why = "it does not start as a save of the game does";
+        return false;
+    }
+    if (version != 321) {
+        return true;
+    }
+    if (parent && size == kParentMost) { // one that was longer: the game has cut it, and reads it
+        return true;
+    }
+    std::vector<unsigned char> out;
+    size_t end = 0;
+    for (uint32_t b = 3; b < 139; ++b) {
+        svx::SectionView s;
+        if (!WalkBlocks(d, size, &end, why, b, &s)) {
+            return false;
+        }
+        if (s.packing == svx::Packing::Implode && s.unpacked != 0 && !svx::Unpack(s, &out, why)) {
+            *why = "block " + std::to_string(b) + ": " + *why;
+            return false;
+        }
+    }
+    if (end == size) {
+        return true;
+    }
+    if (parent) {
+        *why = "more after its last block";
+        return false;
+    }
+    std::string home;
+    if (!Unpacks(d + end, size - end, nullptr, &home)) {
+        *homeWhy = home;
+    }
+    return true;
+}
+
 constexpr uint32_t kScenarioBlock = 9, kScenarioSize = 2032; // 0x902928
 constexpr uint32_t kFinanceBlock = 4, kFinanceSize = 19184, kMoneyAt = 0xc; // 0xfe6a58; city_money 0xfe6a64
 constexpr uint32_t kYearBlock = 5;                                         // 0x91ec04, 4 bytes
@@ -326,10 +389,6 @@ bool ColonyBlocks(const unsigned char *data, size_t size)
 // --- the export (a file of ours as the game's own save)
 
 namespace sh = core::options::save_host;
-
-// The original game's save_game_write appends a colony's parent city as the first 500,000 bytes of parent.dat
-// (0x50e43d: _read of at most 0x7a120 bytes, then the count read written).
-constexpr size_t kParentMost = 500000;
 
 // Whether this parent city's file can still bring a city back, as far as can be told without the game: ours with every
 // sum right; the game's own with its last block at the file's end, or as long as it carries one with a colony. The
@@ -909,18 +968,76 @@ bool ParentTaken(const std::string &save)
            std::memcmp(home.data(), all.data() + end, length) == 0;
 }
 
+// What the game would read of a damaged save of its own is a part of a city, without a word, and its autosaves then
+// push the good ones out: so every block is unpacked before the game clears the city it has.
+struct GameSaveCheck {
+    std::string path;
+    Refusal refusal = Refusal::None;
+    std::string why, homeWhy; // homeWhy: of a colony, why its parent city is not read
+    double ms = 0;
+};
+
+void CheckGamesBody(void *p)
+{
+    GameSaveCheck &c = *static_cast<GameSaveCheck *>(p);
+    const double start = rp::Now();
+    if (g_checkFaultForTest) {
+        *static_cast<volatile int *>(nullptr) = 1;
+    }
+    std::vector<unsigned char> d;
+    if (rp::LongerThan(c.path, kMostGameSave)) {
+        c.refusal = Refusal::Damaged;
+        c.why = "far longer than any save of the game";
+    }
+    else if (!rp::ReadAll(c.path, kMostGameSave, &d, &c.why)) {
+        c.refusal = Refusal::InUse;
+    }
+    else if (!Unpacks(d.data(), d.size(), &c.homeWhy, &c.why)) {
+        c.refusal = Refusal::Damaged;
+    }
+    c.ms = rp::Now() - start;
+}
+
+// *home: false for a colony whose parent city in it is damaged. The game appends whatever parent.dat holds to each save of
+// a colony and writes it back over parent.dat when it reads one: the city is good, only that part must not be taken.
+Refusal CheckGames(const std::string &path, bool *home, std::string *why)
+{
+    *home = true;
+    const bool save = files::EndsWith(path, kSaveNames.game) || files::EndsWith(path, kSaveNames.ours);
+    if (!save || !core::diag::Enabled(g_checkFeature) || !rp::Exists(path)) {
+        return Refusal::None;
+    }
+    GameSaveCheck c;
+    c.path = path;
+    if (!core::diag::Guarded(g_checkFeature, &CheckGamesBody, &c)) {
+        return Refusal::None; // the game's to read, as it was before
+    }
+    if (c.refusal == Refusal::None) {
+        core_log("larger saves: \"%s\", the game's own save, unpacks (checked in %.1f ms)%s%s", path.c_str(), c.ms,
+                 c.homeWhy.empty() ? "" : "; its parent city does not: ", c.homeWhy.c_str());
+        *home = c.homeWhy.empty();
+    }
+    *why = c.why;
+    return c.refusal;
+}
+
 // The game's own load, of a file of its own. Of a colony (parent set) it writes the end of the file as parent.dat
 // itself (0x50e698), so ours, of whatever was played before, is not the parent city any more. It returns 0 once it has
 // opened the file.
-int GameLoad(const char *path, int parent)
+// home: false when the parent city in it is not to be taken.
+int GameLoad(const char *path, int parent, bool home, const char *of = nullptr)
 {
-    const int r = Original(o_SaveLoad, kSaveLoad)(path, parent);
+    const int r = Original(o_SaveLoad, kSaveLoad)(path, home ? parent : 0);
+    if (r != 0 && !IsParent(path) && rp::Exists(path)) {
+        core_log("larger saves: \"%s\": the game could not open it, and has emptied some of its map already", path);
+        TellRefusal(of ? of : path, notice::kSaveInUse); // of: the file that this one is a copy of
+    }
     if (r != 0 || (parent & 0xff) == 0) {
         return r;
     }
     g_parentStale = g_notParent = false;
     if (Colony()) {
-        if (ParentTaken(path)) {
+        if (home && ParentTaken(path)) {
             RetireParent(OurParentFile(), kParentFile);
         }
         else {
@@ -946,11 +1063,20 @@ int LoadWithoutUs(const char *path, int parent, const std::string &chosen, const
         a.why = why;
         return Refused(a);
     }
-    return GameLoad(file.c_str(), parent);
+    bool home = true;
+    if (path && !IsParent(path)) {
+        LoadArgs a;
+        a.path = file;
+        a.refusal = CheckGames(file, &home, &a.why);
+        if (a.refusal != Refusal::None) {
+            return Refused(a);
+        }
+    }
+    return GameLoad(file.c_str(), parent, home);
 }
 
 // The game's own save under a name that stands for it: the game reads a copy.
-int LoadCopy(LoadArgs *a, int parent)
+int LoadCopy(LoadArgs *a, int parent, bool home)
 {
     const std::string part = a->path + ".part";
     bool read = false;
@@ -958,7 +1084,7 @@ int LoadCopy(LoadArgs *a, int parent)
         a->refusal = read ? Refusal::DiskFull : Refusal::InUse;
         return Refused(*a);
     }
-    const int r = GameLoad(part.c_str(), parent);
+    const int r = GameLoad(part.c_str(), parent, home, a->path.c_str());
     DeleteFileA(part.c_str());
     core_log("larger saves: \"%s\" given to the game as a copy (it returned %d)", a->path.c_str(), r);
     return r;
@@ -987,7 +1113,16 @@ int Load(const char *path, int parent)
         return Refused(a);
     }
     if (!a.ours) {
-        return IsStandIn(a.path) && rp::Exists(a.path) ? LoadCopy(&a, parent) : GameLoad(a.path.c_str(), parent);
+        // Not the parent city: the game itself cuts that file short, at 500,000 bytes.
+        bool home = true;
+        if (!path || !IsParent(path)) {
+            a.refusal = CheckGames(a.path, &home, &a.why);
+            if (a.refusal != Refusal::None) {
+                return Refused(a);
+            }
+        }
+        return IsStandIn(a.path) && rp::Exists(a.path) ? LoadCopy(&a, parent, home)
+                                                        : GameLoad(a.path.c_str(), parent, home);
     }
     if (a.refusal != Refusal::None) {
         return Refused(a);
@@ -1033,7 +1168,7 @@ int Load(const char *path, int parent)
     g_pending = Pending{};
     if (!done) {
         core_log("larger saves: \"%s\": the game did not read its blocks (it returned %d)", a.path.c_str(), r);
-        TellRefusal(a.path, notice::kSaveDamaged); // the game has emptied some of its map already
+        TellRefusal(a.path, r != 0 ? notice::kSaveInUse : notice::kSaveDamaged); // some of its map is emptied already
         return r != 0 ? r : 1;
     }
     if ((parent & 0xff) != 0) {
@@ -1164,7 +1299,7 @@ void __cdecl AdventureFinal_detour()
 // player having said so), so that the folder can go.
 void RemoveOursBody(void *p)
 {
-    const std::string folder = std::string(static_cast<const char *>(p)) + "\\";
+    const std::string folder = static_cast<const char *>(p);
     // Also what is left of the game's own: those whose names it could not have.
     const files::Removed r = files::RemoveOurs(folder, {".svx", ".svx.tmp", ".svx.part", ".svx.part.tmp", ".sav",
                                                         ".sav.tmp", ".sav.part", ".sav.part.tmp", ".svc", ".svc.tmp"});
@@ -1803,9 +1938,30 @@ void SetPrepareFaultForTest(bool fault)
     g_faultForTest = fault;
 }
 
+void SetCheckFaultForTest(bool fault)
+{
+    g_checkFaultForTest = fault;
+}
+
+bool GameSaveUnpacks(const std::vector<unsigned char> &file, std::string *why)
+{
+    std::string home;
+    if (!Unpacks(file.data(), file.size(), &home, why)) {
+        return false;
+    }
+    *why = home.empty() ? "" : "its parent city: " + home;
+    return home.empty();
+}
+
+void ReadingOffForTest()
+{
+    core::diag::Disable(g_feature, "an offline test");
+}
+
 void SetOnForTest()
 {
     g_feature.off = false;
+    g_checkFeature.off = false;
     g_repairFeature.off = false;
     g_parentStale = g_notParent = false;
 }

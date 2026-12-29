@@ -240,6 +240,11 @@ void Checks()
         Check(Read(larger, &q, &why) && q.city == "Sparta" && q.tiles.size() == 8 &&
                   q.tiles[1].kind == sp::Tile::Building && q.tiles[1].value == 0x29,
               "a larger city's save (.svx): read; building 4100 from its section on the minimap");
+        // A made one, every sum right: the list shows a preview of it by itself, so it must not end the game.
+        std::printf("(a section of 2 GB: without the check this program ends here)\n");
+        sections[1].unpacked = 2147483520u;
+        Check(!Read(svx::Build(zeus::save_preview::kLargerMark, svx::Header{}, sections), &q, &why),
+              "a larger city's save whose records say they unpack to 2 GB: refused");
         Bytes cut = larger;
         cut[cut.size() - 2] ^= 1;
         Check(!Read(cut, &q, &why), "a larger city's save that does not check out: refused");
