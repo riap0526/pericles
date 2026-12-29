@@ -76,10 +76,10 @@ Pericles 只是遊戲資料夾裡的一個 `ddraw.dll`。它用自己的 DirectD
 ## 安裝
 
 1. 從[最新版本](https://github.com/riap0526/pericles/releases/latest)下載 `pericles-<version>.zip`（不是「Source code (zip)」）並解壓縮。`ddraw.dll` 沒有數位簽章，所以防毒軟體或 SmartScreen 可能會發出警告；你可以用發布頁面上的 SHA256 核對 zip。
-2. 把 `ddraw.dll`、`ddraw.syms`（協助 log 說明錯誤）和 `zeus_engine.ini`（設定）複製到遊戲資料夾（有 `Zeus.exe` 的那個資料夾；Steam：在遊戲上按右鍵 > Manage > Browse local files）。如果資料夾裡已經有其他工具的 `ddraw.dll`（cnc-ddraw、dgVoodoo 等），先備份：同時只能使用一個。
+2. 把 `ddraw.dll`、`ddraw.syms`（協助 log 說明錯誤）、`zeus_engine.ini`（設定）和 `languages` 資料夾（中文語言包）複製到遊戲資料夾（有 `Zeus.exe` 的那個資料夾；Steam：在遊戲上按右鍵 > Manage > Browse local files）。如果資料夾裡已經有其他工具的 `ddraw.dll`（cnc-ddraw、dgVoodoo 等），先備份：同時只能使用一個。
 3. 照平常的方式啟動遊戲（從 GOG Galaxy 和 Steam 啟動也可以）。
 
-**升級：** 替換 `ddraw.dll` 和 `ddraw.syms`，保留你的 `zeus_engine.ini`；Pericles 第一次啟動時會把它更新到最新。
+**升級：** 把新的 zip 裡的 `ddraw.dll`、`ddraw.syms` 和 `languages` 資料夾複製到遊戲資料夾，取代舊的檔案。保留你的 `zeus_engine.ini`；Pericles 第一次啟動時會把它更新到最新。你自己加的其他語言包不受影響。
 
 **解除安裝：** 先匯出你想保留的存檔（見 [FAQ](../docs/FAQ.md#are-my-saved-games-safe-can-i-go-back-to-the-original-game) (English)），再刪掉 `ddraw.dll`。Pericles 還會建立哪些檔案、放在哪裡，見 **[FAQ](../docs/FAQ.md)** (English)。
 

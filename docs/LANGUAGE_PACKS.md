@@ -42,7 +42,7 @@ If you don't see any pictures here, open [this page on GitHub](https://github.co
 
 Start with a pack that has a single word in it: the name of the first tab in the Options window. The example is Dutch.
 
-1. In the game's folder, next to `Zeus.exe`, make a folder called `languages`, and in it a folder called `nl`. Use the code of your language instead of `nl`, for example `fr`, `de` or `pt-BR`. The folder's name can only have letters, digits, `-` and `_`.
+1. Find the folder called `languages` in the game's folder, next to `Zeus.exe`. If it isn't there, make it. Then make a folder called `nl` inside `languages`. Use the code of your language instead of `nl`, for example `fr`, `de` or `pt-BR`. The folder's name can only have letters, digits, `-` and `_`.
 2. In that folder, make a file called `pack.ini`:
 
    ```ini
@@ -65,7 +65,7 @@ Start with a pack that has a single word in it: the name of the first tab in the
    options.page.general - = Algemeen
    ```
 
-4. Start the game, open the Options window and choose your language at the top of General. If the game was already running when you made the pack, restart it first: it only looks for new packs when it starts. If the setting is on *Auto* and the folder's name matches the language of your Windows, Pericles already uses the pack.
+4. Start the game, open the Options window and choose your language at the top of General. If the game was already running when you made the pack, restart it first: it only looks for new packs when it starts. If the setting is on *Auto* and the folder's name matches the language of your Windows, Pericles already uses the pack. If there is no folder for Chinese (Hong Kong) or Chinese (Macao), *Auto* uses `zh-TW` for them, and `zh-CN` for Chinese (Singapore).
 5. Close the window and open it again. The first tab now has your word on it.
 
 If the language is not in the list, look for `check\report.txt` in the pack's folder, or in `Documents\My Games\Pericles\language_check` if there is no `check` folder. It says what is wrong with the pack.

@@ -72,10 +72,10 @@ Pericles is a single `ddraw.dll` in the game folder. It replaces the game's Dire
 ## Installation
 
 1. Download `pericles-<version>.zip` from the [latest release](https://github.com/riap0526/pericles/releases/latest) (not "Source code (zip)") and unpack it. `ddraw.dll` has no digital signature, so antivirus or SmartScreen may warn about it; you can check the zip against the SHA256 on the release page.
-2. Copy `ddraw.dll`, `ddraw.syms` (it helps the log describe errors) and `zeus_engine.ini` (the settings) into the game folder (the folder with `Zeus.exe`; on Steam: right-click the game > Manage > Browse local files). If the folder already has a `ddraw.dll` from another tool (cnc-ddraw, dgVoodoo and so on), back it up first: only one can be used.
+2. Copy `ddraw.dll`, `ddraw.syms` (it helps the log describe errors), `zeus_engine.ini` (the settings) and the `languages` folder (the Chinese language packs) into the game folder (the folder with `Zeus.exe`; on Steam: right-click the game > Manage > Browse local files). If the folder already has a `ddraw.dll` from another tool (cnc-ddraw, dgVoodoo and so on), back it up first: only one can be used.
 3. Start the game as usual (from GOG Galaxy and Steam too).
 
-**Upgrade:** replace `ddraw.dll` and `ddraw.syms` and keep your `zeus_engine.ini`; Pericles brings it up to date at the first start.
+**Upgrade:** copy `ddraw.dll`, `ddraw.syms` and the `languages` folder from the new zip into the game folder, and replace the old files. Keep your `zeus_engine.ini`; Pericles brings it up to date at the first start. This doesn't change other language packs that you have added.
 
 **Uninstall:** export the saves you want to keep (see the [FAQ](docs/FAQ.md#are-my-saved-games-safe-can-i-go-back-to-the-original-game)), then delete `ddraw.dll`. The **[FAQ](docs/FAQ.md)** says which other files Pericles creates and where they are.
 

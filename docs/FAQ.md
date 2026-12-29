@@ -183,7 +183,7 @@ Pericles also makes some files in the places where the game keeps its own:
 - In the game folder: `parent.svc`, which holds the home city of your adventure while you play a colony. Please don't delete it in the middle of an adventure. `parent.svc.bak` and `parent.svc.bad` are older copies of it that Pericles doesn't use.
 - The `languages` folder in the game folder has your language packs. Without it, you can only play in English.
 
-Before you uninstall, export the saves you want to play in the original game (see [Are my saved games safe?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)). Then delete `ddraw.dll`. You can also delete `ddraw.syms` (it only helps the log describe errors) and Pericles's own files (the first list above), or the whole `Documents\My Games\Pericles` or `%LOCALAPPDATA%\Pericles` folder if they are there. Your saves stay in the game's own save folder. Pericles does not change the game's installed files.
+Before you uninstall, export the saves you want to play in the original game (see [Are my saved games safe?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)). Then delete `ddraw.dll`. You can also delete `ddraw.syms` (it only helps the log describe errors), the `languages` folder and Pericles's own files (the first list above), or the whole `Documents\My Games\Pericles` or `%LOCALAPPDATA%\Pericles` folder if they are there. Your saves stay in the game's own save folder. Pericles does not change the game's installed files.
 
 ### What is the log for, and what is in it?
 

@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on the [Releases](https://github.com/riap0526/pericles/releases) page. To upgrade, replace `ddraw.dll` and `ddraw.syms` in the game folder and keep your `zeus_engine.ini`: new settings take their defaults when they are missing, and the file's descriptions are brought up to date at the first start, with your values kept.
+All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on the [Releases](https://github.com/riap0526/pericles/releases) page. To upgrade, copy `ddraw.dll`, `ddraw.syms` and the `languages` folder from the zip into the game folder, and replace the old files. This doesn't change other language packs that you have added. Keep your `zeus_engine.ini`: new settings take their defaults when they are missing, and the file's descriptions are brought up to date at the first start, with your values kept.
 
 ## Unreleased
 
