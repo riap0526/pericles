@@ -4,7 +4,7 @@ Pericles is C++20 (with a small C entry point), built as a 32-bit DLL with [llvm
 
 ## Tools
 
-The versions used for the releases (the scripts take the paths as parameters, so other locations work):
+The versions used for the releases. You can install the tools in any folder, because the scripts take their paths as parameters.
 
 | Tool | Version | Notes |
 |---|---|---|
@@ -13,7 +13,7 @@ The versions used for the releases (the scripts take the paths as parameters, so
 | Python | 3.x | makes the symbol table `ddraw.syms` |
 | [SDL3](https://github.com/libsdl-org/SDL/releases) | 3.4.18 (source release) | built once as a static 32-bit library |
 
-MinHook, Dear ImGui, the Augustus files and SDL's copy of miniz (for PNG screenshots) are included in `third_party/`.
+The other libraries, such as MinHook and Dear ImGui, are included in `third_party/`.
 
 ## Steps
 
@@ -30,7 +30,7 @@ powershell -File proxy\ddraw\build.ps1 -Game zeus -Toolchain <llvm-mingw folder>
 powershell -File proxy\ddraw\run_tests.ps1 -Game zeus
 ```
 
-Step 1 is only needed once (or after deleting `build\`). A few offline tests read the game's interface pictures; give them your game folder with `run_tests.ps1 -Game zeus -GamePath <game folder>` (nothing there is written). Without it, they are listed as not run.
+Step 1 is only needed once (or after deleting `build\`). A few offline tests read the game's interface pictures; give them your game folder with `run_tests.ps1 -Game zeus -GamePath <game folder>` (nothing is written there). Without it, they are listed as not run. Some of the tests open windows for a short time; add `-Set background` to run only the others.
 
 ## Output
 

@@ -6,9 +6,11 @@ Back to the [README](../README.md).
 
 - [Is there a macOS or Linux version?](#is-there-a-macos-or-linux-version)
 - [Which versions of Zeus does Pericles work with?](#which-versions-of-zeus-does-pericles-work-with)
+- [Can I type Chinese in the game?](#can-i-type-chinese-in-the-game)
 - [Does it work with the Steam release?](#does-it-work-with-the-steam-release)
 - [Can I play on an older version of Windows?](#can-i-play-on-an-older-version-of-windows)
 - [Are my saved games safe? Can I go back to the original game?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)
+- [The game says it can't open a save. What can I do?](#the-game-says-it-cant-open-a-save-what-can-i-do)
 - [Does Pericles change how the game plays?](#does-pericles-change-how-the-game-plays)
 - [Does the adventure editor work?](#does-the-adventure-editor-work)
 - [Can I use Pericles together with cnc-ddraw, dgVoodoo or another ddraw.dll?](#can-i-use-pericles-together-with-cnc-ddraw-dgvoodoo-or-another-ddrawdll)
@@ -40,11 +42,21 @@ Tools that run Windows games on Linux or a Mac, such as **Proton** (Steam), **Wi
 
 Pericles is made and tested with the **English** *Zeus + Poseidon* as sold by **GOG** and **Steam**, `Zeus.exe` version 2.1.4.0 (both have the same `Zeus.exe`; its SHA256 is in the [README](../README.md#requirements)). They only sell the English edition. Other languages were only sold on the original retail CDs; those editions, and other releases, have not been tested: Pericles may work with them, but it may have problems, or some of its features may not work.
 
-To play the English edition in another language, you need a language pack. None is included yet, but you can [make one yourself](LANGUAGE_PACKS.md).
+To play the English edition in another language, you need a language pack. Pericles comes with two, for Traditional and Simplified Chinese. For another language, you can [make one yourself](LANGUAGE_PACKS.md).
 
 With any `Zeus.exe` other than the tested one, Pericles shows "Untested Zeus.exe" at the top of the screen for 20 seconds at the start, and the log says which exe it is. Before changing the game, Pericles also checks that it knows the parts of `Zeus.exe` it is about to change. If it doesn't, it makes none of its game changes: you get the original game at its own 1024×768, shown in Pericles's window, and the log says so at the start. If you have another version, please tell us how it went, with the log.
 
-**Use an unmodified `Zeus.exe`.** An exe changed by another tool, such as a widescreen patch, may stop Pericles from working, or cause problems: Pericles only checks the parts it changes itself, not everything such a tool may have changed. If you have used one, restore the original exe (for example by reinstalling, or by verifying the game files in GOG Galaxy or Steam) before installing Pericles.
+**Use an unmodified `Zeus.exe`.** An exe changed by another tool, such as a widescreen patch, may stop Pericles from working, or cause problems: Pericles only checks the parts it changes itself, not everything such a tool may have changed. Even if everything else works, the larger limits only work with the tested `Zeus.exe`: with any other, your cities have the original game's limits, such as 4,000 buildings, and a save of a larger city can't be opened. If you have used such a tool, restore the original exe (for example by reinstalling, or by verifying the game files in GOG Galaxy or Steam) before installing Pericles.
+
+### Can I type Chinese in the game?
+
+Yes, for the names of your saves. When you save a game, type the name with your Windows input method. It also works in the filter box of the windows for loading and deleting: type part of a name to find a save. You can also paste text in any language into these boxes with Ctrl+V.
+
+You can't type Chinese yet when you name a new player: that name can only have English letters, numbers and some accented letters.
+
+To see the Chinese characters, you need a language pack with a Chinese font in your `languages` folder, even if you play in English. Without one, you see an empty box for each character, but the file still gets the name you typed, and you can load the save.
+
+We have tried this with Microsoft's input methods for Traditional Chinese (Bopomofo), Simplified Chinese (Pinyin) and Japanese. Others, such as Korean ones, use the same code in the game, but we haven't tried them, so please tell us if yours doesn't work. To see Japanese or Korean characters, you need a language pack with a font that has them.
 
 ### Does it work with the Steam release?
 
@@ -77,13 +89,24 @@ Some saves can't be exported. For those, the text on the button is yellow. Point
 
 The exported file is a copy of the city at that moment. If you save under the same name in Pericles again, that copy goes to the Recycle Bin, so export the save again when you need it.
 
-The exported copy has the same name as the save. If the name has letters your Windows isn't set up for, such as Chinese letters on an English Windows, the original game may not be able to open the copy. In that case, rename the copy in Windows and use only English letters.
+The exported copy has the same name as the save. If the name has characters your Windows isn't set up for, such as Chinese ones on an English Windows, the original game may not be able to open the copy. In that case, rename the copy in Windows and use only English letters.
 
 Please don't rename a `.svx` file to `.sav`. The original game can't read it and crashes.
 
+### The game says it can't open a save. What can I do?
+
+The message gives the likely reason. Nothing in the save file is changed.
+
+- **"This save is damaged":** part of the file is missing or wrong, for example because it wasn't copied completely. Load an older save or an autosave. If you have a copy of the file somewhere else, use that one.
+- **"This save is from a newer version":** install the latest version of Pericles.
+- **"Another program may be using it":** a backup or sync program, for example, may have the file open. Wait a moment, or close that program, and try again.
+- **"The disk may be full":** free some space on the disk that the game is on, and try again.
+- **"This city is too large":** the city is larger than the original game allows, and Pericles's larger limits aren't working. With a `Zeus.exe` other than the tested one, they are always off, and the save can't be opened (see [Which versions](#which-versions-of-zeus-does-pericles-work-with)). With the tested one, restart the game and try again. If that doesn't help, please [report it](../README.md#reporting-problems), with the log.
+- **"Please restart the game":** something went wrong in Pericles. Restart the game and load the save again. Please report this too.
+
 ### Does Pericles change how the game plays?
 
-Very little, unless you choose it: Pericles fixes some of the original game's bugs, and cities can have more buildings and people than the original game allows. Until a city goes past the original limits, the higher ones change nothing. Once a city has gone past the original limits, you can't export it for the original game any more, even if you make it smaller again (see [Are my saved games safe?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)). The other changes are about the display, the sound and the controls.
+Very little, unless you choose it: Pericles fixes some of the original game's bugs, and cities can have more buildings and people than the original game allows. Until a city goes past the original limits, the higher ones change nothing. Once a city has gone past the original limits, you can't export it for the original game anymore, even if you make it smaller again (see [Are my saved games safe?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)). The other changes are about the display, the sound and the controls.
 
 One option changes the rules of battle, and it is off by default: with *Ares defends the city* (Options > Gameplay > Gods), Ares goes and fights invaders, which makes invasions much easier to beat. Later, guided by what players ask for, Pericles may add more options like this, closer to what Augustus does for Caesar 3 than to a strictly faithful remake.
 
@@ -106,13 +129,13 @@ Yes, for *Emperor: Rise of the Middle Kingdom*: [Yongle](https://github.com/riap
 
 ### The text is too small on my screen. Can it be larger?
 
-Yes: raise the **Display scale** (Options > Video), or choose *Auto*. On a screen more than 1080 pixels high, *Auto* enlarges the game as if the screen were 1080 pixels high. The whole game is drawn larger, text included, and every screen follows it. Sharper, scalable fonts may be looked at later, together with localization.
+Yes: raise the **Display scale** (Options > Video), or choose *Auto*. On a screen more than 1080 pixels high, *Auto* enlarges the game as if the screen were 1080 pixels high. Everything in the game is drawn larger, text included, on every screen of the game. Sharper, scalable fonts may be looked at later.
 
 ### The screen looks wrong after I changed a setting. How do I undo it?
 
 - **Resolution and display scale** ask "Keep this setting?" after a change: choose Revert, or wait 15 seconds and the old value comes back.
 - For the other screen settings, open the **debug panel** (Insert), which has the settings for fixing the display, and change it back there.
-- If the game cannot be used at all, close it and change the setting in `zeus_engine.ini` (the file explains each one). To start again with every setting at its default, delete both `zeus_engine.ini` and `zeus_engine.ini.bak`. The game's own options (game speed, volumes and so on) are kept either way.
+- If the game cannot be used at all, close it and change the setting in `zeus_engine.ini` (the file explains each one; see [Where are Pericles's files?](#where-are-pericless-files) for where it is). To start again with every setting at its default, delete both `zeus_engine.ini` and `zeus_engine.ini.bak`. The game's own options (game speed, volumes and so on) are kept either way.
 
 ### Can I have the game's own side panel back?
 
@@ -124,7 +147,7 @@ Set **Intro movie** to `skip` in Options > General, or `intro_movie = skip` in t
 
 ### Why Direct3D 11 by default?
 
-Both renderers draw practically the same picture, and on the computers we have tested they run at about the same speed. Direct3D 11 is the default because:
+Direct3D 11 and Direct3D 9 draw practically the same picture, and on the computers we have tested they run at about the same speed. Direct3D 11 is the default because:
 
 - It needs a little less CPU time per frame than Direct3D 9.
 - The `sharp_bilinear` scaling option is done in one step in Direct3D 11 and in two in Direct3D 9 (the result looks almost the same).
@@ -153,7 +176,14 @@ The files:
 - `menu_background_auto.png`: a picture of the last city you played, for the menu backdrop.
 - `shots\`: screenshots (F11), full city and minimap screenshots (F10, Shift+F10) and problem reports (F12).
 
-Before you uninstall, export the saves you want to play in the original game (see [Are my saved games safe?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)). Then delete `ddraw.dll`. You can also delete `ddraw.syms` (it only helps the log describe errors) and the files above, or the whole `Documents\My Games\Pericles` or `%LOCALAPPDATA%\Pericles` folder if they are there. Your saves stay in the game's own save folder. Pericles does not change the game's installed files.
+Pericles also makes some files in the places where the game keeps its own:
+
+- In the folder with your saved games: your saves (`.svx`), and files whose names begin with `start_` and end in `.svc`. Replay map uses the `start_` files to go back to the start of a mission. If you delete them, you may not be able to replay those missions. When you delete a player in the game, these files are deleted too.
+- Also in that folder: the autosaves. `autosave_history_1.svx` (or `autosave_1.svx` outside an adventure) is the newest, `_2` the one before it, and so on. `autosave_replay.svx` is the save from the start of the mission, and its older copies end in `-old1`, `-old2` and so on.
+- In the game folder: `parent.svc`, which holds the home city of your adventure while you play a colony. Please don't delete it in the middle of an adventure. `parent.svc.bak` and `parent.svc.bad` are older copies of it that Pericles doesn't use.
+- The `languages` folder in the game folder has your language packs. Without it, you can only play in English.
+
+Before you uninstall, export the saves you want to play in the original game (see [Are my saved games safe?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)). Then delete `ddraw.dll`. You can also delete `ddraw.syms` (it only helps the log describe errors) and Pericles's own files (the first list above), or the whole `Documents\My Games\Pericles` or `%LOCALAPPDATA%\Pericles` folder if they are there. Your saves stay in the game's own save folder. Pericles does not change the game's installed files.
 
 ### What is the log for, and what is in it?
 

@@ -1,0 +1,641 @@
+# names.txt: the names of the cities, leaders and adventures in Zeus and Poseidon, for a language pack.
+#
+# Copy this file to your language's folder and write each translation after the "= ". Keep the space after the "=".
+# To keep an English name, leave its line as it is or delete the line.
+# Don't change the codes. They are made from the English names as the game's own files spell them, mistakes included.
+# The name of a city or a leader can have up to 31 letters, or 10 Chinese, Japanese or Korean characters. The game cuts
+# off a longer name.
+# Names from adventures that players made are not in this file.
+
+# --- Cities ---
+
+# English: Ampher
+city.5a044df5 5a044df5 = 
+
+# English: Anaphe
+city.b31fca4a b31fca4a = 
+
+# English: Antissa
+city.74057ad8 74057ad8 = 
+
+# English: Ares Oasis
+city.af885814 af885814 = 
+
+# English: Argent Fields
+city.cced3710 cced3710 = 
+
+# English: Argos
+city.f3c7050d f3c7050d = 
+
+# English: Athens
+city.e2890907 e2890907 = 
+
+# English: Atlantis
+city.edbe7dd7 edbe7dd7 = 
+
+# English: Autoch
+city.29679e9e 29679e9e = 
+
+# English: Azium
+city.5dda2b14 5dda2b14 = 
+
+# English: Biminis
+city.d0a33d12 d0a33d12 = 
+
+# English: Carthage
+city.bbe414f4 bbe414f4 = 
+
+# English: Cennia
+city.ad135418 ad135418 = 
+
+# English: Cenotes
+city.ccbaf645 ccbaf645 = 
+
+# English: Chacaal
+city.e267e7fe e267e7fe = 
+
+# English: Cleitos
+city.54dcf656 54dcf656 = 
+
+# English: Clietos
+city.8511c99d 8511c99d = 
+
+# English: Copan
+city.5d9301e7 5d9301e7 = 
+
+# English: Corinth
+city.ed6e3d69 ed6e3d69 = 
+
+# English: Crimson Isle
+city.4110f9af 4110f9af = 
+
+# English: Cuello
+city.f3b78bb6 f3b78bb6 = 
+
+# English: Cyme
+city.73cf5c92 73cf5c92 = 
+
+# English: Dharkuum
+city.7f5d6a5f 7f5d6a5f = 
+
+# English: Diapraea
+city.8546f13a 8546f13a = 
+
+# English: Dicte
+city.0707052f 0707052f = 
+
+# English: Egypt
+city.557c1599 557c1599 = 
+
+# English: Egyptium
+city.4207141e 4207141e = 
+
+# English: Elasippium
+city.9c8203f9 9c8203f9 = 
+
+# English: Euaemos
+city.9a94a65c 9a94a65c = 
+
+# English: Evanestus
+city.5a00ba12 5a00ba12 = 
+
+# English: Evenestus
+city.ee15d45f ee15d45f = 
+
+# English: Fivmnal
+city.8ce42624 8ce42624 = 
+
+# English: Gades
+city.6316b9f4 6316b9f4 = 
+
+# English: hattusas
+city.2ac55c1f 2ac55c1f = 
+
+# English: Heraeum
+city.83904882 83904882 = 
+
+# English: Hyberborea
+city.3466198d 3466198d = 
+
+# English: Ianira
+city.f0b973de f0b973de = 
+
+# English: Itanus
+city.79a90777 79a90777 = 
+
+# English: Iwaeh
+city.4d41f9ba 4d41f9ba = 
+
+# English: Jivaro
+city.46b55d14 46b55d14 = 
+
+# English: Kaminaljuyu
+city.cc8c3bba cc8c3bba = 
+
+# English: Knossos
+city.76ba58b3 76ba58b3 = 
+
+# English: Leucippium
+city.93ea5c3f 93ea5c3f = 
+
+# English: Lixus
+city.18acfa4f 18acfa4f = 
+
+# English: Lycia
+city.c76d8df1 c76d8df1 = 
+
+# English: Malaca
+city.b4d9b0cd b4d9b0cd = 
+
+# English: Memphis
+city.034e4554 034e4554 = 
+
+# English: Mestonia
+city.ad866c86 ad866c86 = 
+
+# English: Midea
+city.21e18c2f 21e18c2f = 
+
+# English: Mneussus
+city.b732d819 b732d819 = 
+
+# English: Mt Aulip
+city.d8034bd1 d8034bd1 = 
+
+# English: Mt Geimm
+city.5ab123a6 5ab123a6 = 
+
+# English: Mt Geimn
+city.1e53151e 1e53151e = 
+
+# English: Mt Malea
+city.7c8319f9 7c8319f9 = 
+
+# English: Mt Olympus
+city.b35d0930 b35d0930 = 
+
+# English: Mt Pelion
+city.8410ae81 8410ae81 = 
+
+# English: Mt Phaesus
+city.249869bf 249869bf = 
+
+# English: Mycenae
+city.e1f33c77 e1f33c77 = 
+
+# English: Mytilene
+city.ea1673c6 ea1673c6 = 
+
+# English: Palanque
+city.7bc5a13c 7bc5a13c = 
+
+# English: Persiopolis
+city.4f26dc53 4f26dc53 = 
+
+# English: Piraeus
+city.62ecf209 62ecf209 = 
+
+# English: Salamis
+city.567aab5f 567aab5f = 
+
+# English: Saqqara
+city.cf65165c cf65165c = 
+
+# English: Sardis
+city.a07c642a a07c642a = 
+
+# English: Sidon
+city.02e47edb 02e47edb = 
+
+# English: Solymi
+city.9152f409 9152f409 = 
+
+# English: Sparta
+city.b13b1358 b13b1358 = 
+
+# English: Spios
+city.245df2a1 245df2a1 = 
+
+# English: Spring of Peirene
+city.be4f4495 be4f4495 = 
+
+# English: Spring of Youth
+city.af70854e af70854e = 
+
+# English: Syracuse
+city.2fb59fa3 2fb59fa3 = 
+
+# English: Tezcu
+city.245b6ae8 245b6ae8 = 
+
+# English: Thebes
+city.cabc984c cabc984c = 
+
+# English: Themiscrya
+city.fe3ff7c8 fe3ff7c8 = 
+
+# English: Themiscyra
+city.ea1fc1f2 ea1fc1f2 = 
+
+# English: themiscyra
+city.9e49efdc 9e49efdc = 
+
+# English: Thera
+city.bb8be111 bb8be111 = 
+
+# English: Tikal
+city.cd5ebc7b cd5ebc7b = 
+
+# English: Tiryns
+city.726814ac 726814ac = 
+
+# English: Tomb of Chronos
+city.d4c6eb3b d4c6eb3b = 
+
+# English: Troy
+city.5a99c57b 5a99c57b = 
+
+# English: Tyre
+city.48102cae 48102cae = 
+
+# English: Xilyuf
+city.54f479d7 54f479d7 = 
+
+# English: Yehm
+city.0886c352 0886c352 = 
+
+# English: Zeff
+city.dcc4f03e dcc4f03e = 
+
+# --- Leaders ---
+
+# English: Abimilki
+leader.7cb353af 7cb353af = 
+
+# English: Acrisius
+leader.80f0a13d 80f0a13d = 
+
+# English: Amenemhet
+leader.269124c5 269124c5 = 
+
+# English: Amenhotep
+leader.53e0ad85 53e0ad85 = 
+
+# English: Ampheres
+leader.95ae325b 95ae325b = 
+
+# English: Ariphon
+leader.b1acd321 b1acd321 = 
+
+# English: Aserion
+leader.272c1627 272c1627 = 
+
+# English: Atlas
+leader.9dee1c0e 9dee1c0e = 
+
+# English: Atlon
+leader.ecbd743d ecbd743d = 
+
+# English: Azaes
+leader.11d70d39 11d70d39 = 
+
+# English: Borth
+leader.04602821 04602821 = 
+
+# English: Brionios
+leader.4baaa325 4baaa325 = 
+
+# English: Buripides
+leader.415c7234 415c7234 = 
+
+# English: Caffsyemb
+leader.6011f5e3 6011f5e3 = 
+
+# English: Chaktok
+leader.3a6ea554 3a6ea554 = 
+
+# English: Chiron
+leader.c85bf88b c85bf88b = 
+
+# English: Cymph
+leader.9d4bf93c 9d4bf93c = 
+
+# English: Cyrus
+leader.acd858ab acd858ab = 
+
+# English: Dalbekian
+leader.6fdf4c58 6fdf4c58 = 
+
+# English: Dexos
+leader.8fd3536e 8fd3536e = 
+
+# English: Dezila
+leader.6f83e247 6f83e247 = 
+
+# English: Diapepes
+leader.e57e6439 e57e6439 = 
+
+# English: Diaprepes
+leader.7be34542 7be34542 = 
+
+# English: Dioboros
+leader.b923a95b b923a95b = 
+
+# English: Domedus
+leader.9aa17579 9aa17579 = 
+
+# English: Dracos
+leader.2d90b8eb 2d90b8eb = 
+
+# English: Eggudico
+leader.da3a5ed4 da3a5ed4 = 
+
+# English: Elasippus
+leader.0fea9121 0fea9121 = 
+
+# English: Elassipus
+leader.738cfc15 738cfc15 = 
+
+# English: Ethbaal
+leader.0959d4fd 0959d4fd = 
+
+# English: Euaemon
+leader.3b2eb2b1 3b2eb2b1 = 
+
+# English: Evercles
+leader.11f74eb4 11f74eb4 = 
+
+# English: Gadirus
+leader.1699fd8a 1699fd8a = 
+
+# English: Gadrius
+leader.270ecb1e 270ecb1e = 
+
+# English: Gallack
+leader.8342a0d0 8342a0d0 = 
+
+# English: Geripedes
+leader.87c2ed82 87c2ed82 = 
+
+# English: Glaucus
+leader.22113d03 22113d03 = 
+
+# English: Grigorias
+leader.06536c20 06536c20 = 
+
+# English: Hippolyte
+leader.f741ee60 f741ee60 = 
+
+# English: Hiram
+leader.70a16eb5 70a16eb5 = 
+
+# English: hiram
+leader.4f064576 4f064576 = 
+
+# English: Iobates
+leader.1f618abf 1f618abf = 
+
+# English: Iolocles
+leader.62f5b908 62f5b908 = 
+
+# English: Ionicus
+leader.54442247 54442247 = 
+
+# English: Ionos
+leader.e6e390bf e6e390bf = 
+
+# English: Ioruio
+leader.c6c05c6e c6c05c6e = 
+
+# English: Ioylia
+leader.e618945b e618945b = 
+
+# English: Ister
+leader.c198d9b5 c198d9b5 = 
+
+# English: Iwanu
+leader.9a4f0299 9a4f0299 = 
+
+# English: Jiljiemi
+leader.c85e82cb c85e82cb = 
+
+# English: Juba
+leader.224ae4a6 224ae4a6 = 
+
+# English: Kawil
+leader.45315d8f 45315d8f = 
+
+# English: Konon
+leader.66d4369a 66d4369a = 
+
+# English: Lixor
+leader.980f469b 980f469b = 
+
+# English: Lusistrato
+leader.795a27f1 795a27f1 = 
+
+# English: Maedaedalus
+leader.af2e44a4 af2e44a4 = 
+
+# English: Memotep
+leader.2fce6d09 2fce6d09 = 
+
+# English: Menandrocles
+leader.5931abba 5931abba = 
+
+# English: Mestor
+leader.8c8f714c 8c8f714c = 
+
+# English: Metzoha
+leader.95927ec6 95927ec6 = 
+
+# English: Meziphron
+leader.eb029688 eb029688 = 
+
+# English: Mneuseus
+leader.6b0a2240 6b0a2240 = 
+
+# English: Mneussus
+leader.b732d819 b732d819 = 
+
+# English: Mneusus
+leader.29e2731d 29e2731d = 
+
+# English: Montak
+leader.f05915fe f05915fe = 
+
+# English: Myron
+leader.0ec762d0 0ec762d0 = 
+
+# English: Nauklarida
+leader.a5d84fd4 a5d84fd4 = 
+
+# English: Nohu
+leader.141927f6 141927f6 = 
+
+# English: Onasandros
+leader.cf9471d5 cf9471d5 = 
+
+# English: Pelops
+leader.d49aefea d49aefea = 
+
+# English: Phebion
+leader.33fce724 33fce724 = 
+
+# English: Phero
+leader.dae6f20b dae6f20b = 
+
+# English: Phoeda
+leader.a4de11f9 a4de11f9 = 
+
+# English: Phuenos
+leader.b21631bf b21631bf = 
+
+# English: Plawl
+leader.99b30235 99b30235 = 
+
+# English: Plexaure
+leader.47dda555 47dda555 = 
+
+# English: Policles
+leader.409d157b 409d157b = 
+
+# English: Proetus
+leader.64ed32f1 64ed32f1 = 
+
+# English: Qourax
+leader.5bd4692f 5bd4692f = 
+
+# English: Quetzal
+leader.c23fa12f c23fa12f = 
+
+# English: Ramesses
+leader.66a45f23 66a45f23 = 
+
+# English: Ramsesses
+leader.5b383d25 5b383d25 = 
+
+# English: Renaros
+leader.74fa733e 74fa733e = 
+
+# English: Scurnifih
+leader.35aaa696 35aaa696 = 
+
+# English: Sekoundos
+leader.6822abdb 6822abdb = 
+
+# English: Sisias
+leader.72dc6e61 72dc6e61 = 
+
+# English: Solon
+leader.52ff35b1 52ff35b1 = 
+
+# English: Spaunch
+leader.e91bb2a2 e91bb2a2 = 
+
+# English: Theseus
+leader.79192f76 79192f76 = 
+
+# English: Thutmose
+leader.e986ae66 e986ae66 = 
+
+# English: Tixacoatl
+leader.6f836d48 6f836d48 = 
+
+# English: Tlemente
+leader.b0515483 b0515483 = 
+
+# English: Turios
+leader.35a0c36f 35a0c36f = 
+
+# English: Ubrista
+leader.e8281c73 e8281c73 = 
+
+# English: Ungios
+leader.f174f96e f174f96e = 
+
+# English: Unoros
+leader.f7515372 f7515372 = 
+
+# English: Xerion
+leader.235157d1 235157d1 = 
+
+# English: Yamutha
+leader.466b25da 466b25da = 
+
+# English: Yaxkukmo
+leader.936311e6 936311e6 = 
+
+# --- Adventures ---
+
+# English: Athens through the Ages
+adventure.62e54dbe 62e54dbe = 
+
+# English: Atlantis Reborn
+adventure.fbebc4f9 fbebc4f9 = 
+
+# English: Enlightenment in the West
+adventure.b33d7bc7 b33d7bc7 = 
+
+# English: Hercules Labors
+adventure.5eb4b32a 5eb4b32a = 
+
+# English: Life in the Mediterranean
+adventure.86365127 86365127 = 
+
+# English: Open Play Economic
+adventure.42cef3df 42cef3df = 
+
+# English: Open Play Economic 2
+adventure.c92a84ce c92a84ce = 
+
+# English: Open Play Military
+adventure.70e13d81 70e13d81 = 
+
+# English: Open Play Military 2
+adventure.82f6c629 82f6c629 = 
+
+# English: Open Play Sandbox
+adventure.450419a3 450419a3 = 
+
+# English: Open Play Sandbox 2
+adventure.97245259 97245259 = 
+
+# English: Perseus and Medusa
+adventure.71512aea 71512aea = 
+
+# English: Proetus and Bellerophon
+adventure.bc2d2c46 bc2d2c46 = 
+
+# English: The Birth of Atlantis
+adventure.b0ff546f b0ff546f = 
+
+# English: The Founding of Troy
+adventure.859cb257 859cb257 = 
+
+# English: The Mayan Revolution
+adventure.a7aa5d55 a7aa5d55 = 
+
+# English: The Odyssey
+adventure.d994acd1 d994acd1 = 
+
+# English: The Peloponnesian War
+adventure.1b988c11 1b988c11 = 
+
+# English: The Sinking of Atlantis
+adventure.18742dee 18742dee = 
+
+# English: The Trojan War
+adventure.91fa5a67 91fa5a67 = 
+
+# English: The Voyages of Jason
+adventure.46b94cb7 46b94cb7 = 
+
+# English: The Youngest Twins
+adventure.0cd159b2 0cd159b2 = 
+
+# English: Two Worlds Collide
+adventure.e9eed558 e9eed558 = 
+
+# English: Zeus and Europa
+adventure.c9358a69 c9358a69 = 

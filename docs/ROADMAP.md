@@ -22,14 +22,14 @@ For later releases. The order is not decided yet.
 
 ## Longer term
 
-- **Localization**: language packs work now, but only with the letters that the game's own fonts have (those of Western European languages), and [anyone can make one](LANGUAGE_PACKS.md). The next steps are open-source fonts for other languages, starting with Traditional Chinese, and a simpler format for translating the game's own text.
+- **Localization**: language packs work now for Western European languages and for Chinese, and [anyone can make one](LANGUAGE_PACKS.md). Next are support for more languages, such as Polish and Greek, and typing player names in Chinese.
 - Fixing the original's bugs; better support for custom adventures.
 - Smoother movement of people and animations between simulation steps.
 - Eventually, a **reimplementation** that no longer needs the original executable.
 
 ## Done
 
-- **v0.1.0**: the game at any resolution in a borderless full-screen window or a resizable window, laid out for the screen; display scale and *Auto*; frames at the monitor's refresh rate and a steady game speed; a side panel modeled on Emperor's; smooth scrolling, city zoom and drag scrolling; the Options window, key rebinding and overlay keys; Esc and a Pause menu; sound improvements; city, minimap and screen screenshots; the adventure editor at your resolution.
+- **v0.1.0**: the game at any resolution in a borderless full-screen window or a resizable window, laid out for the screen; display scale and *Auto*; frames at the monitor's refresh rate and a steady game speed; a side panel modeled on Emperor's; smooth scrolling, city zoom and drag scrolling; the Options window, key rebinding and overlay keys; Esc and a Pause menu; sound improvements; city, minimap and screen screenshots; the adventure editor's city and world map at your resolution.
 - **v0.2.0**: game speed, pause and info below the side panel; colorblind mode for the building preview; new messages keep coming when the message list is full; Check for updates in Options; clearer speed settings; the top menus clickable across the whole row; the side panel's minimap reaching its box's edges.
 
 See [CHANGELOG.md](../CHANGELOG.md) for each release in detail.

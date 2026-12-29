@@ -20,6 +20,8 @@
 #               editor and the names the game finds itself left alone, a fault: the game's own way (no DLL)
 #   test_language_names games/zeus/language_names, core/lang/names: cities, leaders and adventures in the language in
 #               use, what is stored and the editors left alone (no DLL)
+#   test_player_names games/zeus/player_names, core/lang/player_names: a player's name out of the game's list in the
+#               language in use, the player's name in memory never changed, the box of a new player (no DLL)
 #   test_replay games/zeus/replay and mission_start: Replay map in every kind of game, the start found in both save
 #               formats and among the older ones, a colony's home city, what is missing said, the start kept, faults
 #               (no DLL)
@@ -231,6 +233,7 @@ Run 'test_ares_sanctuary_text' 'emulated' @()
 Run 'test_god_attack_rule' 'emulated' @()
 Run 'test_custom_adventures' 'emulated' @()
 Run 'test_language_names' 'emulated' @()
+Run 'test_player_names' 'emulated' @()
 Run 'test_replay' 'emulated' @()
 Run 'test_save_preview' 'emulated' @()
 # Its sidebar_stone scenario reads the player's own Zeus_Interface pack (run_tests.ps1 -GamePath).

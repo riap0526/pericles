@@ -6,9 +6,9 @@ Pericles doesn't change the game's own files, so the mistakes are still in them.
 
 Where a city's full name doesn't fit, the game uses a short name. Bistonia's short name is "Pylos", the name of another city, so Pericles shows "Bist." instead.
 
-The adventure editor still shows three of the original names, "Acrisus", "Agammemnon" and "Pylos", because it copies them into the adventure you save. When you play the adventure, you see the corrected names.
+The adventure editor still shows three of the original names, "Acrisus", "Agammemnon" and "Pylos", because it copies them into the adventure you save, and Pericles only corrects what you see on the screen, not what is saved. When you play the adventure, you see the corrected names.
 
-The tables show only the words that change and a few words around them. The "Line" column has the name that the text has in a [language pack](LANGUAGE_PACKS.md#the-games-own-text). The game replaces words in square brackets, such as `[player_name]`, with a name, a number or other words.
+The tables show only the words that change and a few words around them. That is why some of them stop in the middle of a name in square brackets. The "Line" column has the name that the text has in a [language pack](LANGUAGE_PACKS.md#the-games-own-text). The game replaces words in square brackets, such as `[player_name]`, with a name, a number or other words.
 
 ## Mistakes that could confuse you
 

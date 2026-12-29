@@ -161,27 +161,16 @@ int __cdecl Answer(int group, int text, int x, int y, int font, int color)
     return g_answer(group, text, x, y, font, color);
 }
 
-template <typename F> bool TakeCall(BYTE *at, F ours, F &theirs)
-{
-    int32_t to = 0;
-    std::memcpy(&to, at + 1, sizeof(to));
-    theirs = reinterpret_cast<F>(at + 5 + to);
-    BYTE code[5] = {0xe8};
-    const DWORD away = reinterpret_cast<DWORD>(ours) - reinterpret_cast<DWORD>(at + 5);
-    std::memcpy(code + 1, &away, sizeof(away));
-    return core::site::PatchCode(reinterpret_cast<DWORD>(at), code, sizeof(code));
-}
-
 } // namespace
 
 bool TakeRowCall(BYTE *at)
 {
-    return TakeCall(at, &Row, g_row);
+    return core::site::TakeCall(at, &Row, g_row);
 }
 
 bool TakeAnswerCall(BYTE *at)
 {
-    return TakeCall(at, &Answer, g_answer);
+    return core::site::TakeCall(at, &Answer, g_answer);
 }
 
 namespace {

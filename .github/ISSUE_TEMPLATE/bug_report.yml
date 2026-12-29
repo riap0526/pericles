@@ -59,6 +59,8 @@ body:
         - World map or campaign map
         - Dialogs, the Options window (F6) or the Pause menu
         - The adventure editor
+        - Loading, saving or exporting a game
+        - Language packs and translated text
         - Windowed mode (F5 / Alt+Enter)
         - Debug panel (Insert)
         - Sound or music

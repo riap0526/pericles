@@ -182,6 +182,7 @@ set(CORE_SOURCES
     src/core/lang/check.cpp
     src/core/lang/pack.cpp
     src/core/lang/originals.cpp
+    src/core/lang/player_names.cpp
     src/core/lang/game_texts.cpp
     src/core/lang/names.cpp
     src/core/lang/strings.cpp

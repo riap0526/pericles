@@ -147,6 +147,7 @@ set(GAME_SOURCES
     src/games/zeus/language_texts.cpp
     src/games/zeus/language_change.cpp
     src/games/zeus/language_names.cpp
+    src/games/zeus/player_names.cpp
     src/games/zeus/text_layout.cpp
     src/games/zeus/text_order.cpp
     src/games/zeus/scroll_arrows.cpp
@@ -1494,6 +1495,14 @@ macro(game_add_tests)
     target_include_directories(test_language_names PRIVATE src)
     target_link_options(test_language_names PRIVATE -static)
     target_link_libraries(test_language_names PRIVATE minhook)
+    # games/zeus/player_names, core/lang/player_names: a player's name out of the game's list in the language in use, what is
+    # stored left alone, the box of a new player (no game, no DLL).
+    add_executable(test_player_names src/games/zeus/test_player_names.cpp
+        src/games/zeus/player_names.cpp src/core/lang/player_names.cpp src/core/lang/originals.cpp
+        src/core/diag/guard.cpp src/core/log.cpp src/core/hook/hook.cpp)
+    target_include_directories(test_player_names PRIVATE src)
+    target_link_options(test_player_names PRIVATE -static)
+    target_link_libraries(test_player_names PRIVATE minhook)
     # games/zeus/replay, mission_start and adventure_files' missions: every kind of game, the start looked for in both
     # save formats, a colony's home city, what is missing said, faults (no game, no DLL).
     add_executable(test_replay src/games/zeus/test_replay.cpp
