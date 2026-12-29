@@ -1,3 +1,5 @@
+**English** | [繁體中文](zh-TW/FAQ.md) | [简体中文](zh-CN/FAQ.md)
+
 # FAQ
 
 Back to the [README](../README.md).
@@ -11,6 +13,7 @@ Back to the [README](../README.md).
 - [Can I play on an older version of Windows?](#can-i-play-on-an-older-version-of-windows)
 - [Are my saved games safe? Can I go back to the original game?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)
 - [The game says it can't open a save. What can I do?](#the-game-says-it-cant-open-a-save-what-can-i-do)
+- [The original game looks zoomed in without Pericles. What can I do?](#the-original-game-looks-zoomed-in-without-pericles-what-can-i-do)
 - [Does Pericles change how the game plays?](#does-pericles-change-how-the-game-plays)
 - [Does the adventure editor work?](#does-the-adventure-editor-work)
 - [Can I use Pericles together with cnc-ddraw, dgVoodoo or another ddraw.dll?](#can-i-use-pericles-together-with-cnc-ddraw-dgvoodoo-or-another-ddrawdll)
@@ -19,7 +22,9 @@ Back to the [README](../README.md).
 **[Display and settings](#display-and-settings)**
 
 - [The text is too small on my screen. Can it be larger?](#the-text-is-too-small-on-my-screen-can-it-be-larger)
+- [Why don't the menus have a full-screen background?](#why-dont-the-menus-have-a-full-screen-background)
 - [The screen looks wrong after I changed a setting. How do I undo it?](#the-screen-looks-wrong-after-i-changed-a-setting-how-do-i-undo-it)
+- [Where is the magnifying glass? How do I shut down an industry?](#where-is-the-magnifying-glass-how-do-i-shut-down-an-industry)
 - [Can I have the game's own side panel back?](#can-i-have-the-games-own-side-panel-back)
 - [How do I skip the intro movie?](#how-do-i-skip-the-intro-movie)
 - [Why Direct3D 11 by default?](#why-direct3d-11-by-default)
@@ -42,7 +47,7 @@ Tools that run Windows games on Linux or a Mac, such as **Proton** (Steam), **Wi
 
 Pericles is made and tested with the **English** *Zeus + Poseidon* as sold by **GOG** and **Steam**, `Zeus.exe` version 2.1.4.0 (both have the same `Zeus.exe`; its SHA256 is in the [README](../README.md#requirements)). They only sell the English edition. Other languages were only sold on the original retail CDs; those editions, and other releases, have not been tested: Pericles may work with them, but it may have problems, or some of its features may not work.
 
-To play the English edition in another language, you need a language pack. Pericles comes with two, for Traditional and Simplified Chinese. For another language, you can [make one yourself](LANGUAGE_PACKS.md).
+To play the English edition in another language, you need a language pack. Pericles comes with two, for Traditional and Simplified Chinese. For another language, you can [make one yourself](LANGUAGE_PACKS.md). A language pack doesn't change the speech or the videos. If you also own the game in another language, we plan to let you use the speech and the videos from your own copy in the next version.
 
 With any `Zeus.exe` other than the tested one, Pericles shows "Untested Zeus.exe" at the top of the screen for 20 seconds at the start, and the log says which exe it is. Before changing the game, Pericles also checks that it knows the parts of `Zeus.exe` it is about to change. If it doesn't, it makes none of its game changes: you get the original game at its own 1024×768, shown in Pericles's window, and the log says so at the start. If you have another version, please tell us how it went, with the log.
 
@@ -81,13 +86,13 @@ Pericles opens the original game's saves and adventures, and opening one does no
 To go back to the original game:
 
 1. In Pericles, open the load window, select a save you want to keep and click **Export for the original game**. Pericles writes a copy that ends in `.sav` to the same folder, and the original game can open it. Do this for each save you want to keep.
-2. Close the game and delete `ddraw.dll`.
+2. Close the game and delete `ddraw.dll`. If the original game then looks zoomed in, see [what you can do](#the-original-game-looks-zoomed-in-without-pericles-what-can-i-do).
 
 You can do this in the middle of an adventure too. If you are in a colony, the exported save includes your home city.
 
 Some saves can't be exported. For those, the text on the button is yellow. Point at the button to see why. A city that has ever gone past the original game's limits can't be exported, even if you make it smaller again. A colony can't be exported either if its home city has gone past them, or if its home city is too large for the original game's save.
 
-The exported file is a copy of the city at that moment. If you save under the same name in Pericles again, that copy goes to the Recycle Bin, so export the save again when you need it.
+The exported file is a copy of the city at that moment. If you save under the same name in Pericles again, that copy goes to the Recycle Bin, so export the save again when you need it. If you export an autosave, give the `.sav` copy a name of your own in Windows. Otherwise, Pericles renumbers it together with that autosave and later deletes both, without using the Recycle Bin.
 
 The exported copy has the same name as the save. If the name has characters your Windows isn't set up for, such as Chinese ones on an English Windows, the original game may not be able to open the copy. In that case, rename the copy in Windows and use only English letters.
 
@@ -104,11 +109,22 @@ The message gives the likely reason. Nothing in the save file is changed.
 - **"This city is too large":** the city is larger than the original game allows, and Pericles's larger limits aren't working. With a `Zeus.exe` other than the tested one, they are always off, and the save can't be opened (see [Which versions](#which-versions-of-zeus-does-pericles-work-with)). With the tested one, restart the game and try again. If that doesn't help, please [report it](../README.md#reporting-problems), with the log.
 - **"Please restart the game":** something went wrong in Pericles. Restart the game and load the save again. Please report this too.
 
+### The original game looks zoomed in without Pericles. What can I do?
+
+When the display scale in Windows is above 100% (Settings > System > Display), Windows enlarges old programs. Part of the original game's picture can then be cut off. This doesn't happen with Pericles. For the original game, you can change it in Windows:
+
+1. In the game's folder, right-click `Zeus.exe` and choose **Properties**.
+2. Open the **Compatibility** tab and click **Change high DPI settings**.
+3. Tick **Override high DPI scaling behavior**, and choose **Application** in the list below it.
+4. Click **OK** in both windows, and start the game again.
+
+You don't need to undo this if you use Pericles again later.
+
 ### Does Pericles change how the game plays?
 
-Very little, unless you choose it: Pericles fixes some of the original game's bugs, and cities can have more buildings and people than the original game allows. Until a city goes past the original limits, the higher ones change nothing. Once a city has gone past the original limits, you can't export it for the original game anymore, even if you make it smaller again (see [Are my saved games safe?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)). The other changes are about the display, the sound and the controls.
+Very little, unless you choose it: Pericles fixes some of the original game's bugs, and cities can have more buildings, and more people and animals on the map at once, than the original game allows. Until a city goes past the original limits, the higher ones change nothing. Once a city has gone past the original limits, you can't export it for the original game anymore, even if you make it smaller again (see [Are my saved games safe?](#are-my-saved-games-safe-can-i-go-back-to-the-original-game)). The other changes are about the display, the sound and the controls.
 
-One option changes the rules of battle, and it is off by default: with *Ares defends the city* (Options > Gameplay > Gods), Ares goes and fights invaders, which makes invasions much easier to beat. Later, guided by what players ask for, Pericles may add more options like this, closer to what Augustus does for Caesar 3 than to a strictly faithful remake.
+One option changes the rules of battle, and it is off by default: with *Ares defends the city* (Options > Gameplay > Gods), Ares goes and fights invaders, which makes invasions much easier to beat. Later, guided by what players ask for, Pericles may add more options like this, closer to what Augustus does for *Caesar III* than to a strictly faithful remake.
 
 ### Does the adventure editor work?
 
@@ -131,11 +147,27 @@ Yes, for *Emperor: Rise of the Middle Kingdom*: [Yongle](https://github.com/riap
 
 Yes: raise the **Display scale** (Options > Video), or choose *Auto*. On a screen more than 1080 pixels high, *Auto* enlarges the game as if the screen were 1080 pixels high. Everything in the game is drawn larger, text included, on every screen of the game. Sharper, scalable fonts may be looked at later.
 
+### Why don't the menus have a full-screen background?
+
+The game's menu pictures are 1024×768 pixels and its loading screens 800×600, a 4:3 shape. Most screens today are wider (16:9) and have many more pixels. In some of the pictures, the panels of the menu are part of the picture, and the game draws its buttons at fixed places on top. So Pericles can only enlarge the whole picture, buttons included. To fill a 16:9 screen, the menus would have to be stretched by a third, or lose a quarter of their height at the top and bottom. On a 21:9 screen, that would push the main menu's Quit button off the screen. Doing it well would take newly drawn pictures, and changes to how the menus are drawn.
+
+This is easier in *Caesar III* and *Pharaoh*. The pictures of their main menus have no panels in them, and projects such as Augustus and Akhenaten draw the panels and buttons themselves, so they can enlarge just the picture.
+
+We don't include upscaled versions of the original pictures. They are still the publisher's pictures, and we don't share the game's files. We also don't use images that were made or upscaled by AI.
+
+You can choose what is shown around the menus. By default, it's a blurred picture of the last city you played. You can [use a picture of your own](MENU_BACKGROUND.md) instead. It is also shown around the menus and not behind the buttons, and it is blurred and darkened too, but you can change how much. For three other looks, see *Menu screens* in Options > Video.
+
+If you would like to draw new pictures for Pericles that fit the style of the original game, without using AI, please contact us on GitHub.
+
 ### The screen looks wrong after I changed a setting. How do I undo it?
 
 - **Resolution and display scale** ask "Keep this setting?" after a change: choose Revert, or wait 15 seconds and the old value comes back.
 - For the other screen settings, open the **debug panel** (Insert), which has the settings for fixing the display, and change it back there.
 - If the game cannot be used at all, close it and change the setting in `zeus_engine.ini` (the file explains each one; see [Where are Pericles's files?](#where-are-pericless-files) for where it is). To start again with every setting at its default, delete both `zeus_engine.ini` and `zeus_engine.ini.bak`. The game's own options (game speed, volumes and so on) are kept either way.
+
+### Where is the magnifying glass? How do I shut down an industry?
+
+Pericles's side panel has no magnifying glass. To open a category's report, click the category's name at the top of the side panel instead. This design comes from *Emperor: Rise of the Middle Kingdom*, where you open a category's information window in the same way. To shut down an industry, choose the **Industry** category, open its report and click that industry in the list. Click the same industry again to reactivate it. If you prefer the original side panel with its magnifying glass, you can [switch back to it](#can-i-have-the-games-own-side-panel-back).
 
 ### Can I have the game's own side panel back?
 
@@ -178,8 +210,8 @@ The files:
 
 Pericles also makes some files in the places where the game keeps its own:
 
-- In the folder with your saved games: your saves (`.svx`), and files whose names begin with `start_` and end in `.svc`. Replay map uses the `start_` files to go back to the start of a mission. If you delete them, you may not be able to replay those missions. When you delete a player in the game, these files are deleted too.
-- Also in that folder: the autosaves. `autosave_history_1.svx` (or `autosave_1.svx` outside an adventure) is the newest, `_2` the one before it, and so on. `autosave_replay.svx` is the save from the start of the mission, and its older copies end in `-old1`, `-old2` and so on.
+- In the folder with your saved games: your saves (`.svx`), and files whose names begin with `start_` and end in `.svc`. Some episodes go on in a city that you built in an earlier one. For each of these, Pericles keeps a save from its start in a `start_` file, so that Replay map can start it again. If you delete these files, you may not be able to replay those episodes. When you delete a player in the game, that player's saves and the `start_` files are deleted too. They don't go to the Recycle Bin.
+- Also in that folder: the autosaves. `autosave_history_1.svx` (or `autosave_1.svx` outside an adventure) is the newest, `_2` the one before it, and so on. `autosave_replay.svx` is the save from the start of the episode that you began last, and its older copies end in `-old1`, `-old2` and so on.
 - In the game folder: `parent.svc`, which holds the home city of your adventure while you play a colony. Please don't delete it in the middle of an adventure. `parent.svc.bak` and `parent.svc.bad` are older copies of it that Pericles doesn't use.
 - The `languages` folder in the game folder has your language packs. Without it, you can only play in English.
 

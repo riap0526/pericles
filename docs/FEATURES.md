@@ -1,3 +1,5 @@
+**English** | [繁體中文](zh-TW/FEATURES.md) | [简体中文](zh-CN/FEATURES.md)
+
 # Features
 
 Back to the [README](../README.md). Most settings are in the Options window (F6, or Options on the main menu). All of Pericles's settings are also in `zeus_engine.ini`. See [Settings](../README.md#settings).
@@ -16,13 +18,13 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
   ![The main menu over a blurred picture of the last city](../screenshots/main-menu.webp)
 
-- **The world map is shown at its normal size or larger**, over a blurred copy of itself or over your city (Options > Video). The campaign map and the adventure editor's world map are shown at the same size. A right-click closes the world map. If a city is selected, a right-click on the map only deselects it.
+- **The world map is shown at its normal size or larger**, over a blurred copy of itself or over your city (Options > Video). The map where you choose a colony's location and the adventure editor's world map are shown at that size too. A right-click closes the world map. If a city is selected, a right-click on the map only deselects it.
 
   ![The world map at its normal size](../screenshots/world-map.webp)
 
-- **Windowed mode** with F5 or Alt+Enter. You can resize and maximize the window, and its size and position are remembered. You can also keep the mouse cursor inside it.
+- **Windowed mode** with F5 or Alt+Enter. You can resize and maximize the window, and its size and position are remembered. You can also keep the mouse cursor inside it (*Window: keep the cursor inside* in Options > Video).
 
-- **You can zoom the city with the mouse wheel**, from 50 to 150%. At 50%, everything looks twice as large; at 150%, you see more of the city at once. A click with the middle mouse button goes back to 100%. You can build and click at any zoom. On small maps, you can't zoom out as far. Zooming out makes the game slower, because it has more to draw. The zoom is not saved, but you can set the one the game starts with (*Starting city zoom* in Options > Video). The editor does not zoom.
+- **You can zoom the city with the mouse wheel**, from 50 to 150%. At 50%, everything looks twice as large; at 150%, you see more of the city at once. A click with the middle mouse button goes back to 100%. You can build and click at any zoom. On small maps, you can't zoom out as far. When you zoom out, the FPS is lower, because the game has more to draw. The zoom is not saved, but you can set the one the game starts with (*Starting city zoom* in Options > Video). The editor does not zoom.
 
   ![The city zoomed in to 50%, with the zoom message](../screenshots/city-zoom.webp)
 
@@ -84,9 +86,9 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 - **Master volume and mute** for all music and sounds (Options > Audio). The game's own volume settings are kept.
 
-- **Music and sounds pause when you switch to another program**, and continue where they left off when you come back. The original stops them and starts a different song. You can switch back to that.
+- **Music and sounds pause when you switch to another program**, and continue where they left off when you come back. The original stops them and starts a different song. You can switch back to that (*When switched away* in Options > Audio).
 
-- **Ambient sounds at a steady rate**, about one every two seconds on any computer. In the original, the rate depends on how fast the game runs. You can switch back to that.
+- **Ambient sounds at a steady rate**, about one every two seconds on any computer. In the original, the rate depends on how fast the game runs. You can switch back to that (*Ambient sounds: how often* in Options > Audio).
 
 - **Nature sounds without stutters.** In the original, 3D sounds such as wind and bells stopped the city for a moment every ten seconds or so. Pericles plays them itself, about every 30 seconds. Each one fades in, moves around you and fades out, as in the game's own sound design. You can turn them off (*Nature sounds* in Options > Audio).
 
@@ -94,7 +96,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 - **A bigger window for loading, saving and deleting games.** It shows 20 saves at a time, newest first or by name. In the load window, type part of a name to find a save, and double-click it to load it. The game asks before it saves over an existing file. Names can be up to 50 letters long, and you can copy and paste them. Delete doesn't ask first, but the file goes to the Windows Recycle Bin. If Windows can't keep it there, it is not deleted.
 
-- **You see what is in a save before you load it.** The window shows the map, name, date, population and funds of the city in the save, and its adventure and mission.
+- **You see what is in a save before you load it.** The window shows the map, name, date, population and funds of the city in the save, and its adventure and episode.
 
 - **You can open saves with file names in any language.** The original game couldn't open some of them. In the list, letters such as Chinese ones show as empty boxes if you don't have a language pack with those letters, but you can still load the save. You can type Chinese names for your saves with your Windows input method, and paste names in any language.
 
@@ -104,11 +106,17 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 - **You can choose how often the game autosaves and how many autosaves it keeps** (Options > General > Autosave): every 1, 2, 3, 6 or 12 months of game time (every 6 in the original), and 2 to 10 autosaves (5 by default). Autosaves are numbered: `_1` is the newest, `_2` the one before it, and so on. When there are more, the oldest is deleted. *Resume Adventure* opens the newest. An autosave now takes less than a tenth of a second, instead of a third to half a second.
 
-- **Replay map goes back to the start of the mission you are playing.** The original game went back to the mission you had started most recently, even if you had loaded a save from another mission since. Pericles keeps [copies of the saves](FAQ.md#where-are-pericless-files) from the start of missions, so that it can go back to the right one. For missions you started before this version, there may be no copy. If a mission can't be replayed, a message says what is missing, and you stay where you are.
+- **Replay map goes back to the start of the episode you are playing.** The original game went back to the episode you had started most recently, even if you had loaded a save from another episode since. Pericles keeps [copies of the saves](FAQ.md#where-are-pericless-files) from the start of episodes, so that it can go back to the right one. For episodes you started with Pericles 0.2.0 or earlier, or without Pericles, there may be no copy. If an episode can't be replayed, a message says what is missing, and you stay where you are.
 
 ## Gameplay
 
-- **Your cities are no longer limited to 4,000 buildings.** The original game stops at 4,000 buildings, and at about 2,000 people and animals out on the map at once. Pericles has room for 16,000 buildings and about 8,000 people and animals, so you will normally run out of land first. Granaries, storehouses and similar buildings still share a limit of 200. Once your city has gone past the original limits, it can't be exported for the original game, even if you make it smaller again.
+- **The game's limits are raised, so your cities can grow much larger.** You will normally run out of land before you reach the new limits:
+  - Buildings: 16,000 (was 4,000).
+  - People and animals out on the map at once: about 8,000 (was about 2,000).
+  - Walker routes: about 4,000 (was about 1,000). Everyone on their way to a certain place, such as people moving in or making deliveries, uses a route. In the original, once all the routes were in use, nobody else could set out.
+  - Storehouses, granaries and similar buildings still share a limit of 200. The army limit (100, including enemies) is unchanged too, to keep the game balanced. You can have up to 20 armies.
+
+  Once your city has gone past the original limits, it can't be exported for the original game, even if you make it smaller again.
 
 - **Loading a city brings back lost room for people and animals.** In the original, part of the room for people and animals can be lost for good while you play. In seven large saves we checked, between 5% and 47% of it was gone. Pericles brings it back every time you load a city.
 
@@ -120,7 +128,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 - **Ares can now defend your city against invasions.** When you turn on *Ares defends the city* (Options > Gameplay > Gods), he walks to the enemy soldiers in your city and fights them, and the Dragon attacks them too when it is with him. He only teleports when he can't get there on foot. You need a finished sanctuary to Ares with priests and regular sacrifices. The option is off by default, because it makes invasions much easier to beat.
 
-- **Custom adventures work whatever their folder is called.** The original game only starts a custom adventure when its folder has the same name as its `.pak` file, and once about 40 are installed, some are missing from its list. Pericles lists up to 1,000. If you remove Pericles, the original game still can't find an adventure whose folder has another name: your city loads, but the next episode opens as an empty black map.
+- **A custom adventure's folder doesn't need the same name as its `.pak` file anymore.** The original game only starts a custom adventure when the two names are the same, and once about 40 are installed, some are missing from its list. Pericles lists up to 1,000. If an adventure still isn't in the list, the name of its folder may have characters that your Windows isn't set up for, such as Chinese ones on an English Windows. In that case, rename the folder and use only English letters. Your saves are not affected. If you remove Pericles, the original game still can't find an adventure whose folder has another name: your city loads, but the next episode opens as an empty black map.
 
 - **Old messages are deleted automatically when the message list is full.** The game keeps at most 1,000 messages. When the list is full, the original drops every new message, so you no longer see requests, tributes and other news. Pericles deletes the oldest message instead, but never one that you have open or that is still waiting to be shown. You can switch back to the original (*Full message list* in Options > General > Messages).
 

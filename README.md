@@ -1,4 +1,4 @@
-**English** | [繁體中文](readme/README.zh-TW.md) | [简体中文](readme/README.zh-CN.md)
+**English** | [繁體中文](docs/zh-TW/README.md) | [简体中文](docs/zh-CN/README.md)
 
 # <img src="icon/icon.png" width="48" align="absmiddle" alt=""> Pericles
 
@@ -11,6 +11,8 @@
 On the release page, download **`pericles-<version>.zip`**, not "Source code (zip)": the source code has no `ddraw.dll`. Then see [Installation](#installation).
 
 Pericles keeps the original game and makes it fit today's computers: it runs at your screen's resolution with the interface laid out for it, and adds quality-of-life improvements, set in an Options window in the game's own style. More is on the way, gameplay options included. It is named after Pericles, the Athenian statesman who had the Parthenon built — in the tradition of [Julius](https://github.com/bvschaik/julius), [Augustus](https://github.com/Keriew/augustus) and [Akhenaten](https://github.com/dalerank/Akhenaten) for the other Impressions city builders.
+
+**Languages:** English, Traditional Chinese and Simplified Chinese. The [translation progress](docs/TRANSLATIONS.md) page shows how much of each is translated.
 
 If you also play *Emperor: Rise of the Middle Kingdom*, you may like the sister project, [Yongle](https://github.com/riap0526/yongle): it is built on the same engine and with the same approach as Pericles.
 
@@ -122,6 +124,8 @@ Please open an issue on GitHub with the [**Bug report** form](https://github.com
 See **[docs/BUILDING.md](docs/BUILDING.md)** for the tools, the build steps, the offline tests and the code layout.
 
 See **[CONTRIBUTING.md](CONTRIBUTING.md)** for how to propose changes and the rules contributions follow.
+
+See **[docs/LANGUAGE_PACKS.md](docs/LANGUAGE_PACKS.md)** for how to translate the game and Pericles into your language.
 
 ## Credits
 

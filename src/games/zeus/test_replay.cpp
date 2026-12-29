@@ -699,6 +699,40 @@ void Starts()
     Check(Untouched(two) && Said(mt::kReplayMissingCity.english), "a copy whose content is another mission's is not used");
 }
 
+std::string g_recycled; // the last file the Recycle Bin was to take
+
+void Recycle(const std::string &path)
+{
+    g_recycled = path;
+}
+
+// The start put in place is the game's own, and ours stands beside it: ours goes, for good only when it has a copy.
+void PutInPlace()
+{
+    std::printf("the other file of a start put in place\n");
+    const std::string ours = std::string(kReplay) + ".svx", copy = std::string(kReplay) + "-old1.svx";
+    const City two = Mission(2), three = Mission(3);
+    Fresh(two);
+    ms::File file;
+    file.bytes = GameSave(two);
+    std::string path, why;
+    for (const bool blocked : {true, false}) { // a folder of its name: the copy cannot be made
+        Put(ours, Ours(GameSave(three)));
+        if (blocked) {
+            CreateDirectoryA(copy.c_str(), nullptr);
+        }
+        g_recycled.clear();
+        const bool done = ms::PutInPlace(kFolder, "autosave_replay.sav", file, 2, &path, &why);
+        if (blocked) {
+            RemoveDirectoryA(copy.c_str());
+        }
+        Check(done && path == std::string(kReplay) + ".sav" && Get(path) == file.bytes && !Exists(ours) &&
+                  (blocked ? g_recycled == ours && !Exists(copy) : g_recycled.empty() && Get(copy) == Ours(GameSave(three))),
+              blocked ? "no copy of it could be made: into the Recycle Bin" : "its copy is there: for good");
+        DeleteFileA(path.c_str());
+    }
+}
+
 void Unreadable()
 {
     std::printf("a start that cannot be read\n");
@@ -1189,6 +1223,7 @@ int main(int argc, char **argv)
     core::diag::InstallExceptionLog();
     Setup();
     zeus::replay::AttachForTest();
+    core::save::replace::SetRecycleForTest(&Recycle);
     int result = 0;
     if (!fault.empty()) {
         result = Fault(fault);
@@ -1197,6 +1232,7 @@ int main(int argc, char **argv)
         Rules();
         Episodes();
         Starts();
+        PutInPlace();
         Unreadable();
         FromTheAdventure();
         Colonies();

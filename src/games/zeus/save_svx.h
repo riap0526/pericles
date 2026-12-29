@@ -16,8 +16,8 @@
 // - The records past the game's counts, up to the highest one that is not all zeros, are copied into sections of at
 //   most 4000 records each (packed when that is smaller), with the parent city's whole file in a colony.
 // - The file goes through core/save/replace (temporary file, read back, one-step replace). Then the save of the other
-//   format under the same name goes: a name the game writes by itself (autosaves) is deleted, a name the player gave is
-//   moved into the Recycle Bin (kept on a drive without one).
+//   format under the same name goes: a name the game writes by itself (autosaves) is deleted, or stays while there is no
+//   copy of it (core/save/autosave); a name the player gave is moved into the Recycle Bin (kept on a drive without one).
 // - The parent city of an adventure (the game's parent.dat, in the game's folder) is written as parent.svc, a name the
 //   original game never looks for; the one it replaces is kept as parent.svc.bak (a damaged one as parent.svc.bad when
 //   the .bak there is good, which stays).

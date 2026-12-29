@@ -631,7 +631,18 @@ bool WriteSteps(WriteArgs *a)
         RetireParent(kParentFile, target);
     }
     else if (target != a->path) {
-        other = rp::RemoveOther(a->path, a->caller == kPlayerSave);
+        const bool player = a->caller == kPlayerSave;
+        if (player || core::save::autosave::MayGo(a->path)) {
+            other = rp::RemoveOther(a->path, player);
+        }
+        else if (rp::Exists(a->path)) {
+            // Nothing else holds that city: it stays, the older of the two, until the next autosave has made its copy.
+            // (Not into the Recycle Bin: Windows may handle messages meanwhile, in the middle of a save the player did not ask for.)
+            other = "kept (there is no copy of it)";
+        }
+        if (rp::Exists(a->path) && !files::MakeNewer(target, a->path)) {
+            other += "; it is the later of the two and may be read instead";
+        }
     }
     lap(&ms[4]);
     const double ours = ms[1] + ms[2] + ms[3] + wt.write + wt.flush + wt.readBack + wt.replace + ms[4];

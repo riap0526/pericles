@@ -6,20 +6,20 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 
 ### Added
 
-- **Your cities are no longer limited to 4,000 buildings.** You will normally run out of land before you reach the new limit. About 8,000 people and animals can be out on the map at once, instead of about 2,000. Granaries, storehouses and similar buildings still share a limit of 200.
+- **The game's limits are raised, so cities can grow much larger.** A city can have 16,000 buildings (was 4,000), about 8,000 people and animals at once (was 2,000) and 4,000 walker routes (was 1,000). Storehouses, granaries and similar buildings still share a limit of 200. The army limit (100, including enemies) is unchanged, to keep the game balanced. You can have up to 20 armies.
 - **Ares can now defend your city against invasions.** With a new option on, he goes to the enemy soldiers in your city and fights them when he is out walking. The Dragon attacks them too when it is with him. Invasions become much easier to beat, so the option is off by default. Turn it on in Options > Gameplay > Gods.
 - **You can export your saves for the original game.** Select a save in the load window and click "Export for the original game". A copy that ends in `.sav` is written to the same folder. A city that has ever gone past the original game's limits can't be exported.
 - **A bigger window for loading, saving and deleting games.** It shows 20 saved games at a time, newest first or by name, with a filter box, and each file's name and save time on the right. Saving starts with your city's name, and names can be up to 50 letters. Deleted games go to the Recycle Bin.
 - **The load and save window shows the selected game's map, date, population and funds.** The map is drawn as the side panel's small map draws it, next to the city's name and the adventure. The file is read in the background, and this doesn't change it.
 - **Copy and paste text in the load and save window's name and filter boxes.** Ctrl+A selects everything; Ctrl+C, Ctrl+X and Ctrl+V (or Ctrl+Insert, Shift+Delete and Shift+Insert) use the Windows clipboard.
 - **You can name your saves in Chinese.** Your Windows input method now works in the name box when you save, and in the filter box when you load or delete. Its list of characters opens just below the box. To see the characters, you need a language pack with a Chinese font. You can't type Chinese in player names yet.
-- **Autosave settings: how often and how many.** Options > General has two new autosave settings: save the city every 1, 2, 3, 6 or 12 months, and keep 2 to 10 autosaves. They are numbered, and _1 is always the newest. The save at the start of a mission keeps older copies too, as -old1 and -old2.
-- **Replay map tells you when a mission can't be replayed.** Saved games from other players often need an adventure you don't have. The game now says what is missing and leaves your city open, instead of starting an empty city or another mission.
+- **Autosave settings: how often and how many.** Options > General has two new autosave settings: save the city every 1, 2, 3, 6 or 12 months, and keep 2 to 10 autosaves. They are numbered, and _1 is always the newest. The save at the start of an episode keeps older copies too, as -old1 and -old2.
+- **Replay map tells you when an episode can't be replayed.** Saved games from other players often need an adventure you don't have. The game now says what is missing and leaves your city open, instead of starting an empty city or another episode.
 - **You can now set a larger display scale.** The most is 150 % on a 1920×1080 screen (was 140 %), 200 % on 2560×1440 (was 185 %) and 300 % on 3840×2160 (was 250 %). The game can also run at 1280×720. From 720 to 767 pixels high, the side panel's box with the minimap and the messages is a little shorter.
 - **Language packs: play in another language and switch without restarting the game.** Put a pack in the `languages` folder next to the game and choose the language in Options > General > General. When you close the window, all text changes, including Pericles's own. Text that a pack doesn't translate stays in English. Packs for Traditional and Simplified Chinese are included.
 - **You can make your own language pack: there is a guide, and Pericles checks the pack for you.** Its report lists the lines that are missing, wrong, out of date or too long. It also gives you files with every line and the English text, for you to fill in. See [Making a language pack](docs/LANGUAGE_PACKS.md).
 - **A Credits button shows who translated your language packs.** It is in Options > General when at least one of your packs names its translators.
-- **You can close the world map with a right-click.** Right-click the background around the map to go back to your city, even if a city is selected. On the map itself, a right-click first deselects the selected city, as before; if no city is selected, it closes the map. The campaign map is unchanged.
+- **You can close the world map with a right-click.** Right-click the background around the map to go back to your city, even if a city is selected. On the map itself, a right-click first deselects the selected city, as before; if no city is selected, it closes the map. The map where you choose a colony's location is unchanged.
 
 ### Changed
 
@@ -43,7 +43,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - A bug in the original game: accents on capital letters in help page titles were drawn over the window's frame. The titles are now lower, so the accents fit.
 - A bug in the original game: custom adventures with different folder and .pak file names could be missing from the list, open as an empty black map or crash.
 - A bug in the original game: when about 40 or more custom adventures were installed, some were missing from the list. Up to 1,000 are now listed.
-- A bug in the original game: Replay map and Replay episode went back to the mission you had started most recently, even after you loaded a game from another mission.
+- A bug in the original game: Replay map and Replay episode went back to the episode you had started most recently, even after you loaded a game from another episode.
 - A bug in the original game: after a save failed because its file couldn't be written, opening the world map could crash the game. This no longer happens.
 - A bug in the original game: some animations could freeze if you started the game after Windows had run for about 25 days without a restart. They now play normally.
 - A bug in the original game: closing the window while a message box was open left the game running in the background. The game now closes the box and exits.
@@ -53,7 +53,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 ### Upgrade notes
 
 - Before you remove Pericles or go back to an older version, export the saves you want to keep. The original game and older versions of Pericles can't open `.svx` files.
-- Your `.sav` files still open. When you save under the name of one, the old file goes to the Recycle Bin. An automatic save deletes the old `.sav` of the same name without using the Recycle Bin.
+- Your `.sav` files still open. When you save under the name of one, the old file goes to the Recycle Bin.
 - If your display scale was set higher than your screen allowed, the game used the largest scale that fit. The largest scale that fits is now higher, so everything may look a little larger. For example, on a 2560×1440 screen, a setting of 200 % gave you 185 % before and now gives you 200 %. To keep the old size, set it to 185 %. Auto does not change. If you set a fixed resolution less than 768 pixels high, the game raised the height to 768 before. Now it only raises heights below 720, to 720. For example, 1280×720 ran at 1280×768 before and now runs at 1280×720.
 - A shortcut that starts the game with one of your saves (`Zeus.exe /sg=Save\...\name.sav`) still works. When you save under that name, the old `.sav` goes to the Recycle Bin, and the shortcut then opens the new `.svx` instead. If the shortcut names the `.sav` and both files are there, Pericles opens the newer one. A shortcut can also name the `.svx` file itself.
 - New setting: `remove_top_bar_strip` in `[ui]`. It takes its default when it is missing; no setting was renamed.
@@ -61,7 +61,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - New setting: `ares_defends` in `[gameplay]`. It is off when it is missing; no setting was renamed.
 - New setting: `language` in `[ui]`. It takes its default when it is missing; no setting was renamed.
 - New settings: `autosave_interval` and `autosave_count` in `[gameplay]`. They take their defaults when they are missing; no setting was renamed.
-- The regular autosaves now have numbered names (`autosave_history_1.svx`, `_2` and so on) instead of `autosave_history.sav`. Without Pericles, the game writes its own names again.
+- The regular autosaves now have numbered names (`autosave_history_1.svx`, `_2` and so on) instead of `autosave_history.sav`. Without Pericles, the game writes its own names again. If one of your own saves has a name like these, such as `autosave_history_5` (or `autosave_5`, the name outside an adventure), rename it before you play with this version. Pericles can't tell it from an autosave and will delete it, sometimes at the first autosave, without using the Recycle Bin.
 
 ## 0.2.0 (2026-12-04)
 

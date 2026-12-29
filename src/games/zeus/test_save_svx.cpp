@@ -6,6 +6,7 @@
 #include "core/save/file_names.h"
 #include "core/save/replace.h"
 #include "core/save/svx.h"
+#include "core/save/svx_files.h"
 #include "core/ui/notice.h"
 #include "games/zeus/larger_tables.h"
 #include "games/zeus/limit_tables.h"
@@ -37,6 +38,12 @@ const Var<char> kAnySaves{0xf0e5c9}, kPlayer{0xf2a77c};
 const Var<int> kMission{0x902f78}, kHighestFigure{0xdbb83c}, kHighestBuildingEver{0x91ebf4};
 const char kDir[] = "test_save_svx_tmp\\";
 const char kMark[] = "PERICLES";
+std::string g_recycled; // the last file the Recycle Bin was to take
+
+void Recycle(const std::string &path)
+{
+    g_recycled = path;
+}
 
 unsigned char *Building(int n)
 {
@@ -413,9 +420,10 @@ void OtherNames(Game2_fn save, Game2_fn load)
     Put(sav, {1, 2, 3});
     Told();
     int r = save(sav.c_str(), 1);
-    g_check(r == 0 && there(own + L".svx") && !there(own + L".sav") && !there(fn::FromAnsi(in) + L".svx") &&
+    g_check(r == 0 && there(own + L".svx") && Get(sav) == std::vector<unsigned char>({1, 2, 3}) &&
+                there(own + L".sav") && !there(fn::FromAnsi(in) + L".svx") &&
                 !there(fn::FromAnsi(in) + L".sav") && NoLeftovers(in) && Get(beside) == other,
-            "names: saved: the .svx has the file's own name, its .sav goes, the other file stays");
+            "names: saved: the .svx has the file's own name; its .sav (no copy of it is anywhere) and the other file stay");
     r = load(sav.c_str(), 0);
     g_check(r == 0 && g_loaded == larger + ".part" && NoLeftovers(in), "names: the .svx read back");
     const std::vector<unsigned char> good = Get(larger);
@@ -1270,6 +1278,7 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     Place(0x4cc650, reinterpret_cast<void *>(&RouteSlot));
     save_svx::SetLargerForTest(true);
     CreateDirectoryA(kDir, nullptr);
+    rp::SetRecycleForTest(&Recycle);
     const std::string dir = kDir, sav = dir + "c.sav", larger = dir + "c.svx";
     const int mission = *kMission;
     *kMission = 1;
@@ -1284,10 +1293,9 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     std::string why;
     std::vector<unsigned char> file = Get(larger);
     bool ok = r == 0 && g_saved == larger + ".part" && g_savedParent == 0 && g_warningsWhileSaving == 0 &&
-              *kWarnings == 1 && g_warnings == 1 && g_warning == 7 && !rp::Exists(sav) && NoLeftovers("c") &&
+              *kWarnings == 1 && g_warnings == 1 && g_warning == 7 && NoLeftovers("c") &&
               svx::Parse(file.data(), file.size(), kMark, &f, &why) == svx::Check::Ok;
-    g_check(ok, "svx: a larger city is written as .svx from the game's own blocks; the .sav of a fixed name goes; "
-                "\"Game saved\" once, after it");
+    g_check(ok, "svx: a larger city is written as .svx from the game's own blocks; \"Game saved\" once, after it");
     int records = 0;
     for (const svx::SectionView &s : f.sections) {
         records += s.kind == svx::Kind::Records;
@@ -1295,6 +1303,25 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     g_check(ok && f.header.highest[0] == 4000 && f.header.highest[1] == 2000 && f.header.highest[2] == 1000 &&
                 f.header.limits[0] == kBuildingTable.Count() && f.header.flags == svx::kStaysLarge && records == 4,
             "svx: ... its header (highest numbers, limits) and a section per table with records in use");
+    g_check(g_recycled.empty() && Get(sav) == std::vector<unsigned char>({1, 2, 3}),
+            "svx: ... the .sav of a fixed name stays: no copy of it is anywhere");
+    // ... and it is not read in place of the new one, though the clock was put back after it was written.
+    {
+        HANDLE h = CreateFileA(sav.c_str(), FILE_WRITE_ATTRIBUTES, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        FILETIME later{};
+        later.dwHighDateTime = 0x01f00000; // 2043
+        later.dwLowDateTime = 1;
+        const bool set = SetFileTime(h, nullptr, nullptr, &later) != 0;
+        CloseHandle(h);
+        const int saved = save(sav.c_str(), 1);
+        g_check(set && saved == 0 && rp::Exists(sav) && core::save::svx_files::Pick(sav, "", core::save::svx_files::Pair{".sav", ".svx"}) == larger,
+                "svx: ... not read in place of the new one, though its time is later");
+    }
+    const std::string copy = dir + "c-old1.sav";
+    Put(copy, {1, 2, 3});
+    r = save(sav.c_str(), 1);
+    g_check(r == 0 && !rp::Exists(sav) && g_recycled.empty(), "svx: ... for good when its newest copy is the same");
+    DeleteFileA(copy.c_str());
 
     // Reading it back into another city.
     Fresh();
@@ -1470,22 +1497,22 @@ void SvxFiles(void (*check)(bool ok, const char *what))
     g_check(ok && g_loaded == larger + ".part" && IsLargerCity(),
             "svx: both there: the newer .sav read; the save window's choice of the .svx goes first");
 
-    // A small city saved under the name: a .svx too, not marked; the .sav of a fixed name goes.
+    // A small city saved under the name: a .svx too, not marked; the .sav stays, no copy of it is anywhere.
     Fresh();
     Put(sav, {1, 2, 3});
     r = save(sav.c_str(), 1);
     file = Get(larger);
-    ok = r == 0 && g_saved == larger + ".part" && g_savedParent == 0 && !rp::Exists(sav) &&
+    ok = r == 0 && g_saved == larger + ".part" && g_savedParent == 0 && Get(sav).size() == 3 &&
          svx::Parse(file.data(), file.size(), kMark, &f, &why) == svx::Check::Ok && f.header.flags == 0 &&
          f.header.highest[0] == 0 && f.header.highest[1] == 0 && f.header.highest[2] == 0;
-    g_check(ok, "svx: a city of the game's size is saved as .svx too, not marked as larger; the .sav of a fixed name "
-                "goes");
+    g_check(ok, "svx: a city of the game's size is saved as .svx too, not marked as larger; the .sav stays");
     // Reading it: the city is not larger after it.
     MakeLarger(); // the city in memory had extra records: the load clears them
     r = load(sav.c_str(), 0);
     g_check(r == 0 && g_loaded == larger + ".part" && larger_tables::Ever() == larger_tables::Fit::Fits &&
                 Building(4000)[0] == 0,
-            "svx: a .svx not marked as larger reads back as a city of the game's size");
+            "svx: a .svx not marked as larger reads back as a city of the game's size, the older .sav beside it");
+    DeleteFileA(sav.c_str());
 
     // Our writer off after a fault: the save that faults is not written; after it, a city of the game's size is the
     // game's own .sav (the .svx of the name stays), a larger one is not saved.

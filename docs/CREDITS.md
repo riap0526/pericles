@@ -33,6 +33,10 @@ If you would like to translate Pericles into your language, see [Making a langua
 
 ## Bug reports and suggestions
 
-Thank you to everyone who has reported a problem or suggested an improvement, on GitHub, Reddit and elsewhere. Many of the features and fixes in Pericles began that way.
+Thank you to everyone who has given us feedback, suggested an idea or reported a bug. Many of the features and fixes in Pericles began that way. We would especially like to thank:
 
-We only put names here with permission. If something you reported or suggested is now in Pericles and you would like to be named, please tell us on GitHub.
+- **GitHub**: [Travahar](https://github.com/Travahar), [jokermedia07](https://github.com/jokermedia07), [Remilia-D](https://github.com/Remilia-D)
+- **Reddit**: Gefarate
+- **YouTube**: [Ibegu Games](https://www.youtube.com/@IbeguGames)
+
+If you have also sent us feedback and would like to be on this list, or if you would like us to change or remove your name, please tell us on GitHub.

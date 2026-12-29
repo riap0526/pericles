@@ -86,9 +86,7 @@ bool PutInPlace(const std::string &folder, const std::string &replay, const File
     if (r == as::Rotated::Failed) {
         *why = "older starts not kept: " + rotated;
     }
-    if (rp::Exists(other)) {
-        DeleteFileA(other.c_str()); // else it could be the newer of the two and read instead
-    }
+    rp::RemoveOther(other, !as::MayGo(other)); // else it could be the newer of the two and read instead
     *path = target;
     return true;
 }

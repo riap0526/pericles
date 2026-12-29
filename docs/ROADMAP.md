@@ -22,7 +22,7 @@ For later releases. The order is not decided yet.
 
 ## Longer term
 
-- **Localization**: language packs work now for Western European languages and for Chinese, and [anyone can make one](LANGUAGE_PACKS.md). Next are support for more languages, such as Polish and Greek, and typing player names in Chinese.
+- **Localization**: language packs work now for Western European languages and for Chinese, and [anyone can make one](LANGUAGE_PACKS.md). Next are support for more languages, such as Polish and Greek, and typing player names in Chinese. We also plan to let you use the speech and the videos from your own copy of the game in another language.
 - Fixing the original's bugs; better support for custom adventures.
 - Smoother movement of people and animations between simulation steps.
 - Eventually, a **reimplementation** that no longer needs the original executable.
