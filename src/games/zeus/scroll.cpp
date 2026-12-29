@@ -64,6 +64,7 @@ const Site kCityWidth{"city_view_width_px", 0x44a7c0, {0xa1, 0xb0, 0x3b, 0x7d, 0
 const Site kDragStart{"drag_select_start", 0x433380, {0x8b, 0x15, 0x74, 0x2f, 0xda, 0x00, 0x83, 0xec}};
 const Site kDragDraw{"drag_select_draw", 0x433400, {0x83, 0xec, 0x0c, 0x8b, 0x15, 0x74, 0x2f, 0xda}};
 const Site kDragFinish{"drag_select_finish", 0x433700, {0x83, 0xec, 0x20, 0xa0, 0xd9, 0xa6, 0xf2, 0x00}};
+const Site kDragBoxValid{"drag_select_box_valid", 0x433a60, {0x56, 0x57, 0x8b, 0x79, 0x20, 0x83, 0xff, 0x1e}};
 // line_draw(x1, y1, x2, y2, colour): __cdecl, ret (the caller pops 5). Its pixels are dropped
 // at dd_width / dd_height (0x5096d0), as Emperor's: the drag selection's frame, zoomed, is worked out in
 // buffer pixels and drawn on the screen (the core's LineDraw).
@@ -177,6 +178,8 @@ MouseToGrid_fn o_MouseToGrid;
 GridToScreen_fn o_GridToScreen;
 CityWidth_fn o_CityWidth;
 Drag_fn o_DragStart, o_DragDraw, o_DragFinish;
+using DragBoxValid_fn = unsigned char(__fastcall *)(int *); // al
+DragBoxValid_fn o_DragBoxValid;
 Line_fn o_Line;
 
 int __cdecl GetDirection_detour()
@@ -246,6 +249,12 @@ void __fastcall DragFinish_detour(int *drag)
     picture::DragAdjusted(kPicture, drag, [](int *drag) { Original(o_DragFinish, kDragFinish)(drag); }, false);
 }
 
+unsigned char __fastcall DragBoxValid_detour(int *drag)
+{
+    return core::scroll::zoom::DragBoxValid(drag,
+                                            [](int *drag) { return Original(o_DragBoxValid, kDragBoxValid)(drag) != 0; });
+}
+
 // Zoom: the drag selection's frame, zoomed, drawn on the screen (the core's LineDraw).
 void __cdecl Line_detour(int x1, int y1, int x2, int y2, int colour)
 {
@@ -265,6 +274,7 @@ const Detour kDetours[] = {
     {&kDragStart, reinterpret_cast<void *>(&DragStart_detour)},
     {&kDragDraw, reinterpret_cast<void *>(&DragDraw_detour)},
     {&kDragFinish, reinterpret_cast<void *>(&DragFinish_detour)},
+    {&kDragBoxValid, reinterpret_cast<void *>(&DragBoxValid_detour)},
     {&kLineDraw, reinterpret_cast<void *>(&Line_detour)},
 };
 
@@ -276,7 +286,8 @@ bool Attach(bool smooth)
 {
     const Site *sites[] = {&kScrollGetDirection, &kViewScrollStep, &kViewClamp,   &kSoundViewDecay, &kScreenToGrid,
                            &kMouseToGrid,        &kScreenToGridRaw, &kGridToScreen, &kCityWidth,      &kDragStart,
-                           &kDragDraw,           &kDragFinish,      &kLineDraw};
+                           &kDragDraw,           &kDragFinish,      &kDragBoxValid,
+                           &kLineDraw};
     for (const Site *s : sites) {
         if (!Matches(*s)) {
             core_log("zeus: %s at 0x%lx does not match; smooth scrolling not installed (the game's own scrolling)",
@@ -301,6 +312,7 @@ bool Attach(bool smooth)
     ok = Install(kDragStart, &DragStart_detour, o_DragStart) && ok;
     ok = Install(kDragDraw, &DragDraw_detour, o_DragDraw) && ok;
     ok = Install(kDragFinish, &DragFinish_detour, o_DragFinish) && ok;
+    ok = Install(kDragBoxValid, &DragBoxValid_detour, o_DragBoxValid) && ok;
     ok = Install(kLineDraw, &Line_detour, o_Line) && ok;
     ok = Install(kScrollGetDirection, &GetDirection_detour, o_GetDirection) && ok;
     if (!ok) {

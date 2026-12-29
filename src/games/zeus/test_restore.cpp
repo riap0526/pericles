@@ -360,6 +360,7 @@ void SetMouseFilter(bool (*filter)(UINT, WPARAM, int, int))
 // Drag scrolling: no game window here (the drag's own offline test is test_drag).
 void HideCursor(bool) {}
 HWND GameWindow() { return nullptr; }
+bool SendKey(WPARAM) { return false; }
 struct Placement;
 bool ModePlacement(Placement *) { return false; }
 // core/sound: the focus handler (the pause's "focus back"), kept for the sound scenarios to call.
@@ -1198,6 +1199,7 @@ void __cdecl FakeModeSize(int mode) // the game's table
 int __cdecl FakeConfigLoad()
 {
     At<int>(aScreenMode) = 2; // Zeus.inf as the GOG copy has it (800x600)
+    At<int>(0xf2a764) = 0;    // played last in the original's own window
     return 1;
 }
 
@@ -1493,6 +1495,8 @@ void ModeSizeScenario()
 {
     SetupResolution();
     Check(Res<Int_fn>("config_load")() == 1 && At<int>(aScreenMode) == 3, "Zeus.inf's mode 2: the game starts in 3");
+    Check(At<int>(0xf2a764) == 1 && LogContains("has the original's own window"),
+          "Zeus.inf left by the original's own window: the game starts in its full screen mode");
     Res<Mode_fn>("screen_mode_size")(3);
     Check(At<int>(aModeW) == 1024 && At<int>(aModeH) == 768, "front-end screens (before the city): 1024x768");
     Res<Mode_fn>("screen_mode_size")(2);
@@ -8561,6 +8565,81 @@ void ZoomRender()
     Check(zeus::scroll::Working(), "smooth scrolling still on");
 }
 
+// drag_select_box_valid as the game has it (0x433a60, compared instruction by instruction): the frame's four sides inside
+// the city, wider and taller than its smallest size less 2.
+bool g_boxFaults = false;
+int g_boxInDraw = -1; // its answer from inside drag_select_draw (-1: not asked)
+
+unsigned char __fastcall FakeDragBoxValid(int *drag)
+{
+    if (g_boxFaults) {
+        g_boxFaults = false;
+        Fault();
+    }
+    return drag[8] >= 30 && drag[9] <= At<int>(aSidebarX) && drag[10] <= At<int>(aDdHeight2) && drag[7] >= 0 &&
+           drag[11] + drag[7] - 2 < drag[9] && drag[12] + drag[8] - 2 < drag[10];
+}
+
+using BoxValid_fn = unsigned char(__fastcall *)(int *);
+
+void __fastcall FakeDrawAsksBox(int *drag)
+{
+    g_boxInDraw = Scr<BoxValid_fn>("drag_select_box_valid")(drag);
+}
+
+// The release of a drag selection asks the same question as its drawing: a frame drawn on the screen is a frame then too,
+// at every zoom.
+void DragBoxZoomed()
+{
+    SetupZoom();
+    zeus::scroll::SetSmooth(true);
+    Thunk(0x433a60, reinterpret_cast<void *>(&FakeDragBoxValid));
+    namespace cd = core::display;
+    const auto valid = [](int l, int t, int r, int b) {
+        int drag[16] = {};
+        drag[7] = l, drag[8] = t, drag[9] = r, drag[10] = b;
+        drag[11] = drag[12] = 4;
+        return Scr<BoxValid_fn>("drag_select_box_valid")(drag) != 0;
+    };
+    for (const int percent : {50, 75, 100, 125, 150}) {
+        const int bufW = 1734 * percent / 100, bufH = 1050 * percent / 100;
+        core::scroll::zoom::SetForTest(percent, bufW, bufH);
+        const double fx = percent == 100 ? 1 : static_cast<double>(bufW) / 1734;
+        const double fy = percent == 100 ? 1 : static_cast<double>(bufH) / 1050;
+        const auto bx = [&](int x) { return cd::ZoomToBuffer(x, 0, fx); };
+        const auto by = [&](int y) { return cd::ZoomToBuffer(y, 30, fy); };
+        const int l = 2, t = 30 + 2, r = 1734 - 1, b = 30 + 1050 - 1; // the city's corners on the screen
+        const int mx = 1734 / 2, my = 30 + 1050 / 2;
+        const bool corners = valid(bx(l), by(t), bx(mx), by(my)) && valid(bx(mx), by(t), bx(r), by(my)) &&
+                             valid(bx(l), by(my), bx(mx), by(b)) && valid(bx(mx), by(my), bx(r), by(b)) &&
+                             valid(bx(l), by(t), bx(r), by(b));
+        const bool outside = !valid(bx(mx), by(my), bx(1734) + 1, by(b)) && !valid(bx(mx), by(my), bx(r), by(b + 1) + 1) &&
+                             !valid(-1, by(t), bx(mx), by(my)) && !valid(bx(l), 30 - 1, bx(mx), by(my)) &&
+                             !valid(bx(l) + 4 * bufW, by(t), bx(r) + 4 * bufW, by(b)) &&
+                             !valid(bx(mx), by(my), bx(mx) + 1, by(my) + 1);
+        char what[120];
+        std::snprintf(what, sizeof(what), "%d%%: a frame in any corner of the city as shown, or all of it, is a frame", percent);
+        Check(corners, what);
+        std::snprintf(what, sizeof(what), "%d%%: past any side of it, wholly outside or too small: none (a click)", percent);
+        Check(outside, what);
+    }
+    Check(At<int>(aSidebarX) == 1734 && At<int>(aDdHeight2) == 30 + 1050, "sidebar_x and dd_height are the game's afterwards");
+    // Drawing the frame changes the limits itself: they are not scaled twice.
+    Thunk(fDragDraw, reinterpret_cast<void *>(&FakeDrawAsksBox));
+    int drag[16] = {};
+    drag[7] = 2, drag[8] = 30 + 2, drag[9] = 1734 * 3 / 2 + 40, drag[10] = 30 + 200, drag[11] = drag[12] = 4;
+    Scr<BoxValid_fn>("drag_select_draw")(drag);
+    Check(g_boxInDraw == 0, "asked while the frame is drawn, at 150%: past the city as shown is no frame");
+    drag[9] = 1734 * 3 / 2 - 2;
+    Scr<BoxValid_fn>("drag_select_draw")(drag);
+    Check(g_boxInDraw == 1, "... and inside it is one");
+    g_boxFaults = true;
+    const bool after = valid(2, 30 + 2, 1734 / 2, 30 + 200);
+    Check(after && At<int>(aSidebarX) == 1734 && At<int>(aDdHeight2) == 30 + 1050 && core::scroll::zoom::Percent() == 100,
+          "a fault: the limits put back, the zoom off, the game's own answer");
+    Check(zeus::scroll::Working(), "smooth scrolling still on");
+}
+
 // A fault in smooth scrolling's drawing while zoomed: the zoom off and laid out at 100% before the game draws again
 // its own way (straight into the back buffer: a zoomed view there would overrun it).
 // As the game's view_clamp ends when the view does not fit: the map's end less the view, its low 16 bits, even.
@@ -9589,7 +9668,7 @@ const Scenario kScenarios[] = {
     {"notice_prefix", &NoticePrefix},
     {"zoom_wheel", &ZoomWheel},
     {"zoom_layout", &ZoomLayoutScenario},
-    {"zoom_render", &ZoomRender},
+    {"zoom_render", &ZoomRender}, {"drag_box_zoomed", &DragBoxZoomed},
     {"zoom_east_edge", &ZoomEastEdge},
     {"zoom_corner", &ZoomCorner},
     {"zoom_small_map", &ZoomSmallMap},

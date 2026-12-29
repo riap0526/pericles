@@ -86,7 +86,7 @@ Pericles opens the original game's saves and adventures, and opening one does no
 To go back to the original game:
 
 1. In Pericles, open the load window, select a save you want to keep and click **Export for the original game**. Pericles writes a copy that ends in `.sav` to the same folder, and the original game can open it. Do this for each save you want to keep.
-2. Close the game and delete `ddraw.dll`. If the original game then looks zoomed in, see [what you can do](#the-original-game-looks-zoomed-in-without-pericles-what-can-i-do).
+2. Close the game and delete `ddraw.dll`. If the original game then looks zoomed in, see [what you can do](#the-original-game-looks-zoomed-in-without-pericles-what-can-i-do). If you played the original game in a window before you installed Pericles, it now starts in full screen, because Pericles sets it that way. To go back to a window, press F5, then close the game and start it again. Until you restart the original game, most of its window may stay black.
 
 You can do this in the middle of an adventure too. If you are in a colony, the exported save includes your home city.
 

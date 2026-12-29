@@ -1,10 +1,12 @@
 #include "games/zeus/smoke.h"
 
 #include "core/capture/city_picture.h"
+#include "core/display/virtual_display.h"
 #include "core/lang/setting.h"
 #include "core/log.h"
 #include "core/options/options_host.h"
 #include "core/options/save_host.h"
+#include "core/scroll/zoom.h"
 #include "core/ui/side_extras.h"
 #include "core/settings/settings.h"
 #include "core/ui/notice.h"
@@ -38,6 +40,14 @@ const Var<char> kCheatTableChoice{0x661510};
 constexpr DWORD kCheatTableHandler0 = 0x5d8734; // cheat_table entry 0's handler
 constexpr DWORD kCheatAmbrosia = 0x42c560;
 constexpr BYTE kAmbrosiaCode[8] = {0xb0, 0x01, 0xa2, 0xdb, 0xa6, 0xf2, 0x00, 0xa2};
+
+// box_ok_esc, box_early_esc: Esc, once, from a timer that the box's own loop runs.
+void CALLBACK EscTimer(HWND, UINT, UINT_PTR id, DWORD)
+{
+    KillTimer(nullptr, id);
+    core_log("smoke: Esc");
+    core::display::SendKey(VK_ESCAPE);
+}
 
 bool Same(DWORD address, const BYTE (&expect)[8])
 {
@@ -257,9 +267,9 @@ bool NextWindow(char *why, int size)
 } // namespace
 
 const char kActions[] =
-    "win lose side_pause notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
+    "win lose side_pause companies notice notice_long notice_bracket notice_red zoom_50 zoom_75 zoom_125 picture_city picture_minimap "
     "message_kinds message_list display_options menu_logos "
-    "preview_small preview_large preview_none colorblind_on colorblind_off save_load save_save save_delete box_ok box_yes_no "
+    "preview_small preview_large preview_none colorblind_on colorblind_off save_load save_save save_delete box_ok box_yes_no box_ok_esc box_early_esc "
     "save_export_check replay replay_menu options_next pause_menu language_next message_next window_next";
 
 bool Action(const char *name, char *why, int size)
@@ -315,6 +325,15 @@ bool Action(const char *name, char *why, int size)
         }
         return true;
     }
+    // The companies (or ships) the last drag selection chose: drag_select's list 0x7818e4 (+0x34) and its count 0x782884
+    // (+0xfd4), which only drag_select_finish writes for a frame; a release without a frame leaves them.
+    if (std::strcmp(name, "companies") == 0) {
+        const int n = *At<int>(0x782884);
+        const int *const list = At<int>(0x7818e4);
+        core_log("zeus: smoke: companies: %d chosen (first %d, %d, %d); zoom %d%%", n, n > 0 ? list[0] : 0,
+                 n > 1 ? list[1] : 0, n > 2 ? list[2] : 0, core::scroll::zoom::Percent());
+        return true;
+    }
     if (std::strcmp(name, "window_next") == 0) {
         return NextWindow(why, size);
     }
@@ -326,8 +345,19 @@ bool Action(const char *name, char *why, int size)
         return true;
     }
     // The game's message box as the game opens it, in its own loop (the script goes on when it is answered or left).
-    if (std::strcmp(name, "box_ok") == 0 || std::strcmp(name, "box_yes_no") == 0) {
-        const int buttons = std::strcmp(name, "box_ok") == 0 ? 0 : 4;
+    // box_ok_esc, box_early_esc: answered by Esc from a timer the box's own loop runs; the first Esc of box_early_esc is due
+    // before the box opens, so it comes before the box is drawn, and a second one follows.
+    if (std::strcmp(name, "box_ok_esc") == 0 || std::strcmp(name, "box_early_esc") == 0) {
+        const bool early = std::strcmp(name, "box_early_esc") == 0;
+        SetTimer(nullptr, 0, 1500, &EscTimer);
+        if (early) {
+            SetTimer(nullptr, 0, USER_TIMER_MINIMUM, &EscTimer);
+            Sleep(100);
+        }
+    }
+    if (std::strcmp(name, "box_ok") == 0 || std::strcmp(name, "box_yes_no") == 0 ||
+        std::strcmp(name, "box_ok_esc") == 0 || std::strcmp(name, "box_early_esc") == 0) {
+        const int buttons = std::strncmp(name, "box_ok", 6) == 0 ? 0 : 4;
         const int answer = reinterpret_cast<int(__cdecl *)(const char *, const char *, int)>(0x5a0980 + g_imageShift)(
             "A message box", "Opened by the smoke test.", buttons);
         core_log("zeus: smoke: %s: answer %d", name, answer);

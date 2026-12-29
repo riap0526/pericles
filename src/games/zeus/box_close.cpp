@@ -19,8 +19,9 @@ namespace {
 const Site kBox{"modal_dialog_run", 0x5a0980, {0x83, 0xec, 0x20, 0x53, 0x33, 0xc0, 0xa0, 0xdd}};
 core::ui::box_close::Box_fn o_Box = nullptr;
 const Var<char> kQuit{0xf1389d}; // quit_request
+const Var<int> kButtons{0x10df2f0}; // modal_dialog_buttons: written by the box's drawing
 
-const core::ui::box_close::Game kGame{[] { *kQuit = 1; }};
+const core::ui::box_close::Game kGame{[] { *kQuit = 1; }, [] { *kButtons = 0; }};
 
 int __cdecl Box_detour(const char *title, const char *text, int buttons)
 {

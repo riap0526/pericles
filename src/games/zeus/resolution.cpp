@@ -128,6 +128,7 @@ const BYTE kTopValuesBytes[] = {0x3d, 0x00, 0x04, 0x00, 0x00, 0x75, 0x23};
 const Var<int> kModeWidth{0xf2a6b4};
 const Var<int> kModeHeight{0xf2a6b0};
 const Var<int> kScreenMode{0xf2a770};
+const Var<int> kFullScreen{0xf2a764}; // 1 full screen, 0 the original's own window
 const Var<unsigned char> kGameScreen{0xf2a6dd};
 const Var<char> kRedraw{0xf2a6ce};
 const Var<int> kSidebarX{0x10dff34};
@@ -280,6 +281,14 @@ int __cdecl ConfigLoad_detour()
                  "instead",
                  *kScreenMode, *kScreenMode == 1 ? "640x480" : *kScreenMode == 2 ? "800x600" : "unknown");
         *kScreenMode = 3;
+    }
+    // The original's own window (its F5) needs a clipper, which our DirectDraw does not have: the game then falls back to
+    // its full screen, but with a mode it never set (0), and the opening movie left the whole run at 640x480. [video]
+    // window has our own window. The game writes the 1 to the file when it ends, one of its own two values.
+    if (*kFullScreen == 0) {
+        core_log("zeus: resolution: Zeus.inf has the original's own window; the game starts in its full screen mode instead "
+                 "([video] window decides)");
+        *kFullScreen = 1;
     }
     if (g_afterConfigLoad) {
         g_afterConfigLoad();

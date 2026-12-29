@@ -32,6 +32,11 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 
 - Gods attacked several times slower than other figures in battle. Their animations now move one step every game tick, as with the community animation fix.
 - Gods often threw missiles without their attack sound: the original game plays it on one animation frame that gods at full speed skip. It now plays with each throw.
+- With the city zoomed out, a selection frame that reached the right or bottom part of the view selected no soldiers; those selected before walked there instead. Now it works.
+- In windowed mode, the game could open where you couldn't see it, for example after you unplugged a monitor. The window now opens in the center of the screen instead.
+- In windowed mode, the window's position wasn't remembered on a monitor to the left of or above your main one. Now it is.
+- If you last played the original game in its own window mode, the game ran at 640×480 the first time you used Pericles. It now uses your resolution setting.
+- If the environment variable SDL_VIDEODRIVER was set in Windows, the game could start without a picture. Pericles now ignores that variable.
 - A bug in the original game: with several gods in your city, a god that appeared often played another god's sound, or no sound. Each god now plays its own.
 - A bug in the original game: over time, fewer people could be out in your city at once. Loading a city now brings the lost room back.
 - A bug in the original game: Ares disappeared for good if the army he joined came home without fighting. He now returns within a game month, even in older saves.
