@@ -204,6 +204,7 @@ bool g_faultInRecords = false; // at the first of the extra records, a building
 bool g_parentDatLocked = false; // it cannot write parent.dat, and does not say so
 size_t g_homeAt = 0; // where the parent city begins in the file, when its city has more blocks than the tests' own
 bool g_cannotOpen = false, g_doesNotRead = false; // it cannot open its file; it opens it and reads nothing of it
+void (*g_whileReading)() = nullptr;
 int __cdecl SaveLoad(const char *path, int parent)
 {
     g_loaded = path;
@@ -213,6 +214,14 @@ int __cdecl SaveLoad(const char *path, int parent)
     if (g_cannotOpen || g_doesNotRead) {
         return g_cannotOpen ? 1 : 0;
     }
+    if (g_whileReading) {
+        g_whileReading();
+    }
+    const HANDLE once = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (once == INVALID_HANDLE_VALUE) {
+        return 1; // the game does not try again
+    }
+    CloseHandle(once);
     const std::vector<unsigned char> f = Get(path);
     size_t head = 8 + 300 * 20;
     const size_t blocks = kBuildingTable.count * kBuildingTable.size;
@@ -585,12 +594,168 @@ public:
         done_ = true;
         t_.join();
     }
+    bool Has() const { return h_ != INVALID_HANDLE_VALUE; }
 
 private:
     volatile bool done_ = false;
     HANDLE h_;
     std::thread t_;
 };
+
+// Another program that takes a file for itself as soon as there is one, for so long.
+class TakesNew {
+public:
+    TakesNew(const std::string &path, int ms) : t_([this, path, ms] {
+        HANDLE h = INVALID_HANDLE_VALUE;
+        while (!done_ && h == INVALID_HANDLE_VALUE) {
+            h = CreateFileA(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        }
+        if (h != INVALID_HANDLE_VALUE) {
+            for (const ULONGLONG end = GetTickCount64() + ms; GetTickCount64() < end && !done_;) {
+                Sleep(10);
+            }
+            CloseHandle(h);
+        }
+    })
+    {
+    }
+    ~TakesNew()
+    {
+        done_ = true;
+        t_.join();
+    }
+
+private:
+    volatile bool done_ = false;
+    std::thread t_;
+};
+
+// The home city read while another program has its file: ours (parent.svc) and the game's (parent.dat).
+void HomeInUse(Game2_fn load, const std::vector<unsigned char> &ours, const std::vector<unsigned char> &games, int inOurs,
+               int inGames)
+{
+    for (const bool svc : {true, false}) {
+        const char *const file = svc ? kOurHome : kGameHome;
+        const int city = svc ? inOurs : inGames;
+        const auto fresh = [&] {
+            ClearHomes();
+            Put(file, svc ? ours : games);
+            Told();
+        };
+        fresh();
+        {
+            const HeldFor alone(file, 0, 300);
+            const DWORD start = GetTickCount();
+            const int read = HomeRead(load);
+            g_check(alone.Has() && read == city && Told().empty() && GetTickCount() - start >= 200 && NoHomeLeftovers(),
+                    svc ? "svx home: another program has parent.svc for a moment: waited for, then read"
+                        : "svx home: another program has parent.dat for a moment: waited for, then read");
+        }
+        {
+            const HeldFor reader(file, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 20000);
+            const DWORD start = GetTickCount();
+            const int read = HomeRead(load);
+            g_check(reader.Has() && read == city && GetTickCount() - start < 900,
+                    svc ? "svx home: ... that another program only reads: read at once"
+                        : "svx home: ... parent.dat, that another program only reads: read at once");
+        }
+        {
+            // It is written again while it is waited for: a part of it first, the rest later.
+            const std::vector<unsigned char> &next = svc ? ours : games;
+            const HANDLE h = CreateFileA(file, GENERIC_WRITE, 0, nullptr, TRUNCATE_EXISTING, 0, nullptr);
+            DWORD done = 0;
+            WriteFile(h, next.data(), static_cast<DWORD>(next.size() / 2), &done, nullptr);
+            std::thread writer([&] {
+                Sleep(200);
+                DWORD rest = 0;
+                WriteFile(h, next.data() + next.size() / 2, static_cast<DWORD>(next.size() - next.size() / 2), &rest, nullptr);
+                CloseHandle(h);
+            });
+            const int read = HomeRead(load);
+            writer.join();
+            g_check(h != INVALID_HANDLE_VALUE && read == city && Get(file) == next,
+                    svc ? "svx home: ... written again meanwhile: read when all of it is there"
+                        : "svx home: ... parent.dat written again meanwhile: read when all of it is there");
+        }
+        fresh();
+        {
+            const HeldFor alone(file, 0, 20000);
+            Fresh();
+            Building(kCityByte)[0] = 77;
+            const DWORD start = GetTickCount();
+            const int r = load(kGameHome, 0);
+            const DWORD ms = GetTickCount() - start;
+            g_check(alone.Has() && r == 1 && Building(kCityByte)[0] == 77 && ms >= 900 && ms < 5000 && NoHomeLeftovers(),
+                    svc ? "svx home: ... for long: about a second, then not read, the city in memory as it was"
+                        : "svx home: ... parent.dat for long: about a second, then not read, the city in memory as it was");
+            g_check(Told() == core::ui::notice::kSaveInUse.english, svc ? "svx home: ... and the player is told as before"
+                                                                       : "svx home: ... and the player is told");
+        }
+    }
+    // The other's format under either name: known only when it can be read.
+    for (const bool svc : {true, false}) {
+        const char *const file = svc ? kOurHome : kGameHome;
+        ClearHomes();
+        Put(file, svc ? games : ours);
+        Told();
+        const HeldFor alone(file, 0, 300);
+        const int read = HomeRead(load);
+        g_check(alone.Has() && read == (svc ? inGames : inOurs) && Told().empty() &&
+                    g_loaded == (svc ? "parent.svc" : "parent.dat.part") && NoHomeLeftovers(),
+                svc ? "svx home: another program has parent.svc, of the game's format, for a moment: read"
+                    : "svx home: another program has parent.dat, of our format, for a moment: read");
+    }
+    // The file made of parent.svc for the game, taken before the game opens it (tried until the other program was first).
+    const std::string made = std::string(kOurHome) + ".part";
+    for (const bool moment : {true, false}) {
+        bool right = true, first = false;
+        for (int i = 0; i < 200 && right && !first; ++i) {
+            ClearHomes();
+            DeleteFileA(made.c_str());
+            Put(kOurHome, ours);
+            Told();
+            Fresh();
+            Building(kCityByte)[0] = 77;
+            g_loaded.clear();
+            const DWORD start = GetTickCount();
+            const TakesNew other(made, moment ? 300 : 20000);
+            const int r = load(kGameHome, 0);
+            first = GetTickCount() - start >= (moment ? 200u : 900u);
+            right = r == 0 ? Building(kCityByte)[0] == inOurs
+                           : !moment && g_loaded.empty() && Building(kCityByte)[0] == 77 &&
+                                 Told() == core::ui::notice::kSaveInUse.english;
+        }
+        g_check(right && first, moment ? "svx home: the file made for the game taken for a moment: waited for, then read"
+                                       : "svx home: ... for long: not given to the game, the city in memory as it was, told so");
+    }
+    DeleteFileA(made.c_str());
+    // While the game reads its own file, nobody writes it.
+    ClearHomes();
+    Put(kGameHome, games);
+    static HANDLE s_writer;
+    s_writer = INVALID_HANDLE_VALUE;
+    g_whileReading = [] {
+        s_writer = CreateFileA(kGameHome, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    };
+    const int read = HomeRead(load);
+    g_whileReading = nullptr;
+    g_check(read == inGames && s_writer == INVALID_HANDLE_VALUE, "svx home: nobody writes parent.dat while the game reads it");
+    if (s_writer != INVALID_HANDLE_VALUE) {
+        CloseHandle(s_writer);
+    }
+    // A save that the player chose is not waited for: it can be chosen again.
+    const std::string save = std::string(kDir) + "wait.svx";
+    Put(save, ours);
+    {
+        const HeldFor alone(save, 0, 20000);
+        const DWORD start = GetTickCount();
+        const int r = load((std::string(kDir) + "wait.sav").c_str(), 0);
+        g_check(alone.Has() && r == 1 && GetTickCount() - start < 700 && Told() == core::ui::notice::kSaveInUse.english,
+                "svx: a save that another program has: told at once");
+    }
+    DeleteFileA(save.c_str());
+    ClearHomes();
+}
 
 // Every way the parent city's file is written and read: which file there is after it, and which city the game gets.
 void ParentCityFiles(Game2_fn save, Game2_fn load)
@@ -717,6 +882,8 @@ void ParentCityFiles(Game2_fn save, Game2_fn load)
         }
         g_check(HomeRead(load) == w.expect && g_loaded == w.file && NoHomeLeftovers(), w.what);
     }
+
+    HomeInUse(load, ours33, home20, 33, 20);
 
     // A colony saved and read as .svx.
     *kMission = 12;

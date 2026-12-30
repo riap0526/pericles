@@ -44,8 +44,8 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 ## Interface
 
-- **A side panel modeled on Emperor's.** To go back to the game's own, use Options > General > Interface.
-  - The minimap is always shown, in a larger box at the bottom. A button by the box, or **Tab**, shows the city's messages there instead. Click a message to open it.
+- **A side panel modeled on Emperor's.** To go back to the game's own side panel, use Options > General > Interface.
+  - A larger box at the bottom shows the minimap, whichever category you choose. Press **Tab**, or the button by the box, to see the city's messages in it instead. Click a message to open it.
   - There are no tabs anymore. Click a white title to open or close the report.
   - The names of buildings and buttons appear as tooltips, following *Balloon help* in the Help menu.
 

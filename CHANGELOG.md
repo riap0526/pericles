@@ -6,7 +6,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 
 ### Added
 
-- **The game's limits are raised, so cities can grow much larger.** A city can have 16,000 buildings (was 4,000), about 8,000 people and animals at once (was 2,000) and 4,000 walker routes (was 1,000). Storehouses, granaries and similar buildings still share a limit of 200. The army limit (100, including enemies) is unchanged, to keep the game balanced. You can have up to 20 armies.
+- **The game's limits are raised, so cities can grow much larger.** A city can have 16,000 buildings (was 4,000), about 8,000 people and animals at once (was 2,000) and 4,000 walker routes (was 1,000). Storehouses, granaries and similar buildings still share a limit of 200. The army limit (100, including enemies) is unchanged, to keep the game balanced. You can have up to 20 armies. The original save format has no room for larger cities, so Pericles now uses its own format (`.svx`).
 - **Ares can now defend your city against invasions.** With a new option on, he goes to the enemy soldiers in your city and fights them when he is out walking. The Dragon attacks them too when it is with him. Invasions become much easier to beat, so the option is off by default. Turn it on in Options > Gameplay > Gods.
 - **You can export your saves for the original game.** Select a save in the load window and click "Export for the original game". A copy that ends in `.sav` is written to the same folder. A city that has ever gone past the original game's limits can't be exported.
 - **A bigger window for loading, saving and deleting games.** It shows 20 saved games at a time, newest first or by name, with a filter box, and each file's name and save time on the right. Saving starts with your city's name, and names can be up to 50 letters. Deleted games go to the Recycle Bin.
@@ -31,7 +31,6 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 
 ### Fixed
 
-- Gods attacked several times slower than other figures in battle. Their animations now move one step every game tick, as with the community animation fix.
 - Gods often threw missiles without their attack sound: the original game plays it on one animation frame that gods at full speed skip. It now plays with each throw.
 - With the city zoomed out, a selection frame that reached the right or bottom part of the view selected no soldiers; those selected before walked there instead. Now it works.
 - In windowed mode, the game could open where you couldn't see it, for example after you unplugged a monitor. The window now opens in the center of the screen instead.
@@ -39,25 +38,31 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - If you last played the original game in its own window mode, the game ran at 640×480 the first time you used Pericles. It now uses your resolution setting.
 - If the environment variable SDL_VIDEODRIVER was set in Windows, the game could start without a picture. Pericles now ignores that variable.
 - Your settings could be lost if another program had the settings file open when the game started. Pericles now leaves the file alone, uses the default settings and tells you.
-- A bug in the original game: with several gods in your city, a god that appeared often played another god's sound, or no sound. Each god now plays its own.
-- A bug in the original game: over time, fewer people could be out in your city at once. Loading a city now brings the lost room back.
-- A bug in the original game: Ares disappeared for good if the army he joined came home without fighting. He now returns within a game month, even in older saves.
-- A bug in the original game: curly quotation marks and accented letters such as à, ä and Ç showed as other letters or not at all. They now show correctly.
-- A bug in the original game: accented letters and signs such as ß stood higher or lower than the letters around them. They now line up.
-- A bug in the original game: the English text had more than 200 mistakes, such as misspellings or the wrong leader's name. Pericles now shows the corrected text ([full list](docs/ORIGINAL_TEXT_FIXES.md)).
-- A bug in the original game: the employee line in granary, storehouse and trading post windows was too close to the top of its box. It is now lower.
-- A bug in the original game: the titles of help pages were a little to the right of the center of their windows. They are now centered.
-- A bug in the original game: accents on capital letters in help page titles were drawn over the window's frame. The titles are now lower, so the accents fit.
-- A bug in the original game: custom adventures with different folder and .pak file names could be missing from the list, open as an empty black map or crash.
-- A bug in the original game: when about 40 or more custom adventures were installed, some were missing from the list. Up to 1,000 are now listed.
-- A bug in the original game: Replay map and Replay episode went back to the episode you had started most recently, even after you loaded a game from another episode.
-- A bug in the original game: after a save failed because its file couldn't be written, opening the world map could crash the game. This no longer happens.
-- A bug in the original game: a damaged `.sav` could open as a broken city. A message now says it's damaged, and the city you were playing stays open.
-- A bug in the original game: some animations could freeze if you started the game after Windows had run for about 25 days without a restart. They now play normally.
-- A bug in the original game: closing the window while a message box was open left the game running in the background. The game now closes the box and exits.
-- A bug in the original game: saves whose names had letters Windows wasn't set up for, such as Chinese, couldn't be opened. You can now load, export and delete them.
-- A bug in the original game: opening the Distribution page could crash the game if your city traded 16 kinds of goods and had 388 or more messages.
-- A bug in the original game: loading a colony could replace a large home city with an incomplete copy. Pericles now keeps the complete city if possible, or warns you.
+- If the settings file was saved as Unicode (UTF-16), for example in Notepad, Pericles used the default settings without telling you. It now reads the file correctly.
+- If another program had locked your home city's file when you won a colony, the home city wasn't loaded. Pericles now keeps trying for about a second.
+
+### Original game bug fixes
+
+- Gods attacked several times slower than other figures in battle. Their animations now move one step every game tick, as with the community animation fix.
+- With several gods in your city, a god that appeared often played another god's sound, or no sound. Each god now plays its own.
+- Over time, fewer people could be out in your city at once. Loading a city now brings the lost room back.
+- Ares disappeared for good if the army he joined came home without fighting. He now returns within a game month, even in older saves.
+- Curly quotation marks and accented letters such as à, ä and Ç showed as other letters or not at all. They now show correctly.
+- Accented letters and signs such as ß stood higher or lower than the letters around them. They now line up.
+- The English text had more than 200 mistakes, such as misspellings or the wrong leader's name. Pericles now shows the corrected text ([full list](docs/ORIGINAL_TEXT_FIXES.md)).
+- The employee line in granary, storehouse and trading post windows was too close to the top of its box. It is now lower.
+- The titles of help pages were a little to the right of the center of their windows. They are now centered.
+- Accents on capital letters in help page titles were drawn over the window's frame. The titles are now lower, so the accents fit.
+- Custom adventures with different folder and .pak file names could be missing from the list, open as an empty black map or crash.
+- When about 40 or more custom adventures were installed, some were missing from the list. Up to 1,000 are now listed.
+- Replay map and Replay episode went back to the episode you had started most recently, even after you loaded a game from another episode.
+- After a save failed because its file couldn't be written, opening the world map could crash the game. This no longer happens.
+- A damaged `.sav` could open as a broken city. A message now says it's damaged, and the city you were playing stays open.
+- Some animations could freeze if you started the game after Windows had run for about 25 days without a restart. They now play normally.
+- Closing the window while a message box was open left the game running in the background. The game now closes the box and exits.
+- Saves whose names had letters Windows wasn't set up for, such as Chinese, couldn't be opened. You can now load, export and delete them.
+- Opening the Distribution page could crash the game if your city traded 16 kinds of goods and had 388 or more messages.
+- Loading a colony could replace a large home city with an incomplete copy. Pericles now keeps the complete city if possible, or warns you.
 
 ### Upgrade notes
 
@@ -87,10 +92,13 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 
 ### Fixed
 
-- Items in the File and Options menus at the top of the screen could only be clicked near their left edge. Now the whole row works.
 - On some maps, the minimap in the side panel left a gap at the edge of its box. Now it always reaches the edges.
 - In Options > General > Interface, the Side panel setting and its two choices now have their own tooltips.
 - The log file could grow by gigabytes when the game stood at a menu or a message for several minutes. Now it stays small.
+
+### Original game bug fixes
+
+- Items in the File and Options menus at the top of the screen could only be clicked near their left edge. Now the whole row works.
 
 ### Upgrade notes
 

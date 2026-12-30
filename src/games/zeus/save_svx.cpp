@@ -862,6 +862,8 @@ struct LoadArgs {
     std::string path; // the file read (after the choice between the game's own and ours)
     std::string chosen; // the player's choice for this load (files::Pick)
     bool ours = false;
+    bool home = false; // the parent city's file, whichever of the two: held until the game has read it
+    rp::Held held;
     Refusal refusal = Refusal::None;
     std::string why;
     std::vector<unsigned char> data;
@@ -886,6 +888,20 @@ Refusal Refuse(LoadArgs *a, Refusal r, const std::string &why)
     a->refusal = r;
     a->why = why;
     return r;
+}
+
+// The home city is read once, when the colony is won, and nobody can ask for it again: a file in use is waited for, before
+// its format is looked at. (A save that the player chose can be chosen again.)
+Refusal HoldHome(LoadArgs *a)
+{
+    rp::Patience patience;
+    std::string why;
+    const bool held = !rp::Exists(a->path) ||
+                      patience.Try([&] { return a->held.Open(a->path, false, &why) == rp::Held::State::Open; });
+    if (patience.Waited() > 0) {
+        core_log("larger saves: \"%s\" was in use by another program: waited %.0f ms", a->path.c_str(), patience.Waited());
+    }
+    return held ? Refusal::None : Refuse(a, Refusal::InUse, why);
 }
 
 // Everything checked and unpacked; nothing of the game touched.
@@ -972,9 +988,12 @@ void PrepareBody(void *p)
     if (g_faultForTest) {
         *static_cast<volatile int *>(nullptr) = 1;
     }
-    const std::string path =
-        IsParent(a->path.c_str()) ? ParentFile() : files::Pick(a->path, a->chosen, kSaveNames);
+    a->home = IsParent(a->path.c_str());
+    const std::string path = a->home ? ParentFile() : files::Pick(a->path, a->chosen, kSaveNames);
     a->path = path;
+    if (a->home && HoldHome(a) != Refusal::None) {
+        return;
+    }
     a->ours = MayBeOurs(path);
     if (a->ours) {
         Prepare(a);
@@ -1325,10 +1344,13 @@ int Load(const char *path, int parent)
         a.why = "its name for the game is not that of one file only";
         return Refused(a);
     }
+    if (a.home && a.refusal != Refusal::None) {
+        return Refused(a);
+    }
     if (!a.ours) {
         // Not the parent city: the game itself cuts that file short, at 500,000 bytes.
         CarriedHome home;
-        if (!path || !IsParent(path)) {
+        if (!a.home) {
             a.refusal = CheckGames(a.path, &home, &a.why);
             if (a.refusal != Refusal::None) {
                 return Refused(a);
@@ -1359,6 +1381,14 @@ int Load(const char *path, int parent)
         a.why = "cannot write " + part + ": " + why;
         return Refused(a);
     }
+    // The home city, as its own file: the game tries once, and has emptied the map by then.
+    rp::Held held;
+    if (a.home && !patience.Try([&] { return held.Open(part, false, &why) == rp::Held::State::Open; })) {
+        DeleteFileA(part.c_str());
+        a.refusal = Refusal::InUse;
+        a.why = "cannot open " + part + ": " + why;
+        return Refused(a);
+    }
     // A colony's parent city goes first: when it cannot be written, nothing is read. A colony with the parent city of
     // whatever was played before would lose its own at the next save.
     std::string parentWritten = "no parent city";
@@ -1380,6 +1410,7 @@ int Load(const char *path, int parent)
     g_pending.active = true;
     g_pending.done = false;
     const int r = Original(o_SaveLoad, kSaveLoad)(part.c_str(), 0);
+    held.Close();
     DeleteFileA(part.c_str());
     const bool done = g_pending.done;
     g_pending = Pending{};

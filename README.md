@@ -10,7 +10,9 @@
 
 On the release page, download **`pericles-<version>.zip`**, not "Source code (zip)": the source code has no `ddraw.dll`. Then see [Installation](#installation).
 
-Pericles keeps the original game and makes it fit today's computers: it runs at your screen's resolution with the interface laid out for it, and adds quality-of-life improvements, set in an Options window in the game's own style. More is on the way, gameplay options included. It is named after Pericles, the Athenian statesman who had the Parthenon built — in the tradition of [Julius](https://github.com/bvschaik/julius), [Augustus](https://github.com/Keriew/augustus) and [Akhenaten](https://github.com/dalerank/Akhenaten) for the other Impressions city builders.
+Pericles adapts the original game to modern computers without changing its installed files. It works at any resolution, with features such as larger text and menus, city zoom, and much larger cities. You can adjust most features in the Options window, and future versions will add more.
+
+Like other community projects for this series of city-building games, it is named after a historical leader: Pericles, the Athenian statesman who had the Parthenon built.
 
 **Languages:** English, Traditional Chinese and Simplified Chinese. The [translation progress](docs/TRANSLATIONS.md) page shows how much of each is translated.
 
@@ -37,7 +39,7 @@ See **[CHANGELOG.md](CHANGELOG.md)** for what changed in each release.
 - **No display mode changes:** the game runs in a borderless full-screen window at your desktop resolution, scaled up sharply.
 - **Smooth frame rate** at your monitor's refresh rate. The game's own timing doesn't change.
 - **Any resolution:** the side panel, top bar, city and dialogs fit your screen, and a display scale (100–300% or *Auto*) makes everything bigger, menus and loading screens included.
-- **A side panel modeled on Emperor's**, with the minimap always shown. If you prefer the game's own side panel, switch back in Options > General > Interface.
+- **A side panel modeled on Emperor's**, with a box at the bottom that shows the minimap or the city's messages (press Tab to switch). If you prefer the game's own side panel, switch back in Options > General > Interface.
 - **Game speed, pause and info below the side panel**, when the game is drawn taller than about 820 pixels.
 - **Colorblind mode** for the building preview: colors that are easier to tell apart (Options > Video > City).
 - **Animations at their designed speed** for every building and person. On today's computers, the original moves the gods too slowly and some buildings far too fast; Pericles fixes both.
@@ -61,7 +63,11 @@ See **[CHANGELOG.md](CHANGELOG.md)** for what changed in each release.
 
 ## How it works
 
-Pericles is a single `ddraw.dll` in the game folder. It replaces the game's DirectDraw with its own (Direct3D 11 or 9 through SDL3) and changes the original `Zeus.exe` in memory only. The game's installed files are never modified. When you save, Pericles writes a file in its own format (`.svx`). In the load window, you can export a `.sav` copy for the original game (see the [FAQ](docs/FAQ.md)). If one of Pericles's features runs into an error, it turns itself off and the game carries on as the original would. To go back to the original game, first export the saves you want to keep, then delete `ddraw.dll`. A full reimplementation that no longer needs `Zeus.exe` is a long-term goal.
+Pericles's code is in a single file, `ddraw.dll`, which the game loads from its own folder when it starts. The other files you copy with it are a settings file, the language packs, and a file that lets the log show more detail about errors. While you play, Pericles also creates files of its own, such as the log and your screenshots (see [where they are](docs/FAQ.md#where-are-pericless-files)).
+
+Pericles replaces the game's DirectDraw with its own (Direct3D 11 or 9 through SDL3) and changes the original `Zeus.exe` in memory only. The game's installed files are never modified. When you save, Pericles writes a file in its own format (`.svx`). In the load window, you can export most saves as a `.sav` copy for the original game, but not a city that has ever gone past the original game's limits, even if you make it smaller again. If one of Pericles's features runs into an error, that feature turns itself off and the game carries on as the original would.
+
+To go back to the original game, first export the saves you want to keep, then delete `ddraw.dll` (the [FAQ](docs/FAQ.md#are-my-saved-games-safe-can-i-go-back-to-the-original-game) has all the steps). A full reimplementation that no longer needs `Zeus.exe` is a long-term goal.
 
 **The original art stays as it is:** Pericles uses only the game's own images, and no AI-generated or AI-upscaled ones. Text that the game's own fonts can't show, such as Chinese, is drawn with open-source fonts that come with the language packs.
 
