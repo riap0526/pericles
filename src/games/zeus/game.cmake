@@ -1496,6 +1496,17 @@ macro(game_add_tests)
     target_include_directories(test_language_names PRIVATE src)
     target_link_options(test_language_names PRIVATE -static)
     target_link_libraries(test_language_names PRIVATE minhook)
+    # The game's own texts in the check of a language (core/lang/check.h), with this game's data (games/zeus/language) on your
+    # own files: every one listed, put back the same again, none lost. (src/games/zeus/test_language_sheets.cpp).
+    add_executable(test_language_sheets src/games/zeus/test_language_sheets.cpp
+        src/core/lang/check.cpp src/games/zeus/language.cpp src/games/zeus/language_names.cpp src/core/lang/names.cpp
+        src/core/lang/originals.cpp src/core/lang/hooks.cpp src/core/lang/setting.cpp src/core/lang/pack.cpp src/core/lang/game_texts.cpp
+        src/core/game.cpp src/core/ui/hotkey.cpp
+        src/core/lang/eng_check.cpp src/core/lang/text_room.cpp src/core/lang/glyphs.cpp src/core/lang/made_letters.cpp
+        src/core/assets/sg3.cpp src/core/settings/settings.cpp src/core/settings/ini_text.cpp src/core/diag/guard.cpp src/core/log.cpp src/core/hook/hook.cpp)
+    target_include_directories(test_language_sheets PRIVATE src)
+    target_link_options(test_language_sheets PRIVATE -static)
+    target_link_libraries(test_language_sheets PRIVATE minhook)
     # games/zeus/player_names, core/lang/player_names: a player's name out of the game's list in the language in use, what is
     # stored left alone, the box of a new player (no game, no DLL).
     add_executable(test_player_names src/games/zeus/test_player_names.cpp

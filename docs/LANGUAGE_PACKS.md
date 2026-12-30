@@ -2,7 +2,7 @@
 
 A language pack translates *Zeus* and *Poseidon*, and Pericles's own windows and messages, into another language. Anyone can make one: it is a folder with text files, and you don't need to program. You can start with a few lines. Whatever a pack doesn't translate stays in English.
 
-You need the English edition of the game, Pericles and a text editor that saves UTF-8, such as Notepad. For most of the game's own text, you also need a program that can open the game's `.eng` files (see the table below).
+You need the English edition of the game, Pericles and a text editor that saves UTF-8, such as Notepad.
 
 ## What a pack can translate
 
@@ -10,16 +10,14 @@ The text in the game comes from several files. This table shows where to find th
 
 | What you translate | Where the English is | What to open it with | Your file in the pack |
 |---|---|---|---|
-| Pericles's own text: its Options window, Pause menu and messages | `common.txt` and `game.txt` in the `check` folder of your pack (Pericles makes them for you) | Notepad | `common.txt` and `game.txt` |
-| Menus, buttons, and the names of buildings and goods | `Zeus_Text.eng` | another program (see below) | `text.txt` |
-| Messages, the help, and the text of the adventures that come with the game | `Zeus_MM.eng` | another program (see below) | `mm.txt` |
-| What gods, heroes and other cities write to you | `Model\Zeus eventmsg.txt` | Notepad | `eventmsg.txt` |
+| Pericles's own text: its Options window, Pause menu and messages | `common.txt` and `game.txt` in the `check` folder of your pack | Notepad | `common.txt` and `game.txt` |
+| Menus, buttons, and the names of buildings and goods | `text.txt` in the `check` folder | Notepad | `text.txt` |
+| Messages, the help, and the text of the adventures that come with the game | `mm.txt` in the `check` folder | Notepad | `mm.txt` |
+| What gods, heroes and other cities write to you | `eventmsg.txt` in the `check` folder | Notepad | `eventmsg.txt` |
 | Names of cities, leaders and adventures | [`names.txt`](names.txt), a list that we made | Notepad | your copy of `names.txt` |
 | The text of a custom adventure | `Adventures\<name>\<name>.txt` | Notepad | `adventures\<name>.txt` |
 
-The files in the last column go in your language's folder, for example `languages\nl` next to `Zeus.exe`. The files of the game are in the game's folder: `Zeus_Text.eng` and `Zeus_MM.eng` are next to `Zeus.exe`, and `Model` and `Adventures` are folders there. Only read these files, and don't change them. You type your translation into your own files, which are plain text files.
-
-**The `.eng` files** are in a format of the game's own, so Notepad can't show them properly. Pericles can't write out their English for you yet. You need another program that can open them. We can't recommend one yet.
+The files in the last column go in your language's folder, for example `languages\nl` next to `Zeus.exe`. **Pericles makes the files in the `check` folder for you**, when your pack has the line `check = on` (see [Your first line](#your-first-line)). It takes the English from your own copy of the game, so you don't need another program to open the game's files. Only the text of a custom adventure has to be read in the game's own folder. Don't change the file there.
 
 Pericles's own text is about 460 short lines. The game's own text is much more, about 13,900 lines.
 
@@ -29,8 +27,8 @@ A pack can only contain text and fonts for now. It can't change the speech or th
 
 1. **Make a pack and try one translated line in the game**: [Your first line](#your-first-line). For Chinese, Japanese or Korean, the pack also needs [fonts](#fonts-for-chinese-japanese-and-korean).
 2. **Translate Pericles's own text.** Pericles writes its English lines to two files in the `check` folder of your pack. Copy them and fill in the translations: [Going on from there](#going-on-from-there).
-3. **Translate the game's own text.** Look up the English in the files in the table above, and write one line for each text in your own files: [The game's own text](#the-games-own-text). If you prefer, do this part before you translate Pericles's own text.
-4. **Check your work.** See whether everything [fits](#making-it-fit), and [which texts are still in English](#which-texts-are-still-in-english).
+3. **Translate the game's own text.** It works in the same way, with `text.txt`, `mm.txt` and `eventmsg.txt`: [The game's own text](#the-games-own-text). If you prefer, do this part before you translate Pericles's own text.
+4. **Check your work.** See whether everything [fits](#making-it-fit), and read `report.txt` to see [which texts are still in English](#which-texts-are-still-in-english).
 5. **Share the pack**: [Before you share it](#before-you-share-it).
 
 ## Which languages can be shown
@@ -94,10 +92,12 @@ If the language is not in the list, look for `check\report.txt` in the pack's fo
 
 ## Going on from there
 
-Because of the line `check = on`, Pericles checks the pack each time it loads it, and makes a folder called `check` in it with three files:
+Because of the line `check = on`, Pericles checks the pack each time it loads it, and makes a folder called `check` in it with these files:
 
 - `report.txt` says how much is translated, and lists the lines that are missing, wrong, out of date or too long.
-- `common.txt` and `game.txt` have every line there is, each with its English above it. What you have translated so far is filled in.
+- `common.txt` and `game.txt` have every line of Pericles's own text, each with its English above it. What you have translated so far is filled in.
+- `text.txt`, `mm.txt` and `eventmsg.txt` have the game's own text in the same form.
+- The folder `share` has `text.txt`, `mm.txt` and `eventmsg.txt` too, without the English. You need them when you [share the pack](#before-you-share-it).
 
 If the game is in a folder that programs can't write to, such as Program Files, Pericles puts these files in `Documents\My Games\Pericles\language_check`.
 
@@ -109,12 +109,12 @@ If the game is in a folder that programs can't write to, such as Program Files, 
 
 This is a good way to work:
 
-1. Copy `common.txt` and `game.txt` from the `check` folder to your language's folder, in place of the ones you have there. You only need to do this the first time, and when a new version of Pericles has new lines. (Before you do it again, do the three things above.)
+1. Copy the files that you want to work on, such as `common.txt` and `game.txt`, from the `check` folder to your language's folder, in place of the ones you have there. You only need to do this the first time, and when a new version of Pericles has new lines. (Before you do it again, do the three things above.)
 2. Translate some lines and save the files.
 3. In the game, change the language to English and close the Options window. Then open it, choose your language and close it again. This makes Pericles read your files again. Restarting the game does the same.
 4. Read the new `report.txt`.
 
-Pericles writes the files in the `check` folder again each time. So work in your language's folder, not in the `check` folder. If you did change a file there, your changed file is kept as `common.old.txt` or `game.old.txt` (then `common.old2.txt`, and so on).
+Pericles writes the files in the `check` folder again each time. So work in your language's folder, not in the `check` folder. If you did change a file there, your changed file is kept, for example as `common.old.txt` (then `common.old2.txt`, and so on).
 
 ## How to write a line
 
@@ -177,15 +177,19 @@ Players can use a Windows input method, for example a Chinese one, when they nam
 
 The original game's text goes in your language's folder too, in files with lines like the ones in `common.txt` (see [How to write a line](#how-to-write-a-line)): one line for each text. You can leave out any file and any line. What you leave out stays in English.
 
-| Your file | The English | The name of a line (its first part) |
+For the first three files in this table, you don't have to look up the names of the lines: copy the files from the `check` folder, and fill in your translations.
+
+| Your file | Where the text comes from | The name of a line (its first part) |
 |---|---|---|
 | `text.txt` | `Zeus_Text.eng` | `21.37`: text 37 of group 21. The texts are in numbered groups, and both numbers start at 0 |
 | `mm.txt` | `Zeus_MM.eng` | `12.title`, `12.subtitle` or `12.body`: the number of the message, and which part of it |
-| `eventmsg.txt` | `Model\Zeus eventmsg.txt` | the name in front of the text, such as `PHRASE_benevolent` |
-| `names.txt` | our [`names.txt`](names.txt) | `city.`, `leader.` or `adventure.`, and then the code made from the English name (the same code as after it) |
+| `eventmsg.txt` | `Model\Zeus eventmsg.txt` | such as `PHRASE_benevolent` |
+| `names.txt` | our [`names.txt`](names.txt) | `city.`, `leader.` or `adventure.`, and then a code that we have filled in for you |
 | `adventures\<name>.txt` | `Adventures\<name>\<name>.txt` | the name in front of the `=`, such as `Adventure_Title` |
 
-In these files, you can always write `-` as the code after the name (only `names.txt` has its codes filled in already). Each text goes on one line, however long it is. For the text of custom adventures, make a folder called `adventures` in your language's folder. For example, `Adventures\The Odyssey\The Odyssey.txt` has the line `Adventure_Title="The Odyssey"`. Your `adventures\The Odyssey.txt` then needs this line, without quotation marks:
+Each text goes on one line, however long it is. 
+
+For custom adventures, make a folder called `adventures` in your language's folder. In its files, write `-` after the name of a line. For example, `Adventures\The Odyssey\The Odyssey.txt` has the line `Adventure_Title="The Odyssey"`. Your `adventures\The Odyssey.txt` then needs this line, without quotation marks:
 
 ```text
 Adventure_Title - = De Odyssee
@@ -201,18 +205,6 @@ For example, this line in `text.txt` translates `File`, the first menu at the to
 1.0 - = Bestand
 ```
 
-In `Model\Zeus eventmsg.txt`, each English text comes after its name, between quotation marks:
-
-```text
-PHRASE_benevolent    "because [leader_name] is pleased with you"
-```
-
-In your `eventmsg.txt`, write the same name and then your translation, without the quotation marks:
-
-```text
-PHRASE_benevolent - = omdat [leader_name] tevreden over u is
-```
-
 Some things to know when you translate these texts:
 
 - **`%d`, `%s` and `#`** in a text are places where the game puts a number or a word. (Only a `#` at the start of a line makes a note.) Your line needs the same ones as the English, in the same order.
@@ -220,23 +212,23 @@ Some things to know when you translate these texts:
 - **`@P` and `@L`** start a new paragraph and a new line. **`@` with a number**, such as `@63`, makes a link to another page of the help. Your line needs every link that the English has, with the same number.
 - **Names** of cities, leaders and adventures are only translated on the screen. Saved games and file names keep the English names, so you can switch to another language and still load your saves.
 - **The names in the game's list of player names can be translated too.** They are texts 1 to 20 and 22 to 41 of group 197 in `text.txt`. When a player chooses one, the game shows its translation, but the folder with the saved games keeps the English name. Give each name a different translation: if two names have the same one, the game shows the English name after a player chooses either of them.
-- **Some texts always stay in English**, because the original game uses them as file names or to find something. Players can see a few of them: the title of the game's window, the name a new player starts with, and the file names of the autosaves. In `text.txt` these are numbers 0, 5, 7, 10 and 11 in group 9, all of groups 53 and 95, and text 0 in group 96. In the adventure editor, the names of the game's own cities, leaders and places stay in English too, because the editor saves them in the adventure.
+- **Some texts always stay in English**, because the original game uses them as file names or to find something. Players can see a few of them: the title of the game's window, the name a new player starts with, and the file names of the autosaves. In `text.txt` these are numbers 0, 5, 7, 10 and 11 in group 9, all of groups 53 and 95, and text 0 in group 96. They are not in the files from the `check` folder. In the adventure editor, the names of the game's own cities, leaders and places stay in English too, because the editor saves them in the adventure.
 
 ### Which texts are still in English
 
-Texts that you haven't translated yet stay in English. So does a text when Pericles can't use your line, for example because a `%d` is missing or it has more letters than the game has room for. The `report.txt` in the `check` folder doesn't tell you about this yet: it only says whether the files for the game's own text are there. For now, look in `ddraw_proxy.log` (in the game's folder, or in `Documents\My Games\Pericles` if the game is in a folder that programs can't write to). It shows how many texts of each file are in English, and names the first one, but not the others.
-
-Most of the lines in that file are about other things. Open it in Notepad, press Ctrl+F and search for `language:` to find the ones about your pack. The newest lines are at the end of the file. After the time, a line looks like this:
+Texts that you haven't translated yet stay in English. So does a text when Pericles can't use your line, for example because a `%d` is missing or it has more letters than the game has room for. `report.txt` lists both under "The game's own texts". It lists each line that can't be used, with the reason:
 
 ```text
-language: Zeus_Text.eng: 5210 texts from languages\nl\text.txt; 2638 stay in English (the first: 21.37: no translation)
+text.txt, line 173, 5.150: Its values (%d, %s, #) are not the English text's in the same order.
 ```
 
-Here, the game shows 5,210 texts of `Zeus_Text.eng` with the translations from your `text.txt`. The other 2,638 are in English. Text 21.37 is the first one of these, and it has no translation yet. If the number of translated texts (here 5,210) is smaller than the number of texts that you have translated, some of your lines were not used.
+For the texts without a translation, it only gives the numbers, for example `21.0 to 21.36`.
 
 ### Mistakes in the English
 
 Some of the game's English texts have mistakes, such as misspellings or the wrong building. When you play in English, Pericles shows the corrected text, but the mistakes are still in the game's own files. [ORIGINAL_TEXT_FIXES.md](ORIGINAL_TEXT_FIXES.md) lists every correction. When you translate one of those texts, translate the corrected version.
+
+The English in the files from the `check` folder is already corrected, so if you work with those, you can skip the rest of this section.
 
 Six of the messages in `eventmsg.txt` have a wrong tag. In your translation, use the tags as described here instead of copying them from the English.
 
@@ -256,6 +248,7 @@ In the sixth message, `PHRASE_independent_chimera_invades_initial_announcement`,
 
 You can also use whole files with the same names as the English ones: `Zeus_Text.eng`, `Zeus_MM.eng`, `Zeus_Editor_Text.eng` and `Model\Zeus eventmsg.txt`. When such a file is there, Pericles uses it and not the lines above for that part of the game. These whole files are the only ones that you don't always save as UTF-8.
 
+- Pericles doesn't write the file in the `check` folder that belongs to such a file: with your own `Zeus_Text.eng`, there is no `text.txt`.
 - Start from the files of the English edition. Pericles only uses a file that has the same groups with the same number of texts. If something doesn't match, that whole file is not used, and `report.txt` says why.
 - **`%d` and `%s`** are places where the game puts a number or a word. If an English text has any of these, your text needs the same ones in the same order. If they don't match in one text, that whole file is not used, and `report.txt` says which text is wrong.
 - If the pack has its own fonts, save the text in these files in UTF-8. Otherwise, save it in Windows-1252, not in UTF-8. (Notepad on a Western European Windows calls it ANSI.)
@@ -263,7 +256,10 @@ You can also use whole files with the same names as the English ones: `Zeus_Text
 
 ## Before you share it
 
-- Take the line `check = on` out of `pack.ini`, and leave the `check` folder out.
+- Make Pericles read your files again (see [Going on from there](#going-on-from-there)), and correct the lines that `report.txt` lists. Lines that are not in the right form would be missing from the pack.
+- Make a copy of your language's folder, and do the next two steps in the copy. Then your own files stay as they are, and you can go on with them later.
+- **Take the game's English out.** Copy `text.txt`, `mm.txt` and `eventmsg.txt` from the folder `share` (in the `check` folder) to that copy, in place of the ones there. The files from `share` have your translations without the English lines, which belong to the game's publisher.
+- Take the line `check = on` out of `pack.ini`, and delete the `check` folder.
 - **Only share your own translation.** Please don't copy text from a translated edition of the game or from somebody else's translation, and don't put the original game's English text in the pack. (The lines that start with `# English:` in `common.txt`, `game.txt` and `names.txt` can stay.)
 - If your pack has whole files of the game, such as `Zeus_Text.eng`, only share them when all of the text in them is translated, except the texts that always stay in English. What you haven't translated yet is still the game's own English, which belongs to its publisher.
 - You can let a translation program or an AI make a first version. But a person has to read every line, and compare it with the English, before you share the pack. Please add a text file called `CREDITS.txt` to the folder, and say in it which parts were made that way and who read them.

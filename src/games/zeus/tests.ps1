@@ -20,6 +20,9 @@
 #               editor and the names the game finds itself left alone, a fault: the game's own way (no DLL)
 #   test_language_names games/zeus/language_names, core/lang/names: cities, leaders and adventures in the language in
 #               use, what is stored and the editors left alone (no DLL)
+#   test_language_sheets core/lang/check with games/zeus/language: the lists of the game's own texts for whoever makes a
+#               language, from your own files (only read): every text listed, put back the same again, none lost (no DLL);
+#               needs -GamePath, else listed as not run
 #   test_player_names games/zeus/player_names, core/lang/player_names: a player's name out of the game's list in the
 #               language in use, the player's name in memory never changed, the box of a new player (no DLL)
 #   test_replay games/zeus/replay and mission_start: Replay map in every kind of game, the start found in both save
@@ -335,6 +338,11 @@ else {
     Run 'test_relocation' 'emulated' @()
     $script:notRun += "test_relocation's list on Zeus.exe: no Zeus.exe"
 }
+# The lists of the game's own texts: nothing without your own Zeus_Text.eng.
+if ($GamePath -and (Test-Path (Join-Path $GamePath 'Zeus_Text.eng'))) {
+    Run 'test_language_sheets' 'emulated' @((Resolve-Path $GamePath).Path)
+}
+else { $script:notRun += "test_language_sheets: no Zeus_Text.eng" }
 # The windows' layout for a language with fonts of its own: nothing without your own Zeus.exe.
 if ($zeusExe -and (Test-Path $zeusExe)) { Run 'test_text_layout' 'emulated' @('--exe', (Resolve-Path $zeusExe).Path) }
 else { $script:notRun += "test_text_layout: no Zeus.exe" }

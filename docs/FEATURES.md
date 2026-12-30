@@ -138,7 +138,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 - **Names of adventures, cities and leaders can be translated too**, including those of the custom adventures that come with the game. This only changes what you see on the screen. Your saves keep the English names, so a save made in one language also loads in another. When you choose a player name from the game's own list, the game shows its translation too, but the folder with your saved games keeps the English name. In the adventure editor, names stay in English.
 
-- **You can make a language pack yourself.** [Making a language pack](LANGUAGE_PACKS.md) explains how, and which languages can be shown. Pericles can also check your pack and list the lines that are missing, wrong, out of date or too long.
+- **You can make a language pack yourself.** [Making a language pack](LANGUAGE_PACKS.md) explains how, and which languages can be shown. Pericles can also check your pack and list the lines that are missing, wrong, out of date or too long. It gives you files with the English text of both Pericles and the game, for you to fill in.
 
 - **More than 200 mistakes in the game's English text are corrected**, from misspellings to messages that call you by another leader's name. Pericles only corrects the text you see and doesn't change the game's files. [Corrections to the original game's English text](ORIGINAL_TEXT_FIXES.md) lists all of them.
 
