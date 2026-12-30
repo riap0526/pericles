@@ -38,6 +38,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - In windowed mode, the window's position wasn't remembered on a monitor to the left of or above your main one. Now it is.
 - If you last played the original game in its own window mode, the game ran at 640×480 the first time you used Pericles. It now uses your resolution setting.
 - If the environment variable SDL_VIDEODRIVER was set in Windows, the game could start without a picture. Pericles now ignores that variable.
+- Your settings could be lost if another program had the settings file open when the game started. Pericles now leaves the file alone, uses the default settings and tells you.
 - A bug in the original game: with several gods in your city, a god that appeared often played another god's sound, or no sound. Each god now plays its own.
 - A bug in the original game: over time, fewer people could be out in your city at once. Loading a city now brings the lost room back.
 - A bug in the original game: Ares disappeared for good if the army he joined came home without fighting. He now returns within a game month, even in older saves.
