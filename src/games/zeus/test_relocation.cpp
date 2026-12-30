@@ -3,7 +3,8 @@
 //   test_relocation.exe                 the mechanism on a small made-up image: every check that must move nothing,
 //                                       the move itself, the old place made unreadable, the baseline that only
 //                                       reserves, and site.h's Map, Unmap, Expected, CopyFromGame and UnmapPointer;
-//                                       a new place too near the old one, to the byte;
+//                                       a new place too near the old one, to the byte; the next places when the
+//                                       first ones are refused, as the system gives them;
 //                                       LimitTable (core/hook/limit_table.h) in four layouts, and the game's tables
 //                                       (games/zeus/limit_tables.h) against the list's
 //   test_relocation.exe --saves <list>  the saves named in this file (UTF-8, one path a line): which of them the check
@@ -17,6 +18,7 @@
 #include "core/hook/limit_table.h"
 #include "core/hook/relocate.h"
 #include "core/hook/site.h"
+#include "core/hook/test_places.h"
 #include "core/log.h"
 #include "core/platform/exe_identity.h"
 #include "games/zeus/limit_tables.h"
@@ -400,6 +402,24 @@ void Larger()
           "larger: the larger layout's counts forgotten after the test");
 }
 
+bool FreshImage()
+{
+    Image();
+    return true;
+}
+
+// The next places, as the system gives them (the image has free space around it: the first one may be used).
+void Places()
+{
+    const rl::Enlarge larger{kNewSizesT, kGrowthsT, 1, kGrownT, 1, nullptr, 0, kRowsT, 1, kCountsT, 1};
+    Image();
+    rl::Plan p = TestPlan();
+    p.enlarge = &larger;
+    test_places::Check("places", p, true, &FreshImage, &Check);
+    test_places::AllTooNear(p, &FreshImage, &Check);
+    test_places::Given(p, &FreshImage, &Check);
+}
+
 // --- the new place's distance from the old one (relocate.h Table::entry): a span reserved where the test says
 BYTE *g_region = nullptr; // 8 MB reserved: the image in its middle, the span below or above it
 DWORD g_spanAt = 0;       // the game address of the span's first table page
@@ -679,6 +699,25 @@ void *ReserveFar(DWORD bytes)
     return last;
 }
 
+const char *g_exePath = nullptr;
+
+bool FreshExe()
+{
+    if (g_exeImage) {
+        VirtualFree(g_exeImage, 0, MEM_RELEASE);
+        g_exeImage = nullptr;
+    }
+    return LoadExe(g_exePath);
+}
+
+// The same on the exe's own list: the first free memory behind the copy of its image is too near.
+void PlacesExe(const char *path)
+{
+    g_exePath = path;
+    rl::SetReserveForTest(nullptr);
+    test_places::Check("places, the exe", zeus::relocation::Plan(), false, &FreshExe, &Check);
+}
+
 // The game's int_to_text (0x508540, __cdecl: the number, where in the buffer to start, whether a positive number gets
 // a plus sign; it returns the end) on the copy of the image. It calls nothing; the only addresses in it are the four of
 // its 256-byte buffer 0xf27530, which are made to name the copy's.
@@ -952,9 +991,12 @@ int main(int argc, char **argv)
     Switch();
     Mechanism();
     Larger();
+    Places();
     OldPlace();
     LimitTables();
+    test_places::Limits(&Check);
     if (argc == 3 && std::strcmp(argv[1], "--exe") == 0) {
+        PlacesExe(argv[2]);
         rl::SetReserveForTest(&ReserveFar);
         RealExe(argv[2]);
         RealExeLarger(argv[2], rl::Mode::kEnlargedLayout);

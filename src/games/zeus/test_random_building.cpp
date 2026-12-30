@@ -13,6 +13,7 @@
 #include "games/zeus/test_random_building.h"
 
 #include "core/hook/site.h"
+#include "games/zeus/limit_shift.h"
 #include "games/zeus/limit_tables.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -174,6 +175,55 @@ Totals Run(unsigned seed, int cities, int low, int high, std::vector<Outcome> *o
     return t;
 }
 
+// The shift test's pick (games/zeus/limit_shift PickAsUnshifted): `cities` made-up cities, each asked with its own numbers
+// and then moved up as the shift test moves it, from the same random numbers. ours: that pick; otherwise the game's own,
+// which must be seen to differ. stale: asked with the number from before the move, as a field nobody moved would: seen too.
+Totals Shifted(unsigned seed, int cities, int shift, bool ours, bool stale = false)
+{
+    std::mt19937 rng(seed);
+    Totals t;
+    const DWORD count = kBuildingTable.count, size = kBuildingTable.size;
+    std::uint8_t *records = cs::At<std::uint8_t>(kBuildingTable);
+    const auto pick = reinterpret_cast<zeus::limit_shift::RandomBuildingFn>(kPick + cs::g_imageShift);
+    for (int c = 0; c < cities; ++c) {
+        const int highest = 1 + static_cast<int>(rng() % (count - 1));
+        City(rng, highest, false);
+        std::vector<Outcome> own;
+        std::vector<int> froms;
+        std::vector<std::uint8_t> states;
+        for (int i = 0; i < 100; ++i) {
+            Seed(rng);
+            froms.push_back(i % 4 == 0 ? 0 : static_cast<int>(rng() % static_cast<unsigned>(highest + 1)));
+            const std::uint8_t *s = cs::At<std::uint8_t>(kRandomState);
+            states.insert(states.end(), s, s + kRandomStateSize);
+            own.push_back(Pick(froms.back()));
+        }
+        std::memcpy(records + static_cast<DWORD>(shift) * size, records, count * size);
+        std::memset(records, 0, count * size);
+        for (int b = 1 + shift; b <= highest + shift; ++b) {
+            std::int16_t &previous = Of<std::int16_t>(b, kPreviousPart);
+            previous = static_cast<std::int16_t>(previous > 0 ? previous + shift : previous);
+        }
+        *cs::At<int>(kHighest) = highest + shift;
+        for (int i = 0; i < 100; ++i) {
+            const std::size_t n = static_cast<std::size_t>(i);
+            std::memcpy(cs::At<std::uint8_t>(kRandomState), states.data() + n * kRandomStateSize, kRandomStateSize);
+            Outcome r{};
+            r.building = froms[n] ? froms[n] + (stale ? 0 : shift) : 0;
+            r.x = r.y = -12345;
+            r.found = ours ? zeus::limit_shift::PickAsUnshifted(pick, shift, nullptr, nullptr, &r.building, &r.x, &r.y)
+                           : pick(nullptr, nullptr, &r.building, &r.x, &r.y);
+            std::memcpy(r.random, cs::At<std::uint8_t>(kRandomState), sizeof r.random);
+            Outcome want = own[n];
+            want.building += want.found ? shift : 0;
+            ++t.calls;
+            t.found += r.found != 0;
+            t.wrong += !(r == want);
+        }
+    }
+    return t;
+}
+
 std::vector<Outcome> g_plain; // the picks with the tables where the game has them
 
 } // namespace
@@ -237,6 +287,23 @@ void RandomBuilding(void (*check)(bool ok, const char *what), bool larger)
             }
             std::printf("  a full city of %d: %d never picked in 600000, the most often %d times\n", end, never, most);
             check(never == 0 && times[0] == 0, "a monster's random building, larger: every building can be picked");
+            const int up = zeus::limit_shift::Widest().buildings;
+            const Totals same = Shifted(23, 200, up, true), plain = Shifted(23, 200, up, false);
+            std::printf("  shifted by %d: %d picks, %d found a building, %d not the city's own; the game's own code: %d\n",
+                        up, same.calls, same.found, same.wrong, plain.wrong);
+            check(same.wrong == 0 && same.found > same.calls / 4,
+                  "a monster's random building, shifted: the building the city with its own numbers picks");
+            check(plain.wrong > plain.calls / 2, "a monster's random building, shifted: the game's own code picks others");
+            const Totals stale = Shifted(23, 200, up, true, true);
+            check(stale.wrong > 0, "a monster's random building, shifted: asked with a number from before the move: seen");
+            // The place read in the table's old room: the shift test hands on what the game said, so its comparison sees it.
+            const DWORD place = Code(0x532e94);
+            Code(0x532e94) = 0x92e67e + cs::g_imageShift;
+            FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
+            const Totals misread = Shifted(23, 20, up, true);
+            Code(0x532e94) = place;
+            FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
+            check(misread.wrong > 0, "a monster's random building, shifted: a place read from the wrong record is handed on");
             // The test sees a wrong place: the search's address back at the table's old one.
             Code(0x568734) = 0x92e698 + cs::g_imageShift;
             FlushInstructionCache(GetCurrentProcess(), nullptr, 0);

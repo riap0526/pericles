@@ -40,6 +40,7 @@ namespace core::relocate {
 Mode Requested(Mode unset) { return unset; }
 bool Larger(Mode) { return false; }
 bool Run(const Plan &, Mode, bool, bool) { return false; }
+void LogLimits(const Limits &, const Limits &, bool, const char *) {}
 } // namespace core::relocate
 namespace zeus::larger_tables {
 bool SitesMatch() { return false; }

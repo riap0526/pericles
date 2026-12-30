@@ -149,7 +149,7 @@ void Renumbering()
     Put16(Rec(kBuildingTable, 7) + 0x2c, 3);
     Put32(Rec(kBuildingTable, 7) + 0x5c, 20);
     Put16(Rec(kFigureTable, 7) + 0x7e, 2); // a small number, not a figure
-    Put16(Rec(kBuildingTable, 6) + 0xc2, 8);  // one of a building's four figures
+    Put16(Rec(kBuildingTable, 6) + 0xc2, 8);  // kind 36: not one of the kinds with four figures
     Put16(Rec(kBuildingTable, 7) + 0xbc, -1560); // what other kinds keep there
     Put16(At<unsigned char>(0xdb7b40 + 0x9c + 0x6), 9); // army 1's building
     Put32(At<unsigned char>(0xef5dd8 + 52 + 0x8), 9);  // god 1's temple
@@ -242,6 +242,25 @@ void Renumbering()
     Put16(Rec(kFigureTable, 22) + 0xe, 1);
     Put16(Rec(kFigureTable, 22) + 0xa, 0x4c); // +0x138 names a figure
     Put32(Rec(kFigureTable, 22) + 0x138, 7);
+    Put16(Rec(kFigureTable, 23) + 0xe, 1);
+    Put16(Rec(kFigureTable, 23) + 0xa, 0x43); // a god: +0x138 names its missile
+    Put32(Rec(kFigureTable, 23) + 0x138, 15);
+    Put16(Rec(kFigureTable, 25) + 0xe, 1);
+    Put16(Rec(kFigureTable, 25) + 0xa, 0x34); // the enemy's missile: +0x5a names the one that shot it
+    Put16(Rec(kFigureTable, 25) + 0x5a, 26);
+    Put16(Rec(kFigureTable, 26) + 0xe, 1);
+    Put16(Rec(kFigureTable, 26) + 0xa, 0x28); // a fighter: the two it fights with
+    Put16(Rec(kFigureTable, 26) + 0x8c, 24);
+    Put16(Rec(kFigureTable, 26) + 0x8e, 23);
+    Put16(Rec(kFigureTable, 27) + 0xe, 1);
+    Put16(Rec(kFigureTable, 27) + 0xa, 0x4c); // +0x164 names a figure
+    Put32(Rec(kFigureTable, 27) + 0x164, 28);
+    Put16(Rec(kFigureTable, 28) + 0xe, 1);
+    Put16(Rec(kFigureTable, 28) + 0xa, 0x4d); // +0x5c names a figure
+    Put16(Rec(kFigureTable, 28) + 0x5c, 27);
+    Put16(Rec(kFigureTable, 24) + 0xe, 1);
+    Put16(Rec(kFigureTable, 24) + 0xa, 0x45); // a kind not listed: stays
+    Put32(Rec(kFigureTable, 24) + 0x138, 15);
     Put16(Rec(kFigureTable, 11) + 0xe, 1);
     Put16(Rec(kFigureTable, 11) + 0xa, 0x25);
     Put16(Rec(kFigureTable, 11) + 0xb0, 7);
@@ -261,46 +280,106 @@ void Renumbering()
     // A message's +0x1e is one of the parameters the poster copies in whole (0x521b51), not a figure.
     Put16(At<unsigned char>(0xfd3838 + 60 + 0x1e), 2);
 
+    // The pieces of a sanctuary or a monument name another piece in three fields; the kinds beside them keep amounts.
+    const unsigned short pieces[] = {0x53, 0x54, 0x62, 0x63, 0x64, 0x67, 0x72, 0x73, 0x74, 0x75, 0x76};
+    const bool isPiece[] = {false, true, true, false, true, true, true, false, false, true, false};
+    for (int i = 0; i < 11; ++i) {
+        unsigned char *r = Rec(kBuildingTable, 30 + i);
+        r[0] = 1;
+        Put16(r + 0x10, static_cast<short>(pieces[i]));
+        Put32(r + 0xa4, 30);
+        Put32(r + 0xb0, 31);
+        Put16(r + 0xc4, static_cast<short>(30 + i));
+        Put16(r + 0xbe, 9); // how far it is, not a figure
+        Put32(r + 0x5c, 15);
+    }
+    unsigned char *flags = Rec(kBuildingTable, 41); // a piece whose +0xc4 holds flags: building 8 is not of its kind
+    flags[0] = 1;
+    Put16(flags + 0x10, 0x59);
+    Put16(flags + 0xc4, 8);
+    unsigned char *four = Rec(kBuildingTable, 42); // a kind with four figures
+    four[0] = 1;
+    Put16(four + 0x10, 61);
+    for (int i = 0; i < 4; ++i) {
+        Put16(four + 0xbc + 2 * i, static_cast<short>(23 + i));
+    }
+    unsigned char *other = Rec(kBuildingTable, 43); // its +0xc4 is the number of a piece, but of another kind
+    other[0] = 1;
+    Put16(other + 0x10, 0x59);
+    Put16(other + 0xc4, 31);
+    unsigned char *second = Rec(kBuildingTable, 44); // the other kind with four figures
+    second[0] = 1;
+    Put16(second + 0x10, 62);
+    for (int i = 0; i < 4; ++i) {
+        Put16(second + 0xbc + 2 * i, static_cast<short>(23 + i));
+    }
+    Put16(At<unsigned char>(0x9173f4 + 124 + 0x46), 5); // the building an invasion goes for
+
     const std::vector<unsigned char> before = State();
     const ls::Memory live{&LiveTable, &LiveData};
     ls::Shift s;
+    s.figures = 5000; // not the buildings' shift: a field listed as the other kind is seen
     ls::Renumber(live, s);
     bool moved = Rec(kBuildingTable, 5)[0] == 0 && Rec(kBuildingTable, 4005)[0] == 1 && Rec(kBuildingTable, 4009)[0] == 1 &&
-                 Short(Rec(kFigureTable, 7) + 0xe) == 0 && Short(Rec(kFigureTable, 4007) + 0xe) == 1 &&
+                 Short(Rec(kFigureTable, 7) + 0xe) == 0 && Short(Rec(kFigureTable, 5007) + 0xe) == 1 &&
                  Short(Rec(kRouteOwnerTable, 3)) == 0 && Rec(kRouteTable, 3)[0] == 0 && Rec(kRouteTable, 2003)[0] == 0x11;
-    g_check(moved, "shift: the records moved up (building 5 to 4,005, figure 7 to 4,007, route 3 to 2,003, its owner)");
-    const unsigned char *b = Rec(kBuildingTable, 4005), *f = Rec(kFigureTable, 4007), *g = Rec(kFigureTable, 4008);
-    const bool fields = Short(b + 0x2a) == 4007 && Short(b + 0x38) == 4009 &&
-                        static_cast<unsigned short>(Short(b + 0xb6)) == (0x8000 | 4007) && Long(b + 0x5c) == 8 && static_cast<unsigned short>(Short(Rec(kBuildingTable, 4010) + 0xb6)) == (0x8000 | 4007) && Short(Rec(kBuildingTable, 4010) + 0x2c) == 7 && Short(Rec(kBuildingTable, 4011) + 0x2c) == 4007 && Short(Rec(kBuildingTable, 4011) + 0xb6) == 7 && Short(Rec(kBuildingTable, 4011) + 0x30) == 4008 && Short(Rec(kBuildingTable, 4012) + 0x30) == 4009 && Long(Rec(kFigureTable, 4016) + 0x128) == 4007 && Long(Rec(kFigureTable, 4017) + 0x128) == 100 && Short(Rec(kFigureTable, 4018) + 0x178) == 4009 && Short(Rec(kFigureTable, 4011) + 0xb4) == 4009 && Short(Rec(kFigureTable, 4011) + 0xb8) == 4009 && Short(Rec(kFigureTable, 4019) + 0x5e) == 1 && Short(Rec(kFigureTable, 4020) + 0x5e) == 4009 && Short(Rec(kFigureTable, 4021) + 0xb0) == 4009 && Long(Rec(kBuildingTable, 4009) + 0x5c) == 4007 &&
+    g_check(moved, "shift: the records moved up (building 5 to 4,005, figure 7 to 5,007, route 3 to 2,003, its owner)");
+    g_check(Long(Rec(kFigureTable, 5023) + 0x138) == 5015 && Long(Rec(kFigureTable, 5024) + 0x138) == 15,
+            "shift: a god names its missile in +0x138; a kind not listed keeps its bytes");
+    g_check(Short(Rec(kFigureTable, 5025) + 0x5a) == 5026 && Short(Rec(kFigureTable, 5026) + 0x8c) == 5024 &&
+                Short(Rec(kFigureTable, 5026) + 0x8e) == 5023 && Long(Rec(kFigureTable, 5027) + 0x164) == 5028 &&
+                Short(Rec(kFigureTable, 5028) + 0x5c) == 5027,
+            "shift: a missile names the one that shot it, a fighter the two it fights with; +0x164 and +0x5c by kind");
+    bool named = true;
+    for (int i = 0; i < 11; ++i) {
+        const unsigned char *r = Rec(kBuildingTable, 4030 + i);
+        const int up = isPiece[i] ? 4000 : 0;
+        named = named && Long(r + 0xa4) == 30 + up && Long(r + 0xb0) == 31 + up && Short(r + 0xc4) == 30 + i + up &&
+                Long(r + 0x5c) == 15 + (isPiece[i] ? 5000 : 0) && Short(r + 0xbe) == 9;
+    }
+    g_check(named, "shift: a piece of a sanctuary or a monument names other pieces in three fields and its artisan in one; the "
+                   "kinds beside: amounts");
+    const unsigned char *n4 = Rec(kBuildingTable, 4042);
+    const unsigned char *m4 = Rec(kBuildingTable, 4044);
+    g_check(Short(m4 + 0xbc) == 5023 && Short(m4 + 0xbe) == 5024 && Short(m4 + 0xc0) == 5025 && Short(m4 + 0xc2) == 5026 &&
+                Short(Rec(kBuildingTable, 4043) + 0xc4) == 31,
+            "shift: the second kind with four figures; a piece's third word that is the number of another kind of piece stays");
+    g_check(Short(Rec(kBuildingTable, 4041) + 0xc4) == 8 && Short(n4 + 0xbc) == 5023 && Short(n4 + 0xbe) == 5024 &&
+                Short(n4 + 0xc0) == 5025 && Short(n4 + 0xc2) == 5026 &&
+                Short(At<unsigned char>(0x9173f4 + 124 + 0x46)) == 4005,
+            "shift: flags in a piece's third word stay; a building's four figures; the building an invasion goes for");
+    const unsigned char *b = Rec(kBuildingTable, 4005), *f = Rec(kFigureTable, 5007), *g = Rec(kFigureTable, 5008);
+    const bool fields = Short(b + 0x2a) == 5007 && Short(b + 0x38) == 4009 &&
+                        static_cast<unsigned short>(Short(b + 0xb6)) == (0x8000 | 5007) && Long(b + 0x5c) == 8 && static_cast<unsigned short>(Short(Rec(kBuildingTable, 4010) + 0xb6)) == (0x8000 | 5007) && Short(Rec(kBuildingTable, 4010) + 0x2c) == 7 && Short(Rec(kBuildingTable, 4011) + 0x2c) == 5007 && Short(Rec(kBuildingTable, 4011) + 0xb6) == 7 && Short(Rec(kBuildingTable, 4011) + 0x30) == 5008 && Short(Rec(kBuildingTable, 4012) + 0x30) == 4009 && Long(Rec(kFigureTable, 5016) + 0x128) == 5007 && Long(Rec(kFigureTable, 5017) + 0x128) == 100 && Short(Rec(kFigureTable, 5018) + 0x178) == 4009 && Short(Rec(kFigureTable, 5011) + 0xb4) == 4009 && Short(Rec(kFigureTable, 5011) + 0xb8) == 4009 && Short(Rec(kFigureTable, 5019) + 0x5e) == 1 && Short(Rec(kFigureTable, 5020) + 0x5e) == 4009 && Short(Rec(kFigureTable, 5021) + 0xb0) == 4009 && Long(Rec(kBuildingTable, 4009) + 0x5c) == 5007 &&
                         Short(f + 0x5c) == 4005 && Short(f + 0x5a) == 4005 && Short(f + 0x3a) == 2003 && Short(f + 0x82) == -1 &&
-                        Short(g + 0x5c) == 100 && Short(Rec(kRouteOwnerTable, 2003)) == 4007 &&
+                        Short(g + 0x5c) == 100 && Short(Rec(kRouteOwnerTable, 2003)) == 5007 &&
                         Short(Rec(kBuildingListTable, 0)) == 4005 && Short(Rec(kBuildingListTable, 1)) == 4009 &&
-                        Short(At<unsigned char>(0xd26e98)) == 4005 && Short(At<unsigned char>(0xd0d878 + 2)) == 4008 &&
-                        Long(At<unsigned char>(0xdbb84c)) == 4012 &&
-                        Short(At<unsigned char>(0xdb7b40 + 0x9c + 0x8)) == 4007 &&
+                        Short(At<unsigned char>(0xd26e98)) == 4005 && Short(At<unsigned char>(0xd0d878 + 2)) == 5008 &&
+                        Long(At<unsigned char>(0xdbb84c)) == 5012 &&
+                        Short(At<unsigned char>(0xdb7b40 + 0x9c + 0x8)) == 5007 &&
                         Long(At<unsigned char>(0x91ebf8)) == 4009 && Long(At<unsigned char>(0x91ebf4)) == 4000 &&
                         Short(At<unsigned char>(0x9173f4 + 124 + 2)) == 0x813 &&
                         Short(At<unsigned char>(0xfd3838 + 60 + 0x1e)) == 2 &&
                         Short(Rec(kBuildingTable, 4006) + 0xb6) == 150 &&
                         Short(Rec(kBuildingTable, 4007) + 0x2c) == 3 && Long(Rec(kBuildingTable, 4007) + 0x5c) == 20 &&
-                        Short(f + 0x7e) == 2 && Long(f + 0x164) == 8 && Long(Rec(kFigureTable, 4012) + 0x164) == 4008 && Short(f + 0x178) == 9 && Short(Rec(kFigureTable, 4013) + 0x178) == 4009 &&
-                        Short(Rec(kFigureTable, 4014) + 0x178) == 1 && Short(Rec(kFigureTable, 4015) + 0x5a) == 4008 &&
-                        Long(Rec(kFigureTable, 4009) + 0x164) == 49 &&Short(Rec(kBuildingTable, 4006) + 0xc2) == 4008 &&
+                        Short(f + 0x7e) == 2 && Long(f + 0x164) == 8 && Long(Rec(kFigureTable, 5012) + 0x164) == 5008 && Short(f + 0x178) == 9 && Short(Rec(kFigureTable, 5013) + 0x178) == 4009 &&
+                        Short(Rec(kFigureTable, 5014) + 0x178) == 1 && Short(Rec(kFigureTable, 5015) + 0x5a) == 5008 &&
+                        Long(Rec(kFigureTable, 5009) + 0x164) == 49 &&Short(Rec(kBuildingTable, 4006) + 0xc2) == 8 &&
                         Short(Rec(kBuildingTable, 4007) + 0xbc) == -1560 &&
                         Short(At<unsigned char>(0xdb7b40 + 0x9c + 0x6)) == 4009 &&
                         Short(At<unsigned char>(0xdb7b40 + 0x9c + 0x3e)) == 4007 &&
-                        Short(Rec(kBuildingTable, 4008) + 0x5a) == 4007 && Short(Rec(kBuildingTable, 4008) + 0x5c) == 4008 &&
-                        Short(Rec(kBuildingTable, 4008) + 0x5e) == 4009 &&
-                        Long(Rec(kFigureTable, 4010) + 0x138) == 4009 && Long(Rec(kFigureTable, 4022) + 0x138) == 4007 && Short(Rec(kFigureTable, 4010) + 0xb0) == 7 &&
-                        Short(Rec(kFigureTable, 4011) + 0xb0) == 4007 &&
+                        Short(Rec(kBuildingTable, 4008) + 0x5a) == 5007 && Short(Rec(kBuildingTable, 4008) + 0x5c) == 5008 &&
+                        Short(Rec(kBuildingTable, 4008) + 0x5e) == 5009 &&
+                        Long(Rec(kFigureTable, 5010) + 0x138) == 4009 && Long(Rec(kFigureTable, 5022) + 0x138) == 5007 && Short(Rec(kFigureTable, 5010) + 0xb0) == 7 &&
+                        Short(Rec(kFigureTable, 5011) + 0xb0) == 4007 &&
                         Long(At<unsigned char>(0xef5dd8 + 52 + 0x8)) == 4009 &&
-                        Long(At<unsigned char>(0xef5dd8 + 52 + 0x18)) == 4008 &&
-                        Long(At<unsigned char>(0xf0e4e8 + 28 + 0x0)) == 4008 &&
+                        Long(At<unsigned char>(0xef5dd8 + 52 + 0x18)) == 5008 &&
+                        Long(At<unsigned char>(0xf0e4e8 + 28 + 0x0)) == 5008 &&
                         Long(At<unsigned char>(0xf0e4e8 + 28 + 0x4)) == 4009 &&
                         Long(At<unsigned char>(0xf0e4e8 + 28 + 0x8)) == 1 &&
-                        Long(At<unsigned char>(0xfe43f0 + 32 + 0x4)) == 4007 &&
+                        Long(At<unsigned char>(0xfe43f0 + 32 + 0x4)) == 5007 &&
                         Long(At<unsigned char>(0xfe43f0 + 32 + 0x8)) == -1 &&
-                        Long(At<unsigned char>(0xfe43f0 + 32 + 0x1c)) == 4008;
+                        Long(At<unsigned char>(0xfe43f0 + 32 + 0x1c)) == 5008;
     g_check(fields, "shift: each kind of field (16, 32 and 15 bits, by kind, in a table, in .data, the army) renumbered; "
                     "-1, an amount, the loop's end 4,000, save block 13's kind, a message's parameter, the amounts some kinds keep in +0x2c, +0x5c and +0xb6, figure +0x7e and a constant in +0x164 kept; the gods', the "
                     "heroes' and the monsters' numbers renumbered");

@@ -25,6 +25,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 
 - **The original game can't open saves made with this version unless you export them.** Every save is now in Pericles's own format (`.svx`). Your original saves still open in Pericles.
 - **Autosave speed.** An autosave takes less than a tenth of a second instead of a third to half a second, so the game no longer stops for a moment.
+- **The game starts faster.** On our test computer, the window now appears after about 1 second instead of about 10.
 - **The white strip under the top bar is removed by default.** The city and maps start right below the bar. You can bring the strip back in Options > General > Interface.
 - **The side panel's title is now white when you can click it.** It turns yellow when you point at it. Before, it was dark until you pointed at it.
 

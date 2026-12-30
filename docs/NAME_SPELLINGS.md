@@ -4,7 +4,7 @@ This page is for people who make a [language pack](LANGUAGE_PACKS.md). Some of t
 
 In the original game, these names are stored in each adventure separately, and some of the spellings may be typos. The names on each line of the two lists below seem to belong to the same place or the same person, and no adventure uses two of them. But this is only a guess from the names, so please decide for yourself. The adventures that use each spelling are in parentheses.
 
-Pericles doesn't correct these names. When you play in English, you see them as the original game spells them. That is why they are not in the [list of corrections](ORIGINAL_TEXT_FIXES.md).
+Pericles doesn't correct these names at the moment. When you play in English, you see them as the original game spells them. That is why they are not in the [list of corrections](ORIGINAL_TEXT_FIXES.md).
 
 In `names.txt`, each spelling has its own line. If you think that some of them are the same name, give their lines the same translation. If you leave a line empty, the game shows the English name with that spelling. If you want to keep the English name but always show the same spelling, write the one you prefer after the `=` in each of these lines.
 

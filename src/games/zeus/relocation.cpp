@@ -17,6 +17,7 @@
 #include "games/zeus/relocation.h"
 
 #include "games/zeus/larger_tables.h"
+#include "games/zeus/limit_tables.h"
 #include "games/zeus/save_svx.h"
 #include "games/zeus/zeus.h"
 
@@ -142,7 +143,10 @@ const core::relocate::Plan &Plan()
 
 } // namespace zeus::relocation
 
-extern "C" void zeus_before_hooks(int at_exe_entry)
+namespace {
+
+// Moves the tables and attaches what goes with them. Whether the tables have more records now is LimitTable's to say.
+void MoveTables(int at_exe_entry)
 {
     const core::relocate::Mode mode = core::relocate::Requested(core::relocate::Mode::kEnlarged);
     const bool larger = core::relocate::Larger(mode);
@@ -161,4 +165,16 @@ extern "C" void zeus_before_hooks(int at_exe_entry)
     }
     // The game's own counts: saves in our format all the same; one of a larger city is not read.
     zeus::save_svx::Attach(false, true);
+}
+
+} // namespace
+
+extern "C" void zeus_before_hooks(int at_exe_entry)
+{
+    MoveTables(at_exe_entry);
+    const auto now = [](const core::site::LimitTable &t) { return static_cast<int>(t.Count()); };
+    const auto own = [](const core::site::LimitTable &t) { return static_cast<int>(t.count); };
+    core::relocate::LogLimits({now(zeus::kBuildingTable), now(zeus::kFigureTable), now(zeus::kRouteTable)},
+                              {own(zeus::kBuildingTable), own(zeus::kFigureTable), own(zeus::kRouteTable)},
+                              core::exe::Tested());
 }

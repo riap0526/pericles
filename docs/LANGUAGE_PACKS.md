@@ -19,7 +19,7 @@ The text in the game comes from several files. This table shows where to find th
 
 The files in the last column go in your language's folder, for example `languages\nl` next to `Zeus.exe`. **Pericles makes the files in the `check` folder for you**, when your pack has the line `check = on` (see [Your first line](#your-first-line)). It takes the English from your own copy of the game, so you don't need another program to open the game's files. Only the text of a custom adventure has to be read in the game's own folder. Don't change the file there.
 
-Pericles's own text is about 460 short lines. The game's own text is much more, about 13,900 lines.
+Pericles's own text is about 470 short lines. The game's own text is much more: about 13,600 lines in `text.txt`, `mm.txt` and `eventmsg.txt`.
 
 A pack can only contain text and fonts for now. It can't change the speech or the videos. If you also own the game in another language, we plan to let you use the speech and the videos from your own copy in the next version of Pericles. They belong to the game's publisher, so please don't put them in a pack.
 
@@ -40,7 +40,7 @@ This table shows the languages whose letters the game can display, so that you c
 | Afrikaans, Albanian, Basque, Catalan, Danish, Dutch, Estonian, Faroese, Filipino, Finnish, French, Galician, German, Icelandic, Indonesian, Irish, Italian, Luxembourgish, Malay, Norwegian, Portuguese, Scottish Gaelic, Spanish, Swahili, Swedish | Yes. With Pericles, the game's own fonts show all the letters and quotation marks that these languages use. |
 | Chinese, Simplified and Traditional | Yes, but the pack needs its own fonts. See [Fonts for Chinese, Japanese and Korean](#fonts-for-chinese-japanese-and-korean). |
 | Japanese, Korean | Probably. It works in the same way as for Chinese, also with fonts in the pack, but we haven't tried it in the game yet. Korean words can be split at the end of a line. |
-| Czech, Greek, Hungarian, Polish, Romanian, Russian, Turkish, Vietnamese, Welsh and others with letters that are not in the list below | Not yet. Adding a font to the pack doesn't help: Pericles only accepts fonts for Chinese, Japanese and Korean. |
+| Czech, Greek, Hungarian, Polish, Romanian, Russian, Turkish, Vietnamese, Welsh and others with letters that are not in the list below | Not yet. Adding a font to the pack doesn't help: at the moment, Pericles only accepts fonts for Chinese, Japanese and Korean. |
 
 If your language isn't mentioned here, compare its alphabet with this list. The game's fonts can show the letters A to Z, and these letters and their capitals (there is no capital ß):
 
@@ -88,7 +88,7 @@ Start with a pack that has a single word in it: the name of the first tab in the
 4. Start the game, open the Options window and choose your language at the top of General. If the game was already running when you made the pack, restart it first: it only looks for new packs when it starts. If the setting is on *Auto* and the folder's name matches the language of your Windows, Pericles already uses the pack. If there is no folder for Chinese (Hong Kong) or Chinese (Macao), *Auto* uses `zh-TW` for them, and `zh-CN` for Chinese (Singapore).
 5. Close the window and open it again. The first tab now has your word on it.
 
-If the language is not in the list, look for `check\report.txt` in the pack's folder, or in `Documents\My Games\Pericles\language_check` if there is no `check` folder. It says what is wrong with the pack.
+If the language is not in the list, look for `check\report.txt` in the pack's folder. If there is no `check` folder, look for `report.txt` in `Documents\My Games\Pericles\language_check\nl` (with the name of your language's folder instead of `nl`). It says what is wrong with the pack.
 
 ## Going on from there
 
@@ -99,7 +99,7 @@ Because of the line `check = on`, Pericles checks the pack each time it loads it
 - `text.txt`, `mm.txt` and `eventmsg.txt` have the game's own text in the same form.
 - The folder `share` has `text.txt`, `mm.txt` and `eventmsg.txt` too, without the English. You need them when you [share the pack](#before-you-share-it).
 
-If the game is in a folder that programs can't write to, such as Program Files, Pericles puts these files in `Documents\My Games\Pericles\language_check`.
+If the game is in a folder that programs can't write to, such as Program Files, Pericles puts these files in `Documents\My Games\Pericles\language_check\nl` instead (with the name of your language's folder instead of `nl`).
 
 **Before you put a file from the `check` folder in place of one that you have worked on**, make sure that nothing gets lost:
 
@@ -187,7 +187,7 @@ For the first three files in this table, you don't have to look up the names of 
 | `names.txt` | our [`names.txt`](names.txt) | `city.`, `leader.` or `adventure.`, and then a code that we have filled in for you |
 | `adventures\<name>.txt` | `Adventures\<name>\<name>.txt` | the name in front of the `=`, such as `Adventure_Title` |
 
-Each text goes on one line, however long it is. 
+Each text goes on one line, however long it is.
 
 For custom adventures, make a folder called `adventures` in your language's folder. In its files, write `-` after the name of a line. For example, `Adventures\The Odyssey\The Odyssey.txt` has the line `Adventure_Title="The Odyssey"`. Your `adventures\The Odyssey.txt` then needs this line, without quotation marks:
 
@@ -208,7 +208,7 @@ For example, this line in `text.txt` translates `File`, the first menu at the to
 Some things to know when you translate these texts:
 
 - **`%d`, `%s` and `#`** in a text are places where the game puts a number or a word. (Only a `#` at the start of a line makes a note.) Your line needs the same ones as the English, in the same order.
-- **Words in square brackets**, such as `[city_name]`, are filled in by the game too. You can move them, or leave one out. Don't add one that the English line doesn't have: the whole text then stays in English.
+- **Words in square brackets**, such as `[city_name]`, are filled in by the game too. You can move them, but don't add one that the English line doesn't have. Only in `eventmsg.txt` can you leave one out. In the other files, your line needs all of them. If this isn't right, the whole text stays in English.
 - **`@P` and `@L`** start a new paragraph and a new line. **`@` with a number**, such as `@63`, makes a link to another page of the help. Your line needs every link that the English has, with the same number.
 - **Names** of cities, leaders and adventures are only translated on the screen. Saved games and file names keep the English names, so you can switch to another language and still load your saves.
 - **The names in the game's list of player names can be translated too.** They are texts 1 to 20 and 22 to 41 of group 197 in `text.txt`. When a player chooses one, the game shows its translation, but the folder with the saved games keeps the English name. Give each name a different translation: if two names have the same one, the game shows the English name after a player chooses either of them.
@@ -222,7 +222,9 @@ Texts that you haven't translated yet stay in English. So does a text when Peric
 text.txt, line 173, 5.150: Its values (%d, %s, #) are not the English text's in the same order.
 ```
 
-For the texts without a translation, it only gives the numbers, for example `21.0 to 21.36`.
+For the texts without a translation, it only gives the numbers, for example `text.txt: 21.0 to 21.36 (37 texts)`.
+
+The report doesn't check `names.txt` and the files of custom adventures. Look at those in the game. If a name or a text stays in English although you have translated it, open `ddraw_proxy.log` (in the game's folder, or in `Documents\My Games\Pericles` if the game is in a folder that programs can't write to) in Notepad, press Ctrl+F and search for `language:`. It says which line isn't used, and why.
 
 ### Mistakes in the English
 

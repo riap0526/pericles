@@ -15,7 +15,8 @@
 // at) stays. Done twice it gives back what was there. At every recorded tick's start and end the trace hashes a copy:
 // the exe's .data and the larger tables copied, then renumbered back (core/diag/trace View). A shifted run is then
 // compared with a run of the same build and save without the shift: any field that holds a number and is missing from
-// the list below (or one listed that holds something else) makes the two differ.
+// the list below (or one listed that holds something else) makes the two differ, as soon as the game reads it or the two
+// runs hold different numbers there. A field that keeps the same old number in both and is never read again does not.
 //
 // IMPRESSIONS_LIMIT_SHIFT=loaded: the same, for a city read from a larger city's save that a shifted run wrote (it is
 // shifted already): nothing is renumbered, only the figures' free ring, which the game rebuilt from the low numbers
@@ -23,7 +24,10 @@
 // a run that continued from the game's own save of the unshifted city at the same tick.
 //
 // What it cannot prove: the figure numbers past 1,999 as the larger tables hand them out (not used here), and anything
-// that depends on a number in another way than its order (for example a number divided by the highest number in use).
+// that depends on a number in another way than its order. The one such place known, a monster's random building (a random
+// number divided by the highest number in use), picks here what the city with its own numbers would pick
+// (PickAsUnshifted): in a renumbered city it would nearly always find the first building, the numbers below being empty.
+// That the game's own code picks rightly past the original's counts is therefore shown by an offline test, not by a run.
 #pragma once
 
 #include "core/diag/trace.h"
@@ -49,7 +53,7 @@ Shift Widest();
 bool On();
 
 // From the frame hook, before the first recorded tick's Entry (and harmlessly before every later one): renumbers the city
-// once and installs the two hooks. False: it could not (logged); the run is not a shift test then and the trace must stop.
+// once and installs its hooks. False: it could not (logged); the run is not a shift test then and the trace must stop.
 bool BeforeEntry();
 
 // The copy the trace hashes (nullptr when the shift test is off).
@@ -79,6 +83,13 @@ inline int Swap(int v, int count, int shift)
     }
     return v;
 }
+
+// The game's random building of a monster (0x532d80): __thiscall (ecx = the monsters), 3 arguments (the building, in and
+// out; its x and y, out), ret 0xc; returns al.
+using RandomBuildingFn = char(__fastcall *)(void *monsters, void *edx, int *building, int *x, int *y);
+// The building `pick` (the game's own code) would pick in the city before its buildings were renumbered by `shift`, as a
+// shifted number; the random numbers are stepped once, by `pick` itself.
+char PickAsUnshifted(RandomBuildingFn pick, int shift, void *monsters, void *edx, int *building, int *x, int *y);
 
 // The offline tests: the two hooks' code, where each goes on, and the values they use.
 extern "C" void zeus_shift_building_first(void);

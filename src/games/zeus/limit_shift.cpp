@@ -51,12 +51,16 @@ constexpr DWORD kDataLow = 0x5e8000, kDataSize = 0x1025608;
 const Site kBuildingFirst{"building_create: the first number tried", 0x493f4a,
                           {0xbd, 0x01, 0x00, 0x00, 0x00, 0x89, 0x6c, 0x24}};
 constexpr DWORD kBuildingBack = 0x493f58;
-// A monster's random building: __thiscall (ecx = the monsters), 3 arguments (the building, in and out; its x and y,
-// out), ret 0xc; returns al. It picks rand % the highest building number in use + 1, so in a renumbered city it
-// picks another building than the city would. Counted, and logged, to show whether a run reaches it.
+// A monster's random building (RandomBuildingFn). It starts at the building it has now + rand % the highest building
+// number in use + 1 and takes the first one from there up, so a renumbered city would pick others: PickAsUnshifted.
+// Counted, and logged, to show whether a run reaches it.
 const Site kRandomBuilding{"a monster's random building", 0x532d80, {0xa1, 0x24, 0x36, 0xf1, 0x00, 0x8b, 0x0d, 0xd4}};
-using RandomBuilding_fn = char(__fastcall *)(void *, void *, int *, int *, int *);
-RandomBuilding_fn o_RandomBuilding = nullptr;
+RandomBuildingFn o_RandomBuilding = nullptr;
+// What it reads and calls: the highest building number in use, the random number just drawn (15 bits), and the search
+// from a number up: __cdecl (the first number, where the one found goes, a kind, what to ask of a building; 5: in use and
+// the main part of its building), returns al.
+constexpr DWORD kHighestBuilding = 0x91ebf8, kRandom15 = 0xf137d0, kBuildingFrom = 0x568700;
+constexpr DWORD kBuildingX = 0x26, kBuildingY = 0x28;
 int g_randomBuildingCalls = 0;
 constexpr int kRandomBuildingLogged = 20;
 const Site kRouteFirst{"route search: the first number tried", 0x4cc6a7, {0xb8, 0x01, 0x00, 0x00, 0x00, 0x89, 0x07, 0x8b}};
@@ -77,8 +81,6 @@ struct Field {
 const Field kBuildingFields[] = {
     {0x2a, Width::k16, Of::kFigure}, {0x2e, Width::k16, Of::kFigure},
     {0xb8, Width::k16, Of::kFigure},
-    {0xbc, Width::k16, Of::kFigure}, {0xbe, Width::k16, Of::kFigure}, // up to four figures of the building (the
-    {0xc0, Width::k16, Of::kFigure}, {0xc2, Width::k16, Of::kFigure}, // figure's +0x5a names it); other kinds: < 0
     {0x7c, Width::k32, Of::kFigure},
     {0x38, Width::k16, Of::kBuilding}, {0x3a, Width::k16, Of::kBuilding},
 };
@@ -93,7 +95,6 @@ struct ByKind {
 };
 const ByKind kBuildingByKind[] = {
     {{0x2c, Width::k16, Of::kFigure}, {37, 68, 69, 70, 71, 72, 73, 212}}, // they point back; houses keep 1 to 5
-    {{0x5c, Width::k32, Of::kFigure}, {93}},  // a figure of kind 0x3a (0x542099, 0x541610); others: goods
     {{0xb6, Width::k15, Of::kFigure}, {44, 58, 69, 132, 136}}, // a worker (0x4ab080, 0x4ab6f0 write 58 and 132);
                                                               // others (35, 36, 217): about 100 to 160
     {{0x56, Width::k16, Of::kFigure}, {133}}, // kind 133: six carriers (0x4cf270); others: goods
@@ -102,10 +103,28 @@ const ByKind kBuildingByKind[] = {
     {{0x5c, Width::k16, Of::kFigure}, {133}},
     {{0x5e, Width::k16, Of::kFigure}, {133}},
     {{0x60, Width::k16, Of::kFigure}, {133}},
+    {{0xbc, Width::k16, Of::kFigure}, {61, 62}}, // up to four figures, which name the building back in +0x5a; others:
+    {{0xbe, Width::k16, Of::kFigure}, {61, 62}}, // below 0, and in a piece of a monument how far it is (0x540e16)
+    {{0xc0, Width::k16, Of::kFigure}, {61, 62}},
+    {{0xc2, Width::k16, Of::kFigure}, {61, 62}},
 };
+// A piece of a sanctuary or a monument: for each of three materials (goods 0xb, 0x10, 0x11) the piece that has this one's
+// share reserved (0x542900 writes it, 0x542895 looks the piece up), and the artisan at work on it (a figure of kind 0x3a:
+// 0x542099, 0x541610). Other kinds keep amounts there.
+const Field kPieceFields[] = {
+    {0xa4, Width::k32, Of::kBuilding}, {0xb0, Width::k32, Of::kBuilding}, {0x5c, Width::k32, Of::kFigure}};
+// The third material's (0x5427b7) shares its word with flags every building has (0x4c91c6 and others): a number only
+// when it names a piece of the same kind, which is what the game compares first.
+constexpr DWORD kPieceThird = 0xc4;
+// The kinds made of pieces, as 0x53c2c0 tells them.
+bool IsPiece(unsigned short kind)
+{
+    return (kind >= 0x54 && kind <= 0x62) || kind == 0x75 || (kind >= 0x64 && kind <= 0x72);
+}
 const Field kFigureFields[] = {
     {0x08, Width::k16, Of::kFigure}, {0x68, Width::k16, Of::kFigure},
     {0x82, Width::k16, Of::kFigure}, {0x84, Width::k16, Of::kFigure}, {0x90, Width::k16, Of::kFigure},
+    {0x8c, Width::k16, Of::kFigure}, {0x8e, Width::k16, Of::kFigure}, // the two it fights with (0x4d4960 frees them)
     {0x3a, Width::k16, Of::kRoute},
 };
 // Figure +0x5e is a building, except in a monster (kind 0x44) whose kind of monster (the dword at +0 of its record
@@ -118,20 +137,28 @@ const int kMonsterWithPoint[] = {1, 10};
 // Building +0x30 is a figure, except in kind 82, where it is another building (of kind 146, which names it back).
 constexpr DWORD kBuildingThird = 0x30;
 constexpr unsigned short kBuildingThirdIsBuilding = 82;
-// Figure +0x5a is the building the figure belongs to, except in kind 0x2d, where it is the figure it goes after.
+// Figure +0x5a is the building the figure belongs to, except in the two kinds of missile (0x2d, 0x34), where it is the
+// figure that shot it (0x4d9dbb writes it).
 constexpr DWORD kFigureHome = 0x5a;
-constexpr unsigned short kFigureHomeIsFigure = 0x2d;
+bool HomeIsFigure(unsigned short kind)
+{
+    return kind == 0x2d || kind == 0x34;
+}
 // Kind 6 keeps a building's number in +0x178 only when the byte at +0x16c is 0xb, 0xc (0x450262) or 0x11; with 0x12
 // it is a flag (0 or 1), with 0xd and 0x13 it is 0.
 constexpr DWORD kFigureEventBuilding = 0x178, kFigureEventKind = 0x16c;
 constexpr unsigned short kFigureEventFigure = 6;
 const unsigned char kFigureEventWithBuilding[] = {0xb, 0xc, 0x11};
 const ByKind kFigureByKind[] = {
+    {{0x5c, Width::k16, Of::kFigure}, {0x4d}},       // a figure of kind 0x4c, which names it back
     {{0x5c, Width::k16, Of::kBuilding}, {0x1, 0x3}}, // others: an amount (0x3e), a value that changes every tick
                                                       // (0x33) or one of a few constants (0x3b)
-    {{0x138, Width::k32, Of::kFigure}, {0x31, 0x32, 0x4c}}, // 0x4c: written at 0x4e9abb and 0x4e9b35
+    // 0x4c: written at 0x4e9abb and 0x4e9b35; 0x43, a god: the missile (kind 0x2d) just made, written at 0x4eab88 and
+    // looked up at 0x4eee01, where its +0x5a must name the god
+    {{0x138, Width::k32, Of::kFigure}, {0x31, 0x32, 0x43, 0x4c}},
     {{0x138, Width::k32, Of::kBuilding}, {0x33}},
-    {{0x164, Width::k32, Of::kFigure}, {0x1e, 0x1f}},       // others: a constant (17, 11, 10, 49)
+    {{0x164, Width::k32, Of::kFigure}, {0x1e, 0x1f, 0x4c}}, // 0x4c: written at 0x4f7cbe; others: a constant (17, 11,
+                                                            // 10, 49)
     {{0xb0, Width::k16, Of::kBuilding}, {0x25}},
     {{0xb4, Width::k16, Of::kBuilding}, {0x25}}, // another building of the same figure (kind 58 seen)
     {{0xb8, Width::k16, Of::kBuilding}, {0x25}}, // a third (a city read back from a larger save: 1139, shifted 5139)
@@ -173,6 +200,7 @@ const Fixed kFixed[] = {
     {0x8fbac0, 572, 22, 0x14, Width::k16, Of::kFigure},  // 0x4da6f1, 0x4da708 clear the one that is gone;
     {0x8fbac0, 572, 22, 0x16, Width::k16, Of::kFigure},  // 0x5ba2ec writes a new one)
     {0xdb7b40, 0x9c, 100, 0x3e, Width::k16, Of::kBuilding}, // the building it is sent to (0x5027c8)
+    {0x9173f4, 124, 150, 0x46, Width::k16, Of::kBuilding},  // the same in the invasion's event (0x50027b copies it)
     {0xf0e4e8, 28, 8, 0x0, Width::k32, Of::kFigure},     // the heroes: each one's figure
     {0xf0e4e8, 28, 8, 0x4, Width::k32, Of::kBuilding},   // and hall
     {0xfe43f0, 32, 18, 0x4, Width::k32, Of::kFigure},    // the monsters: each kind's figure
@@ -428,7 +456,7 @@ namespace {
 
 char __fastcall RandomBuilding_detour(void *monsters, void *edx, int *building, int *x, int *y)
 {
-    const char picked = o_RandomBuilding(monsters, edx, building, x, y);
+    const char picked = PickAsUnshifted(o_RandomBuilding, g_shift.buildings, monsters, edx, building, x, y);
     ++g_randomBuildingCalls;
     if (g_randomBuildingCalls <= kRandomBuildingLogged) {
         core_log("limit shift: a monster's random building (0x532d80) reached, time %d; it picked %d%s",
@@ -456,8 +484,9 @@ bool InstallHooks()
     if (Matches(kRandomBuilding) &&
         core_hook_install(kRandomBuilding.name, reinterpret_cast<void *>(kRandomBuilding.address + g_imageShift),
                           reinterpret_cast<void *>(&RandomBuilding_detour), &original)) {
-        o_RandomBuilding = reinterpret_cast<RandomBuilding_fn>(original);
-        core_log("limit shift: a monster's random building (0x532d80) is counted");
+        o_RandomBuilding = reinterpret_cast<RandomBuildingFn>(original);
+        core_log("limit shift: a monster's random building (0x532d80) is counted%s",
+                 g_shift.buildings ? " and picked as with the city's own numbers" : "");
     }
     else {
         core_log("limit shift: a monster's random building (0x532d80) is not counted (its place does not match)");
@@ -559,6 +588,18 @@ void Renumber(const Memory &m, const Shift &s)
                 Value(r + f.field.offset, f.field.width, f.field.of, s);
             }
         }
+        if (IsPiece(kind)) {
+            for (const Field &f : kPieceFields) {
+                Value(r + f.offset, f.width, f.of, s);
+            }
+            short third;
+            std::memcpy(&third, r + kPieceThird, 2);
+            const int named = Swap(third, static_cast<int>(kBuildingTable.count), s.buildings);
+            if (named > 0 && static_cast<DWORD>(named) < n &&
+                std::memcmp(b + static_cast<DWORD>(named) * kBuildingTable.size + kBuildingKind, &kind, 2) == 0) {
+                Value(r + kPieceThird, Width::k16, Of::kBuilding, s);
+            }
+        }
     }
     unsigned char *fig = m.table(kFigureTable);
     for (DWORD i = 0, n = kFigureTable.Count(); i < n; ++i) {
@@ -578,7 +619,7 @@ void Renumber(const Memory &m, const Shift &s)
         if (!point) {
             Value(r + kFigureTarget, Width::k16, Of::kBuilding, s);
         }
-        Value(r + kFigureHome, Width::k16, kind == kFigureHomeIsFigure ? Of::kFigure : Of::kBuilding, s);
+        Value(r + kFigureHome, Width::k16, HomeIsFigure(kind) ? Of::kFigure : Of::kBuilding, s);
         for (unsigned char e : kFigureEventWithBuilding) {
             if (kind == kFigureEventFigure && r[kFigureEventKind] == e) {
                 Value(r + kFigureEventBuilding, Width::k16, Of::kBuilding, s);
@@ -608,6 +649,46 @@ void Renumber(const Memory &m, const Shift &s)
             Value(m.data(kArmy + i * kArmySize + o), Width::k16, Of::kFigure, s);
         }
     }
+}
+
+char PickAsUnshifted(RandomBuildingFn pick, int shift, void *monsters, void *edx, int *building, int *x, int *y)
+{
+    const int from = *building, oldX = *x, oldY = *y;
+    const char picked = pick(monsters, edx, building, x, y);
+    const int highest = *At<int>(kHighestBuilding) - shift; // the city's own highest number
+    if (shift == 0 || highest <= 0) {
+        return picked;
+    }
+    // The game's own pick is not used, but the place it read with it must be that building's: when it is not, the game's
+    // code read the wrong record, and its answer goes on as it is, for the comparison to find.
+    if (picked && *building > 0 && static_cast<DWORD>(*building) < kBuildingTable.Count()) {
+        const unsigned char *own = LiveTable(kBuildingTable) + static_cast<DWORD>(*building) * kBuildingTable.size;
+        short place[2];
+        std::memcpy(&place[0], own + kBuildingX, 2);
+        std::memcpy(&place[1], own + kBuildingY, 2);
+        if (place[0] != *x || place[1] != *y) {
+            core_log("limit shift: the game's own random building %d came with the place %d, %d, not its %d, %d", *building,
+                     *x, *y, place[0], place[1]);
+            return picked;
+        }
+    }
+    using FromFn = char(__cdecl *)(int first, int *found, int kind, int ask);
+    const int first = (from == 0 ? shift : from) + *At<int>(kRandom15) % highest + 1;
+    int found = 0;
+    *building = 0;
+    *x = oldX;
+    *y = oldY;
+    if (!reinterpret_cast<FromFn>(kBuildingFrom + g_imageShift)(first, &found, 0, 5)) {
+        return 0;
+    }
+    const unsigned char *r = LiveTable(kBuildingTable) + static_cast<DWORD>(found) * kBuildingTable.size;
+    short at[2];
+    std::memcpy(&at[0], r + kBuildingX, 2);
+    std::memcpy(&at[1], r + kBuildingY, 2);
+    *building = found;
+    *x = at[0];
+    *y = at[1];
+    return 1;
 }
 
 void SetInstallForTest(bool (*install)())
