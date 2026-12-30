@@ -18,7 +18,7 @@ All notable changes to Pericles. Downloads, with the SHA256 of each zip, are on 
 - **You can now set a larger display scale.** The most is 150 % on a 1920×1080 screen (was 140 %), 200 % on 2560×1440 (was 185 %) and 300 % on 3840×2160 (was 250 %). The game can also run at 1280×720. From 720 to 767 pixels high, the side panel's box with the minimap and the messages is a little shorter.
 - **Language packs: play in another language and switch without restarting the game.** Put a pack in the `languages` folder next to the game and choose the language in Options > General > General. When you close the window, all text changes, including Pericles's own. Text that a pack doesn't translate stays in English. Packs for Traditional and Simplified Chinese are included.
 - **You can make your own language pack: there is a guide, and Pericles checks the pack for you.** Its report lists the lines that are missing, wrong, out of date or too long. It also gives you files with the English text of both Pericles and the game, for you to fill in. See [Making a language pack](docs/LANGUAGE_PACKS.md).
-- **A Credits button shows who translated your language packs.** It is in Options > General when at least one of your packs names its translators.
+- **A Credits button shows who translated your language packs, reported bugs or suggested improvements.** It is in Options > General.
 - **You can close the world map with a right-click.** Right-click the background around the map to go back to your city, even if a city is selected. On the map itself, a right-click first deselects the selected city, as before; if no city is selected, it closes the map. The map where you choose a colony's location is unchanged.
 
 ### Changed
