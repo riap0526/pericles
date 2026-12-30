@@ -194,17 +194,17 @@ std::string OurName(const char *path)
     return IsParent(path) ? OurParentFile() : SvxName(path);
 }
 
-std::string BackupOf(const std::string &file);
+std::string BackupOf(const std::string &file, rp::Patience *patience);
 
 // One parent city's file counts, the one just written (kept). The other one, of an earlier mission or another
 // adventure, becomes "<file>.bak" (BackupOf); when it cannot be renamed, its time goes back, so that it is not the one read (of
 // the same second ours would be).
-void RetireParent(const std::string &other, const std::string &kept)
+void RetireParent(const std::string &other, const std::string &kept, rp::Patience *patience)
 {
     if (!rp::Exists(other)) {
         return;
     }
-    const std::string bak = BackupOf(other);
+    const std::string bak = BackupOf(other, patience);
     if (MoveFileExA(other.c_str(), bak.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         core_log("larger saves: \"%s\" is the parent city's file now; \"%s\" renamed to \"%s\"", kept.c_str(),
                  other.c_str(), bak.c_str());
@@ -320,13 +320,22 @@ constexpr size_t kParentMost = 500000;
 
 // Every block of a save of the game's own is there and unpacks to its length (the game's packing has no sum). More after
 // the last one is a colony's parent city, a save like it. *homeWhy: why that one is not good, else "" (nullptr: this is
-// the parent city). The blocks of the older versions the game reads are not known: taken as good.
-bool Unpacks(const unsigned char *d, size_t size, std::string *homeWhy, std::string *why)
+// the parent city). The blocks of the older versions the game reads are not known: taken as good. *cut: the parent city is
+// not whole and has just the length at which the game cuts one; it is good then, as the game reads it.
+bool Unpacks(const unsigned char *d, size_t size, std::string *homeWhy, std::string *why, bool *cut)
 {
     const bool parent = homeWhy == nullptr;
+    const auto notWhole = [&] {
+        if (!parent || size != kParentMost) {
+            return false;
+        }
+        *cut = true;
+        why->clear();
+        return true;
+    };
     if (parent && svx::IsOurs(d, size, kMark)) {
         svx::File f;
-        return size == kParentMost || svx::Parse(d, size, kMark, &f, why) != svx::Check::Damaged;
+        return svx::Parse(d, size, kMark, &f, why) != svx::Check::Damaged || notWhole();
     }
     uint32_t version = 0;
     if (size >= sizeof(version)) {
@@ -339,19 +348,16 @@ bool Unpacks(const unsigned char *d, size_t size, std::string *homeWhy, std::str
     if (version != 321) {
         return true;
     }
-    if (parent && size == kParentMost) { // one that was longer: the game has cut it, and reads it
-        return true;
-    }
     std::vector<unsigned char> out;
     size_t end = 0;
     for (uint32_t b = 3; b < 139; ++b) {
         svx::SectionView s;
         if (!WalkBlocks(d, size, &end, why, b, &s)) {
-            return false;
+            return notWhole();
         }
         if (s.packing == svx::Packing::Implode && s.unpacked != 0 && !svx::Unpack(s, &out, why)) {
             *why = "block " + std::to_string(b) + ": " + *why;
-            return false;
+            return notWhole();
         }
     }
     if (end == size) {
@@ -359,13 +365,73 @@ bool Unpacks(const unsigned char *d, size_t size, std::string *homeWhy, std::str
     }
     if (parent) {
         *why = "more after its last block";
-        return false;
+        return notWhole();
     }
     std::string home;
-    if (!Unpacks(d + end, size - end, nullptr, &home)) {
+    if (!Unpacks(d + end, size - end, nullptr, &home, cut)) {
         *homeWhy = home;
     }
     return true;
+}
+
+// Whether a parent city is only the part of one that the game's own save of a colony carries.
+bool CutByTheGame(const std::vector<unsigned char> &home)
+{
+    std::string why;
+    bool cut = false;
+    return home.size() == kParentMost && Unpacks(home.data(), home.size(), nullptr, &why, &cut) && cut;
+}
+
+// A parent city too large for a colony's save of the game's own: the file may be the only one that has all of it.
+enum class Large { No, Whole, Unknown }; // Unknown: it is that long, and cannot be read now
+
+Large LargeCity(const std::string &file, std::vector<unsigned char> *d, rp::Patience *patience)
+{
+    std::string why;
+    bool cut = false;
+    if (!rp::LongerThan(file, kParentMost)) {
+        return Large::No;
+    }
+    if (rp::LongerThan(file, kMostFile)) { // no city, and never read: not one to wait for
+        return Large::No;
+    }
+    if (!rp::ReadAll(file, kMostFile, d, &why, patience)) {
+        return Large::Unknown;
+    }
+    return !svx::IsOurs(d->data(), d->size(), kMark) && Unpacks(d->data(), d->size(), nullptr, &why, &cut) ? Large::Whole
+                                                                                                         : Large::No;
+}
+
+// Beside parent.dat, where such a city is kept when another one takes its place: the first of these names that has none.
+constexpr const char *kKeptTails[] = {".bak", ".bad", ".old"};
+
+// Where the whole city is of which the game's own save of a colony carries only the first part. The game wrote it as
+// parent.dat when the colony began, and its first load of such a save by the game puts the part there instead; what we
+// replace or retire is kept beside it.
+struct Rest {
+    std::string file; // "": none has it
+    std::vector<unsigned char> data; // what is in it
+    std::string unread; // none has it, but this one may, and it cannot be read now
+};
+
+Rest WholeOf(const unsigned char *part, rp::Patience *patience)
+{
+    Rest rest;
+    const std::string dat = kParentFile, ours = OurParentFile();
+    for (const std::string &file : {dat, dat + ".bak", dat + ".bad", dat + ".old", ours, ours + ".bak"}) {
+        std::vector<unsigned char> d;
+        const Large is = LargeCity(file, &d, patience);
+        if (is == Large::Unknown) {
+            rest.unread = file;
+        }
+        if (is == Large::Whole && std::memcmp(d.data(), part, kParentMost) == 0) {
+            rest.file = file;
+            rest.data.swap(d);
+            rest.unread.clear();
+            break;
+        }
+    }
+    return rest;
 }
 
 constexpr uint32_t kScenarioBlock = 9, kScenarioSize = 2032; // 0x902928
@@ -426,34 +492,50 @@ Condition ConditionOf(const std::string &file, rp::Patience *patience = nullptr)
 }
 
 // Where a parent city's file goes that another one replaces: "<file>.bak"; one that is not known to be good "<file>.bad"
-// when the .bak may be, which would else be lost for it.
-std::string BackupOf(const std::string &file)
+// when the .bak may be, which would else be lost for it. So does parent.dat over a whole city too large for a colony's
+// save: that file may be the only one that has all of it. When the .bad is such a one, too: "<file>.old".
+std::string BackupOf(const std::string &file, rp::Patience *patience)
 {
-    const std::string bak = file + ".bak";
-    if (!rp::Exists(bak) || ConditionOf(file) == Condition::Good || ConditionOf(bak) == Condition::Damaged) {
-        return bak;
+    const std::string bak = file + ".bak", bad = file + ".bad";
+    const auto another = [&](const std::string &name) {
+        std::vector<unsigned char> d, old;
+        if (!IsParent(file.c_str()) || LargeCity(name, &old, patience) == Large::No ||
+            (LargeCity(file, &d, patience) == Large::Whole && d == old)) {
+            return false;
+        }
+        core_log("larger saves: \"%s\" is a whole city too large for a colony's save: it stays as it is", name.c_str());
+        return true;
+    };
+    if (!another(bak)) {
+        if (!rp::Exists(bak) || ConditionOf(file) == Condition::Good || ConditionOf(bak) == Condition::Damaged) {
+            return bak;
+        }
+        core_log("larger saves: \"%s\" is damaged or cannot be read: \"%s\" stays as it is", file.c_str(), bak.c_str());
     }
-    core_log("larger saves: \"%s\" is damaged or cannot be read: \"%s\" stays as it is", file.c_str(), bak.c_str());
-    return file + ".bad";
+    return another(bad) ? file + ".old" : bad;
 }
 
 // Before a parent city's file is replaced. A good one: *backup, the one who replaces it makes the .bak and does not go on
-// without. Any other is copied here; when that fails, a damaged one is not worth keeping the new one out. False: it
-// cannot be read, so it may be good, and there is no copy of it. patience: as for ReadAll.
+// without. Any other, and one that must not become the .bak (BackupOf), is copied here; when that fails, a damaged one is
+// not worth keeping the new one out. False: it is good, or may be, and there is no copy of it. patience: as for ReadAll.
 bool KeepBefore(const std::string &file, bool *backup, std::string *why, rp::Patience *patience)
 {
-    const Condition was = rp::Exists(file) ? ConditionOf(file, patience) : Condition::Good;
-    *backup = was == Condition::Good;
+    *backup = true;
+    if (!rp::Exists(file)) {
+        return true;
+    }
+    const Condition was = ConditionOf(file, patience);
+    const std::string to = BackupOf(file, patience);
+    *backup = was == Condition::Good && to == file + ".bak";
     if (*backup) {
         return true;
     }
-    const std::string to = BackupOf(file);
     if (CopyFileA(file.c_str(), to.c_str(), FALSE)) {
         core_log("larger saves: \"%s\", about to be replaced, copied to \"%s\"", file.c_str(), to.c_str());
         return true;
     }
     *why = "cannot copy \"" + file + "\" to \"" + to + "\" (error " + std::to_string(GetLastError()) + ")";
-    if (was == Condition::Unknown) {
+    if (was != Condition::Damaged) {
         return false;
     }
     core_log("larger saves: %s: it is damaged, and replaced without a copy", why->c_str());
@@ -716,7 +798,7 @@ bool WriteSteps(WriteArgs *a)
     at = rp::Now();
     std::string other = "none";
     if (parentFile) {
-        RetireParent(kParentFile, target);
+        RetireParent(kParentFile, target, &patience);
     }
     else if (target != a->path) {
         const bool player = a->caller == kPlayerSave;
@@ -785,7 +867,8 @@ struct LoadArgs {
     std::vector<unsigned char> data;
     svx::File file;
     std::vector<unsigned char> parent;
-    bool hasParent = false;
+    bool hasParent = false, parentCut = false; // parentCut: the game had cut it when this colony was read
+    std::string parentUnread; // cut, and this file may have all of it, but cannot be read now
 };
 
 const core::site::LimitTable *TableOf(uint32_t block)
@@ -849,6 +932,16 @@ Refusal Prepare(LoadArgs *a)
                 return Refuse(a, Refusal::Damaged, "parent city: " + why);
             }
             a->hasParent = true;
+            a->parentCut = CutByTheGame(a->parent);
+            rp::Patience patience;
+            Rest rest = a->parentCut ? WholeOf(a->parent.data(), &patience) : Rest{};
+            a->parentUnread = rest.unread;
+            if (!rest.file.empty()) {
+                core_log("larger saves: \"%s\": the game had cut the parent city of this colony; \"%s\" has all of it",
+                         a->path.c_str(), rest.file.c_str());
+                a->parent.swap(rest.data);
+                a->parentCut = false;
+            }
         }
         else if (s.kind == svx::Kind::Records) {
             const core::site::LimitTable *t = TableOf(s.table);
@@ -968,18 +1061,31 @@ bool ParentTaken(const std::string &save)
            std::memcmp(home.data(), all.data() + end, length) == 0;
 }
 
+// Of a colony, the parent city in the game's own save of it. The game appends what parent.dat holds to each save of a colony,
+// at most kParentMost bytes, and writes it back over parent.dat when it reads one.
+struct CarriedHome {
+    bool good = true; // false: damaged. The colony is good, only that part must not be taken.
+    bool cut = false; // the game has cut it: read as it is, and the player told, unless a file has all of it
+    Rest rest; // of a cut one: that file is the parent city
+    std::vector<unsigned char> keep; // parent.dat when it is another whole one, too large for a colony's save
+    std::string unread; // a file that may have all of it, or be such another one, and cannot be read now
+    rp::Patience patience; // for all that this load does with these files
+};
+
 // What the game would read of a damaged save of its own is a part of a city, without a word, and its autosaves then
 // push the good ones out: so every block is unpacked before the game clears the city it has.
 struct GameSaveCheck {
     std::string path;
     Refusal refusal = Refusal::None;
     std::string why, homeWhy; // homeWhy: of a colony, why its parent city is not read
+    CarriedHome home;
     double ms = 0;
 };
 
 void CheckGamesBody(void *p)
 {
     GameSaveCheck &c = *static_cast<GameSaveCheck *>(p);
+    CarriedHome &home = c.home;
     const double start = rp::Now();
     if (g_checkFaultForTest) {
         *static_cast<volatile int *>(nullptr) = 1;
@@ -992,17 +1098,39 @@ void CheckGamesBody(void *p)
     else if (!rp::ReadAll(c.path, kMostGameSave, &d, &c.why)) {
         c.refusal = Refusal::InUse;
     }
-    else if (!Unpacks(d.data(), d.size(), &c.homeWhy, &c.why)) {
+    else if (!Unpacks(d.data(), d.size(), &c.homeWhy, &c.why, &home.cut)) {
         c.refusal = Refusal::Damaged;
+    }
+    else {
+        home.good = c.homeWhy.empty();
+        uint32_t version = 0;
+        std::memcpy(&version, d.data(), sizeof(version));
+        // (The blocks of the older versions are not known: taken for a colony.)
+        const bool large = home.cut || rp::LongerThan(kParentFile, kParentMost);
+        if (large && home.good && (version != 321 || ColonyBlocks(d.data(), d.size()))) {
+            if (home.cut) {
+                home.rest = WholeOf(d.data() + d.size() - kParentMost, &home.patience);
+                home.unread = home.rest.unread;
+            }
+            // Too large for its own colony's save, which is not this one: the only copy of it, maybe.
+            if (home.rest.file != kParentFile) {
+                std::vector<unsigned char> there;
+                const Large is = LargeCity(kParentFile, &there, &home.patience);
+                if (is == Large::Unknown) {
+                    home.unread = kParentFile;
+                }
+                else if (is == Large::Whole) {
+                    home.keep.swap(there);
+                }
+            }
+        }
     }
     c.ms = rp::Now() - start;
 }
 
-// *home: false for a colony whose parent city in it is damaged. The game appends whatever parent.dat holds to each save of
-// a colony and writes it back over parent.dat when it reads one: the city is good, only that part must not be taken.
-Refusal CheckGames(const std::string &path, bool *home, std::string *why)
+Refusal CheckGames(const std::string &path, CarriedHome *home, std::string *why)
 {
-    *home = true;
+    *home = CarriedHome{};
     const bool save = files::EndsWith(path, kSaveNames.game) || files::EndsWith(path, kSaveNames.ours);
     if (!save || !core::diag::Enabled(g_checkFeature) || !rp::Exists(path)) {
         return Refusal::None;
@@ -1015,30 +1143,115 @@ Refusal CheckGames(const std::string &path, bool *home, std::string *why)
     if (c.refusal == Refusal::None) {
         core_log("larger saves: \"%s\", the game's own save, unpacks (checked in %.1f ms)%s%s", path.c_str(), c.ms,
                  c.homeWhy.empty() ? "" : "; its parent city does not: ", c.homeWhy.c_str());
-        *home = c.homeWhy.empty();
+        *home = std::move(c.home);
     }
     *why = c.why;
     return c.refusal;
 }
 
+// The parent city of the colony just read is only a part of one: the way back leads to a city with wrong land and gods. Said at
+// each load, so that it is known before the colony is played to its end.
+void TellParentCut()
+{
+    notice::Post(notice::kParentIncomplete, true);
+    notice::Post(notice::kParentLoadEarlier, true);
+}
+
+// parent.dat holds d, a whole city too large for its colony's save, and is about to be replaced: a copy of it beside it,
+// not over another one like it. False: none could be made.
+bool KeepLarge(const std::vector<unsigned char> &d, rp::Patience *patience, std::string *why)
+{
+    const std::string dat = kParentFile;
+    std::vector<std::string> names;
+    for (const char *tail : kKeptTails) {
+        std::vector<unsigned char> kept;
+        const Large is = LargeCity(dat + tail, &kept, patience);
+        if (is == Large::Whole && kept == d) {
+            return true;
+        }
+        if (is == Large::No) {
+            names.push_back(dat + tail);
+        }
+    }
+    if (names.empty()) {
+        names.push_back(dat + kKeptTails[std::size(kKeptTails) - 1]);
+    }
+    for (const std::string &name : names) {
+        if (rp::Write(name, d, false, why, nullptr, patience)) {
+            core_log("larger saves: \"%s\" is another whole city, too large for a colony's save: copied to \"%s\"", dat.c_str(),
+                     name.c_str());
+            return true;
+        }
+    }
+    return false;
+}
+
+// Before the game reads a colony's save of its own with the parent city: another whole one in parent.dat has a copy, and
+// the whole one of a cut one is parent.dat. Not None: that could not be done, or a file that matters cannot be read now.
+// Then nothing is read: the city in memory stays, and the save read again later finds everything. The colony without its parent
+// city would be saved without it, over the save that has it.
+Refusal HomeReady(CarriedHome *home, std::string *why)
+{
+    if (!home->unread.empty()) {
+        *why = "\"" + home->unread + "\" may be the only file with all of a parent city, and cannot be read now";
+        return Refusal::InUse;
+    }
+    const auto notWritten = [&] {
+        return home->patience.Waited() > 0 ? Refusal::InUse : Refusal::DiskFull;
+    };
+    if (!home->keep.empty() && !KeepLarge(home->keep, &home->patience, why)) {
+        *why = "parent.dat is another whole parent city, and no copy of it can be made: " + *why;
+        return notWritten();
+    }
+    const Rest &rest = home->rest;
+    if (rest.file.empty() || rest.file == kParentFile) {
+        return Refusal::None;
+    }
+    if (!rp::Write(kParentFile, rest.data, false, why, nullptr, &home->patience)) {
+        *why = "\"" + rest.file + "\" has the whole parent city, but cannot be put back: " + *why;
+        return notWritten();
+    }
+    g_parentStale = true; // of the colony still to be read, not of the city in memory
+    core_log("larger saves: \"%s\" is \"%s\" again: the whole parent city", rest.file.c_str(), kParentFile);
+    return Refusal::None;
+}
+
 // The game's own load, of a file of its own. Of a colony (parent set) it writes the end of the file as parent.dat
 // itself (0x50e698), so ours, of whatever was played before, is not the parent city any more. It returns 0 once it has
 // opened the file.
-// home: false when the parent city in it is not to be taken.
-int GameLoad(const char *path, int parent, bool home, const char *of = nullptr)
+// home: the parent city in it. Not given to the game when it is damaged, or when parent.dat has all of it.
+int GameLoad(const char *path, int parent, CarriedHome *home, const char *of = nullptr)
 {
-    const int r = Original(o_SaveLoad, kSaveLoad)(path, home ? parent : 0);
+    const bool asked = (parent & 0xff) != 0, whole = asked && !home->rest.file.empty();
+    if (asked && home->good) {
+        LoadArgs a;
+        a.path = of ? of : path; // of: the file that this one is a copy of
+        a.refusal = HomeReady(home, &a.why);
+        if (a.refusal != Refusal::None) {
+            return Refused(a);
+        }
+    }
+    const bool takes = asked && home->good && !whole;
+    const int r = Original(o_SaveLoad, kSaveLoad)(path, takes ? parent : 0);
     if (r != 0 && !IsParent(path) && rp::Exists(path)) {
         core_log("larger saves: \"%s\": the game could not open it, and has emptied some of its map already", path);
-        TellRefusal(of ? of : path, notice::kSaveInUse); // of: the file that this one is a copy of
+        TellRefusal(of ? of : path, notice::kSaveInUse);
     }
-    if (r != 0 || (parent & 0xff) == 0) {
+    if (r != 0 || !asked) {
         return r;
     }
     g_parentStale = g_notParent = false;
     if (Colony()) {
-        if (home && ParentTaken(path)) {
-            RetireParent(OurParentFile(), kParentFile);
+        if (whole || (takes && ParentTaken(path))) {
+            RetireParent(OurParentFile(), kParentFile, &home->patience);
+            if (home->cut) {
+                core_log("larger saves: \"%s\": the game has cut the parent city of this colony at %u bytes; %s", path,
+                         static_cast<unsigned>(kParentMost),
+                         whole ? (home->rest.file + " has all of it and is not written over").c_str() : "no file has the rest");
+            }
+            if (home->cut && !whole) {
+                TellParentCut();
+            }
         }
         else {
             g_parentStale = true;
@@ -1063,7 +1276,7 @@ int LoadWithoutUs(const char *path, int parent, const std::string &chosen, const
         a.why = why;
         return Refused(a);
     }
-    bool home = true;
+    CarriedHome home;
     if (path && !IsParent(path)) {
         LoadArgs a;
         a.path = file;
@@ -1072,11 +1285,11 @@ int LoadWithoutUs(const char *path, int parent, const std::string &chosen, const
             return Refused(a);
         }
     }
-    return GameLoad(file.c_str(), parent, home);
+    return GameLoad(file.c_str(), parent, &home);
 }
 
 // The game's own save under a name that stands for it: the game reads a copy.
-int LoadCopy(LoadArgs *a, int parent, bool home)
+int LoadCopy(LoadArgs *a, int parent, CarriedHome *home)
 {
     const std::string part = a->path + ".part";
     bool read = false;
@@ -1114,15 +1327,19 @@ int Load(const char *path, int parent)
     }
     if (!a.ours) {
         // Not the parent city: the game itself cuts that file short, at 500,000 bytes.
-        bool home = true;
+        CarriedHome home;
         if (!path || !IsParent(path)) {
             a.refusal = CheckGames(a.path, &home, &a.why);
             if (a.refusal != Refusal::None) {
                 return Refused(a);
             }
         }
-        return IsStandIn(a.path) && rp::Exists(a.path) ? LoadCopy(&a, parent, home)
-                                                        : GameLoad(a.path.c_str(), parent, home);
+        return IsStandIn(a.path) && rp::Exists(a.path) ? LoadCopy(&a, parent, &home)
+                                                        : GameLoad(a.path.c_str(), parent, &home);
+    }
+    if (a.refusal == Refusal::None && (parent & 0xff) != 0 && !a.parentUnread.empty()) {
+        g_pending = Pending{};
+        Refuse(&a, Refusal::InUse, "\"" + a.parentUnread + "\" may have all of its parent city, and cannot be read now");
     }
     if (a.refusal != Refusal::None) {
         return Refused(a);
@@ -1156,7 +1373,7 @@ int Load(const char *path, int parent)
             a.why = "its parent city cannot be written: " + why;
             return Refused(a);
         }
-        RetireParent(kParentFile, target);
+        RetireParent(kParentFile, target, &patience);
         parentWritten = target + " written";
         g_parentStale = true; // of the colony still to be read, not of the city in memory
     }
@@ -1175,6 +1392,10 @@ int Load(const char *path, int parent)
         // Another adventure's parent city is never this colony's.
         g_parentStale = Colony() && !a.hasParent;
         g_notParent = false;
+        if (Colony() && a.parentCut) {
+            core_log("larger saves: \"%s\": the parent city of this colony is one that the game had cut", a.path.c_str());
+            TellParentCut();
+        }
     }
     core_log("larger saves: \"%s\" read (extra records: %u sections; highest numbers %lu, %lu, %lu); %s",
              a.path.c_str(), static_cast<unsigned>(a.file.sections.size()),
@@ -1351,7 +1572,7 @@ int GameParentSave()
         core_log("larger saves: the parent city was not saved by the game: %s; the one there was stays", why.c_str());
         return 1;
     }
-    RetireParent(OurParentFile(), kParentFile);
+    RetireParent(OurParentFile(), kParentFile, &patience);
     g_parentStale = g_notParent = false;
     return 0;
 }
@@ -1946,7 +2167,8 @@ void SetCheckFaultForTest(bool fault)
 bool GameSaveUnpacks(const std::vector<unsigned char> &file, std::string *why)
 {
     std::string home;
-    if (!Unpacks(file.data(), file.size(), &home, why)) {
+    bool cut = false;
+    if (!Unpacks(file.data(), file.size(), &home, why, &cut)) {
         return false;
     }
     *why = home.empty() ? "" : "its parent city: " + home;

@@ -114,7 +114,7 @@ This is a good way to work:
 3. In the game, change the language to English and close the Options window. Then open it, choose your language and close it again. This makes Pericles read your files again. Restarting the game does the same.
 4. Read the new `report.txt`.
 
-Pericles writes the files in the `check` folder again each time. So work in your language's folder, not in the `check` folder. If you did change a file there, your changed file is kept, for example as `common.old.txt` (then `common.old2.txt`, and so on).
+Pericles writes the files in the `check` folder again each time. So work in your language's folder, not in the `check` folder. If you did change a file there, other than `report.txt`, your changed file is kept, for example as `common.old.txt` (then `common.old2.txt`, and so on).
 
 ## How to write a line
 

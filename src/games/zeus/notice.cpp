@@ -287,6 +287,7 @@ bool Attach()
 
 void InstallForTest()
 {
+    core::ui::notice::ResetForTest(); // no first frames to wait for
     core::ui::notice::Install(ZeusGame());
 }
 

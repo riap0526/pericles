@@ -235,7 +235,12 @@ int __cdecl SaveLoad(const char *path, int parent)
     }
     if ((parent & 0xff) != 0 && *kMission - 1 >= 10 && !g_parentDatLocked) {
         const size_t from = std::min(g_homeAt ? g_homeAt : head + blocks, f.size());
-        Put("parent.dat", std::vector<unsigned char>(f.begin() + from, f.begin() + std::min(f.size(), from + 500000)));
+        // As the game does: emptied by the opening, others may have it open.
+        const HANDLE h = CreateFileA("parent.dat", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS,
+                                     FILE_ATTRIBUTE_NORMAL, nullptr);
+        DWORD n = 0;
+        WriteFile(h, f.data() + from, static_cast<DWORD>(std::min<size_t>(f.size() - from, 500000)), &n, nullptr);
+        CloseHandle(h);
     }
     return 0;
 }
@@ -337,7 +342,7 @@ bool Deny(const std::string &path, bool deny)
 void ClearHomes()
 {
     for (const char *name : {kGameHome, kOurHome}) {
-        for (const char *tail : {"", ".bak", ".bad", ".part", ".tmp"}) {
+        for (const char *tail : {"", ".bak", ".bad", ".old", ".part", ".tmp"}) {
             const std::string p = std::string(name) + tail;
             RemoveDirectoryA(p.c_str());
             SetFileAttributesA(p.c_str(), FILE_ATTRIBUTE_NORMAL);
@@ -1502,6 +1507,242 @@ bool Lengthened(const std::string &path, LONG size)
     return ok;
 }
 
+bool ToldParentCut()
+{
+    using namespace core::ui::notice;
+    return Told() == std::string(kParentIncomplete.english) + "|" + kParentLoadEarlier.english;
+}
+
+// A colony's save of the game's own whose parent city the game has cut (it carries 500,000 bytes of parent.dat). The game
+// writes that part over parent.dat, which may still be the whole city, of this colony or of another. made: a city's
+// blocks. reader: for the messages.
+void ParentCityCut(Game2_fn load, const Blocks3 &made, const char *reader)
+{
+    using Bytes = std::vector<unsigned char>;
+    const std::string sav = std::string(kDir) + "own.sav", svxFile = std::string(kDir) + "cut.svx",
+                      datBak = std::string(kGameHome) + ".bak", datBad = std::string(kGameHome) + ".bad",
+                      datOld = std::string(kGameHome) + ".old", ourBak = std::string(kOurHome) + ".bak";
+    const std::string inUse = core::ui::notice::kSaveInUse.english, diskFull = core::ui::notice::kSaveDiskFull.english;
+    Bytes good = made.file;
+    Put32(good, made.scenario + 0x650, 11); // its mission: a colony
+    const Bytes home = SmallSave(620000, 5), carried(home.begin(), home.begin() + 500000), small = SmallSave(300000, 9);
+    Bytes other = home, third = home, halfDone = home, otherEnd = home;
+    other[400000] ^= 1;                   // another city, or another save of it
+    third[300000] ^= 1;
+    halfDone.resize(600000);              // the same, itself not whole
+    otherEnd.resize(500000);              // what the game has made of it already
+    const auto colony = [&](const Bytes &carries) {
+        Bytes c = good;
+        c.insert(c.end(), carries.begin(), carries.end());
+        return c;
+    };
+    const auto svxColony = [&](const Bytes &carries) {
+        const svx::Section blocks = svx::Pack(svx::Kind::Blocks, 0, 0, 0, good.data(), good.size(), nullptr);
+        const svx::Section parent = svx::Pack(svx::Kind::Parent, 0, 0, 0, carries.data(), carries.size(), nullptr);
+        return svx::Build("PERICLES", svx::Header{}, {blocks, parent});
+    };
+    const int mission = *kMission;
+    const Bytes none;
+    const auto there = [&](const Bytes &dat, const Bytes &bak, const Bytes &bad) {
+        ClearHomes();
+        for (const auto &f : {std::make_pair(std::string(kGameHome), &dat), std::make_pair(datBak, &bak),
+                              std::make_pair(datBad, &bad)}) {
+            if (!f.second->empty()) {
+                Put(f.first, *f.second);
+            }
+        }
+    };
+    const auto files = [&](const Bytes &dat, const Bytes &bak, const Bytes &bad, const Bytes &old = Bytes()) {
+        return Get(kGameHome) == dat && Get(datBak) == bak && Get(datBad) == bad && Get(datOld) == old && NoHomeLeftovers();
+    };
+    const auto read = [&](const Bytes &save, int parent, rp::Step fail = rp::Step::None) {
+        Put(sav, save);
+        Fresh();
+        int saved = 0;
+        std::memcpy(&saved, save.data() + made.scenario + 0x650, sizeof(saved));
+        *kMission = saved; // as the reader of the game does
+        g_homeAt = good.size();
+        g_loaded.clear();
+        Told();
+        rp::SetFailForTest(fail);
+        const int r = load(sav.c_str(), parent);
+        rp::SetFailForTest(rp::Step::None);
+        g_homeAt = 0;
+        return r == 0 && Get(sav) == save;
+    };
+    // Not read: the game was not even asked, and why is told.
+    const auto refused = [&](const Bytes &save, const std::string &why, rp::Step fail = rp::Step::None) {
+        return !read(save, 1, fail) && g_loaded.empty() && Get(sav) == save && Told() == why;
+    };
+    const auto check = [&](bool ok, const char *what) { g_check(ok, (std::string(what) + reader).c_str()); };
+    struct Case {
+        const char *what;
+        const Bytes *dat, *bak, *bad;      // parent.dat, its .bak and its .bad before
+        bool kept;                         // the whole city is parent.dat afterwards
+        const Bytes *bakAfter, *badAfter;
+    };
+    const Case cases[] = {
+        {"parent.dat is the whole one: it stays", &home, &none, &none, true, &none, &none},
+        {"parent.dat.bak is the whole one, parent.dat a small one: it is parent.dat again", &small, &home, &none, true, &home,
+         &none},
+        {"parent.dat.bak is the whole one, parent.dat another whole one: both are kept", &other, &home, &none, true, &home,
+         &other},
+        {"there is no parent.dat, its .bak is the whole one: it is parent.dat again", &none, &home, &none, true, &home, &none},
+        {"there is no parent.dat, its .bad is the whole one: it is parent.dat again", &none, &small, &home, true, &small, &home},
+        {"parent.dat is a small one: read and told", &small, &none, &none, false, &none, &none},
+        {"parent.dat is another whole one: read and told, a copy of that one", &other, &none, &none, false, &other, &none},
+        {"... there is a copy already", &other, &other, &none, false, &other, &none},
+        {"... over a small .bak", &other, &small, &none, false, &other, &none},
+        {"... the .bak is a third one: both are kept", &other, &third, &none, false, &third, &other},
+        {"parent.dat is not whole itself: read and told", &halfDone, &none, &none, false, &none, &none},
+        {"parent.dat is as short: read and told", &otherEnd, &none, &none, false, &none, &none},
+        {"there is no parent.dat: read and told", &none, &none, &none, false, &none, &none},
+    };
+    for (const Case &c : cases) {
+        there(*c.dat, *c.bak, *c.bad);
+        Put(kOurHome, Ours(good, 0)); // of whatever was played before
+        const bool ok = read(colony(carried), 1) && (c.kept ? Told().empty() : ToldParentCut()) &&
+                        files(c.kept ? home : carried, *c.bakAfter, *c.badAfter) && !rp::Exists(kOurHome) && rp::Exists(ourBak);
+        g_loaded.clear();
+        *kMission = mission; // the way back
+        const bool back = load(kGameHome, 0) == 0 && g_loaded == kGameHome;
+        check(ok && back, (std::string("a colony's parent city the game has cut, ") + c.what).c_str());
+        Told();
+    }
+    // Asked for the city alone (a preview, the export's check): parent.dat is not touched, nothing is said.
+    there(other, home, none); // the whole one, for a colony that is to be played
+    check(read(colony(carried), 0) && files(other, home, none) && Told().empty(),
+          "a colony's parent city the game has cut, the city alone asked for: parent.dat as it was");
+    // Another colony is read, or a city that is none, while parent.dat is a whole one.
+    there(home, none, none);
+    bool ok = read(colony(small), 1) && files(small, home, none) && Told().empty();
+    check(ok, "another colony's save: a copy of a parent.dat too large for its own colony's save");
+    check(ok && read(colony(carried), 1) && files(home, home, none) && Told().empty(), "... and its own colony gets it back");
+    there(home, none, none);
+    Bytes city = good;
+    Put32(city, made.scenario + 0x650, 10);
+    check(read(city, 1) && files(home, none, none) && Told().empty(), "a save that is not a colony's: no copy, parent.dat as it was");
+    there(small, none, none);
+    check(read(colony(carried), 1) && files(carried, none, none), "a parent.dat that its colony's save has all of: no copy");
+    there(small, none, small);
+    ok = Lengthened(datBad, 512 * 1024 * 1024 + 1) && read(colony(carried), 1) && ToldParentCut() && Get(kGameHome) == carried;
+    check(ok, "a colony's parent city the game has cut, a parent.dat.bad far longer than any city: not waited for");
+    // Three whole ones: none is lost, also when the one put back comes from beside the others.
+    there(other, third, home);
+    check(read(colony(carried), 1) && files(home, third, home, other) && Told().empty(),
+          "a colony's parent city the game has cut, parent.dat.bad is the whole one, two others are there: all three are kept");
+    there(small, none, none);
+    Put(datOld, home);
+    check(read(colony(carried), 1) && files(home, none, none, home) && Told().empty(),
+          "a colony's parent city the game has cut, parent.dat.old is the whole one: it is parent.dat again");
+    // The .bak cannot be written: the next name.
+    there(home, small, none);
+    SetFileAttributesA(datBak.c_str(), FILE_ATTRIBUTE_READONLY);
+    ok = read(colony(small), 1) && files(small, small, home) && Told().empty();
+    SetFileAttributesA(datBak.c_str(), FILE_ATTRIBUTE_NORMAL);
+    check(ok, "another colony's save, parent.dat.bak may not be written: the copy is parent.dat.bad");
+    // It cannot be read, or not be kept, now: nothing is read, and the next load finds it.
+    {
+        there(home, none, none);
+        bool first = false;
+        double waited = 0;
+        {
+            const HeldFor held(kGameHome, FILE_SHARE_WRITE, 5000);
+            const double from = rp::Now();
+            first = refused(colony(carried), inUse);
+            waited = rp::Now() - from;
+        }
+        first = first && files(home, none, none);
+        check(first, "a colony's parent city the game has cut, another program has parent.dat: not read, told");
+        check(waited < 1800, "... after a second, not one for each step");
+        check(first && read(colony(carried), 1) && files(home, none, none) && Told().empty(), "... and read by the next load");
+        {
+            const HeldFor held(kGameHome, FILE_SHARE_WRITE, 5000);
+            first = refused(colony(small), inUse);
+        }
+        first = first && files(home, none, none);
+        check(first, "another colony's save, another program has a parent.dat that may be the only one: not read, told");
+        check(first && read(colony(small), 1) && files(small, home, none) && Told().empty(), "... and read by the next load");
+        there(small, home, none);
+        {
+            const HeldFor held(datBak, FILE_SHARE_WRITE, 5000);
+            first = refused(colony(carried), inUse);
+        }
+        first = first && files(small, home, none);
+        check(first, "a colony's parent city the game has cut, another program has parent.dat.bak: not read, told");
+        check(first && read(colony(carried), 1) && files(home, home, none) && Told().empty(), "... and read by the next load");
+        {
+            there(home, none, none);
+            const HeldFor held(kGameHome, FILE_SHARE_WRITE, 5000);
+            first = read(colony(carried), 0) && read(city, 1);
+        }
+        check(first && files(home, none, none) && Told().empty(), "... the city alone asked for, or one that is no colony: read");
+    }
+    for (const rp::Step step : {rp::Step::Write, rp::Step::Replace}) {
+        there(none, home, none);
+        ok = refused(colony(carried), diskFull, step) && files(none, home, none);
+        check(ok, "a colony's parent city the game has cut, the whole one cannot be put back: not read, told");
+        check(ok && read(colony(carried), 1) && files(home, home, none) && Told().empty(), "... and put back by the next load");
+        there(other, none, none);
+        ok = refused(colony(small), diskFull, step) && files(other, none, none);
+        check(ok, "another colony's save, no copy of parent.dat can be made: not read, told");
+    }
+    // Of our own format: it was saved again from such a colony.
+    if (!*reader) {
+        const auto readOurs = [&](const Bytes &carries) {
+            Put(svxFile, svxColony(carries));
+            Fresh();
+            *kMission = 11;
+            Told();
+            return load(svxFile.c_str(), 1) == 0;
+        };
+        ClearHomes();
+        g_check(readOurs(carried) && ToldParentCut() && Get(kOurHome) == carried,
+                "a .svx of a colony with a parent city the game has cut: read and told");
+        ClearHomes();
+        const Bytes edge = SmallSave(500000, 3);
+        g_check(readOurs(edge) && Told().empty() && Get(kOurHome) == edge,
+                "a .svx of a colony with a whole parent city of just 500,000 bytes: read, nothing told");
+        there(carried, home, none);
+        g_check(readOurs(carried) && Told().empty() && Get(kOurHome) == home && files(none, home, carried),
+                "a .svx of a colony with a parent city the game has cut, parent.dat.bak is the whole one: that one, nothing told");
+        there(none, none, none);
+        Put(kOurHome, home);
+        g_check(read(colony(carried), 1) && Told().empty() && Get(kGameHome) == home,
+                "a colony's parent city the game has cut, parent.svc is the whole one: it is parent.dat again");
+        there(small, home, none);
+        g_check(readOurs(small) && Told().empty() && files(none, home, small),
+                "a small parent.dat is retired: not over a .bak that is too large for a colony's save");
+        there(other, home, none);
+        g_check(readOurs(small) && Told().empty() && files(none, home, other), "... nor is another one as large");
+        there(home, home, small);
+        g_check(readOurs(small) && Told().empty() && files(none, home, small), "... the same one: no second copy");
+        there(small, home, other);
+        g_check(readOurs(small) && Told().empty() && files(none, home, other, small), "... nor over a .bad that is another one");
+        there(third, home, other);
+        g_check(readOurs(small) && Told().empty() && files(none, home, other, third), "... nor is a third one lost");
+        {
+            there(home, none, none);
+            bool first = false;
+            {
+                const HeldFor held(kGameHome, FILE_SHARE_WRITE, 5000);
+                g_loaded.clear();
+                first = !readOurs(carried) && g_loaded.empty() && Told() == inUse;
+            }
+            first = first && files(home, none, none) && !rp::Exists(kOurHome);
+            g_check(first, "a .svx of a colony with a parent city the game has cut, another program has parent.dat: not read, told");
+            g_check(first && readOurs(carried) && Told().empty() && Get(kOurHome) == home && files(none, home, none),
+                    "... and read by the next load, with the whole one");
+        }
+        DeleteFileA(svxFile.c_str());
+    }
+    Put(sav, made.file);
+    *kMission = mission;
+    load(sav.c_str(), 1);
+    ClearHomes();
+    Told();
+}
+
 // A damaged save of the game's own: the game reads it as far as it goes, the city it had gone by then, and says nothing.
 void GameOwnDamaged(Game2_fn load)
 {
@@ -1617,9 +1858,7 @@ void GameOwnDamaged(Game2_fn load)
         whole.emplace_back("whole, with packed, raw and left out blocks", good.file);
         whole.emplace_back("whole, its last block packed", last);
         whole.emplace_back("a colony's, with its parent city", colony(home.file));
-        b = home.file;
-        b.resize(500000, 1);
-        whole.emplace_back("a colony's, its parent city cut at 500,000 bytes by the game", colony(b));
+        whole.emplace_back("a colony's, its parent city whole and of just 500,000 bytes", colony(SmallSave(500000, 3)));
         whole.emplace_back("a colony's, its parent city in our format", colony(Ours(home.file, 0)));
         b = homeCut(home.raw);
         Put32(b, 0, 235);
@@ -1655,6 +1894,7 @@ void GameOwnDamaged(Game2_fn load)
             }
         }
         DeleteFileA((std::string(kDir) + "own.pak").c_str());
+        ParentCityCut(load, good, reader);
         save_svx::SetReadsForTest(true);
         save_svx::SetOnForTest();
     }
