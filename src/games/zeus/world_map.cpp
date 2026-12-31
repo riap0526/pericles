@@ -236,7 +236,8 @@ const map_screen::MapGame kGame("zeus: world map", &g_layoutFeature, "world map 
                                 kOriginX, kOriginY, kScrollX, kScrollY, kMapW, kMapH, kMapNumber, kTopBarH,
                                 &zeus::resolution::MapTop, kScrollSlack,
                                 &TakeOver,
-                                &CityBackground, &DrawMap, &TopPanel, &GameBox, &EmptyPoint);
+                                &CityBackground, &DrawMap, &TopPanel, &GameBox, &EmptyPoint,
+                                SIZE{838, 738}, &zeus::resolution::MapArea); // all 14 maps
 
 void __cdecl MapDraw_detour()
 {

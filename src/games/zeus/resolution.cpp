@@ -353,9 +353,14 @@ bool ApplyStrip(int, const char *value, bool initial)
 
 int g_viewTop = 0; // the last viewport's (0: none yet)
 
+int CityTopAt(int w, int h)
+{
+    return ShortBar() && OurLayout(w, h) ? kTopBarShort : kTopBar;
+}
+
 int CityTop()
 {
-    return ShortBar() && OurLayout(*kModeWidth, *kModeHeight) ? kTopBarShort : kTopBar;
+    return CityTopAt(*kModeWidth, *kModeHeight);
 }
 
 void SetDragTop(int top)
@@ -1474,6 +1479,11 @@ void RegisterSettings()
 int MapTop()
 {
     return CityTop();
+}
+
+SIZE MapArea(int screenW, int screenH)
+{
+    return SIZE{screenW - kSidebarWidth, screenH - CityTopAt(screenW, screenH)};
 }
 
 bool GameSize(int w, int h)

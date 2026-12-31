@@ -44,6 +44,8 @@ void WideTopBar();
 // For games/zeus/world_map: the first row of the map area on the screen, the same as the city's (30, or 25 without the
 // light strip under the top bar).
 int MapTop();
+// ... and that area at a size of the game: left of the sidebar, below the top bar.
+SIZE MapArea(int screenW, int screenH);
 // A size the game lays out itself; 1024x768 only while the strip under the top bar stays.
 bool GameSize(int w, int h);
 

@@ -15,7 +15,7 @@ In `names.txt`, each spelling has its own line. If you think that some of them a
 - `Mt Geimm` (The Birth of Atlantis, The Sinking of Atlantis) and `Mt Geimn` (The Youngest Twins)
 - `Themiscrya` (Proetus and Bellerophon), `Themiscyra` (Two Worlds Collide) and `themiscyra` (Atlantis Reborn)
 
-`text.txt`, which has most of the city names, spells it `Themiscyra` too (`21.63`), so the other two are probably typos.
+`text.txt`, which has most of the city names, also spells it `Themiscyra` (`21.63`), so the other two are probably typos.
 
 ## Leaders
 

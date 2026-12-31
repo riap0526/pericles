@@ -49,6 +49,8 @@ Pericles is made and tested with the **English** *Zeus + Poseidon* as sold by **
 
 To play the English edition in another language, you need a language pack. Pericles comes with two, for Traditional and Simplified Chinese. For another language, you can [make one yourself](LANGUAGE_PACKS.md). A language pack doesn't change the speech or the videos. If you also own the game in another language, we plan to let you use the speech and the videos from your own copy in the next version.
 
+If the game stays in English and the Options window has no language setting, look at the name of the folder with `Zeus.exe`. Language packs don't work if it ends in certain Chinese characters, mostly on Traditional Chinese Windows. Give the folder another name; your saves are not affected.
+
 With any `Zeus.exe` other than the tested one, Pericles shows "Untested Zeus.exe" at the top of the screen for 20 seconds at the start, and the log says which exe it is. Before changing the game, Pericles also checks that it knows the parts of `Zeus.exe` it is about to change. If it doesn't, it makes none of its game changes: you get the original game at its own 1024×768, shown in Pericles's window, and the log says so at the start. If you have another version, please tell us how it went, with the log.
 
 **Use an unmodified `Zeus.exe`.** An exe changed by another tool, such as a widescreen patch, may stop Pericles from working, or cause problems: Pericles only checks the parts it changes itself, not everything such a tool may have changed. Even if everything else works, the larger limits only work with the tested `Zeus.exe`: with any other, your cities have the original game's limits, such as 4,000 buildings, and a save of a larger city can't be opened. If you have used such a tool, restore the original exe (for example by reinstalling, or by verifying the game files in GOG Galaxy or Steam) before installing Pericles.
@@ -88,7 +90,7 @@ To go back to the original game:
 1. In Pericles, open the load window, select a save you want to keep and click **Export for the original game**. Pericles writes a copy that ends in `.sav` to the same folder, and the original game can open it. Do this for each save you want to keep.
 2. Close the game and delete `ddraw.dll`. If the original game then looks zoomed in, see [what you can do](#the-original-game-looks-zoomed-in-without-pericles-what-can-i-do). If you played the original game in a window before you installed Pericles, it now starts in full screen, because Pericles sets it that way. To go back to a window, press F5, then close the game and start it again. Until you restart the original game, most of its window may stay black.
 
-You can do this in the middle of an adventure too. If you are in a colony, the exported save includes your home city.
+You can also do this in the middle of an adventure. If you are in a colony, the exported save includes your home city.
 
 Some saves can't be exported. For those, the text on the button is yellow. Point at the button to see why. A city that has ever gone past the original game's limits can't be exported, even if you make it smaller again. A colony can't be exported either if its home city has gone past them, or if its home city is too large for the original game's save.
 
@@ -107,7 +109,7 @@ The message gives the likely reason. Nothing in the save file is changed.
 - **"Another program may be using it":** a backup or sync program, for example, may have the file open. Wait a moment, or close that program, and try again.
 - **"The disk may be full":** free some space on the disk that the game is on, and try again.
 - **"This city is too large":** the city is larger than the original game allows, and Pericles's larger limits aren't working. With a `Zeus.exe` other than the tested one, they are always off, and the save can't be opened (see [Which versions](#which-versions-of-zeus-does-pericles-work-with)). With the tested one, restart the game and try again. If that doesn't help, please [report it](../README.md#reporting-problems), with the log.
-- **"Please restart the game":** something went wrong in Pericles. Restart the game and load the save again. Please report this too.
+- **"Please restart the game":** something went wrong in Pericles. Restart the game and load the save again. Please also report this.
 
 ### The original game looks zoomed in without Pericles. What can I do?
 
@@ -128,7 +130,7 @@ One option changes the rules of battle, and it is off by default: with *Ares def
 
 ### Does the adventure editor work?
 
-Yes. The editor is part of `Zeus.exe`, and Pericles works there too: its world map and the city you edit are at your resolution, and its main screen is at the game's own 1024×768, in a frame. The Options window (F6), the Pause menu (Esc) and drag scrolling work in the editor; city zoom does not.
+Yes. The editor is part of `Zeus.exe`, and Pericles also works there: its world map and the city you edit are at your resolution, and its main screen is at the game's own 1024×768, in a frame. The Options window (F6), the Pause menu (Esc) and drag scrolling work in the editor; city zoom does not.
 
 ### Can I use Pericles together with cnc-ddraw, dgVoodoo or another `ddraw.dll`?
 
@@ -155,7 +157,7 @@ This is easier in *Caesar III* and *Pharaoh*. The pictures of their main menus h
 
 We don't include upscaled versions of the original pictures. They are still the publisher's pictures, and we don't share the game's files. We also don't use images that were made or upscaled by AI.
 
-You can choose what is shown around the menus. By default, it's a blurred picture of the last city you played. You can [use a picture of your own](MENU_BACKGROUND.md) instead. It is also shown around the menus and not behind the buttons, and it is blurred and darkened too, but you can change how much. For three other looks, see *Menu screens* in Options > Video.
+You can choose what is shown around the menus. By default, it's a blurred picture of the last city you played. You can [use a picture of your own](MENU_BACKGROUND.md) instead. It is also shown around the menus and not behind the buttons, and it is blurred and darkened, but you can change how much. For three other looks, see *Menu screens* in Options > Video.
 
 If you would like to draw new pictures for Pericles that fit the style of the original game, without using AI, please contact us on GitHub.
 
@@ -210,7 +212,7 @@ The files:
 
 Pericles also makes some files in the places where the game keeps its own:
 
-- In the folder with your saved games: your saves (`.svx`), and files whose names begin with `start_` and end in `.svc`. Some episodes go on in a city that you built in an earlier one. For each of these, Pericles keeps a save from its start in a `start_` file, so that Replay map can start it again. If you delete these files, you may not be able to replay those episodes. When you delete a player in the game, that player's saves and the `start_` files are deleted too. They don't go to the Recycle Bin.
+- In the folder with your saved games: your saves (`.svx`), and files whose names begin with `start_` and end in `.svc`. Some episodes go on in a city that you built in an earlier one. For each of these, Pericles keeps a save from its start in a `start_` file, so that Replay map can start it again. If you delete these files, you may not be able to replay those episodes. When you delete a player in the game, that player's saves and the `start_` files are deleted. They don't go to the Recycle Bin.
 - Also in that folder: the autosaves. `autosave_history_1.svx` (or `autosave_1.svx` outside an adventure) is the newest, `_2` the one before it, and so on. `autosave_replay.svx` is the save from the start of the episode that you began last, and its older copies end in `-old1`, `-old2` and so on.
 - In the game folder: files whose names begin with `parent.`. `parent.svc` holds the home city of your adventure while you play a colony, and `parent.dat` is the original game's own file for it. There may also be older copies, such as `parent.svc.bak` and `parent.dat.bak`. Please don't delete any of them in the middle of an adventure. When you load a colony's save that has only part of your home city, Pericles looks for the whole city in these files.
 - The `languages` folder in the game folder has your language packs. Without it, you can only play in English.

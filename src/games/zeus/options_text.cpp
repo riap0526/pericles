@@ -2,6 +2,7 @@
 #include "games/zeus/options_text.h"
 
 #include "core/options/option_text.h"
+#include "core/settings/settings.h"
 #include "core/ui/hotkey.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -97,6 +98,8 @@ const Str kGameKeyReacts{"hotkeys.game_key_reacts", "The game also reacts to thi
 } // namespace
 
 const Str kOptionsTitle{"options.title", "Pericles options"};
+// The name inside sentences ({product}); not in the version line, the log or the name of a folder.
+const Str kProductName{"product.name", "Pericles"};
 
 const Str kReplayCant{"menu.replay_cant", "Can't replay this episode"};
 const Str kReplayMissingCity{"menu.replay_missing_city",
@@ -117,6 +120,7 @@ const Str kAresFightsInvaders{"sanctuary.ares_defends", "Ares himself will hunt 
 
 void Register()
 {
+    core::settings::SetProductName(kProductName);
     core::options::option_text::SetGameTexts(kTexts, static_cast<int>(sizeof(kTexts) / sizeof(kTexts[0])));
 }
 

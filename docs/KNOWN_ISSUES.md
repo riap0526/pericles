@@ -21,9 +21,10 @@ Back to the [README](../README.md). If you run into something not listed here, p
 
 ## Installation
 
+- **Language packs don't work if the name of the folder with `Zeus.exe` ends in certain Chinese characters**, mostly on Traditional Chinese Windows. The game stays in English, and the Options window has no language setting. Rename the folder; your saves are not affected. We plan to fix this in the next version.
 - **Antivirus or SmartScreen warnings:** `ddraw.dll` has no digital signature, so Windows or an antivirus program may warn about it. You can check the zip against the SHA256 given on the release page.
 - **Windows Security's Controlled folder access:** when it protects Documents and has not allowed `Zeus.exe`, Pericles cannot write to `Documents\My Games\Pericles` (Windows may show a "blocked" notification). Pericles then keeps its files in `%LOCALAPPDATA%\Pericles` instead; the log's `files:` lines say so. To use Documents, allow `Zeus.exe` in Controlled folder access (*Allow an app through Controlled folder access*). See also [Where are Pericles's files?](FAQ.md#where-are-pericless-files)
-- **Documents synced with OneDrive:** `Documents\My Games\Pericles` is synced too, log and screenshots included. Nothing is done about this yet; tell us if it is a problem.
+- **Documents synced with OneDrive:** `Documents\My Games\Pericles` is also synced, log and screenshots included. Nothing is done about this yet; tell us if it is a problem.
 
 ## Tested so far
 
@@ -32,4 +33,4 @@ Back to the [README](../README.md). If you run into something not listed here, p
 
 ## The original game
 
-- While an advisor's chart is open (for example population), the city's animations keep running, and a little faster; the original does this too.
+- While an advisor's chart is open (for example population), the city's animations keep running, and a little faster; the original also does this.

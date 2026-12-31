@@ -54,12 +54,12 @@ See **[CHANGELOG.md](CHANGELOG.md)** for what changed in each release.
 - **Esc closes windows** and opens a **Pause menu** in the city.
 - **Larger cities:** room for far more than 4,000 buildings, and for about four times as many people and animals out on the map at once.
 - **Better saved game management:** a bigger load, save and delete window with sorting and a filter, a preview of the selected game (its map, date, population and funds), copy and paste in the name box, deleted games go to the Recycle Bin, and saves can be exported for the original game.
-- **Difficulty and auto defend** in Options, too.
+- **Difficulty and auto defend** in Options.
 - **Optional gameplay changes**, all off by default, such as how the gods behave. See Options > Gameplay in the game.
 - **Steady game speed:** a big city at a high resolution no longer runs slower than the speed you set, and 100% is a steady speed, one step above 90%, instead of as fast as your computer can draw.
 - **Sound:** a master volume, music and sounds that pause when you switch to another program, ambient sounds at a steady rate, and the game's 3D nature sounds without the stutters they caused.
 - **Screenshots** (F11), **full city and minimap screenshots** (F10, Shift+F10) and **problem reports** (F12).
-- **The adventure editor's world map** at your resolution too.
+- **The adventure editor's world map** at your resolution.
 
 ## How it works
 
@@ -81,7 +81,7 @@ To go back to the original game, first export the saves you want to keep, then d
 
 1. Download `pericles-<version>.zip` from the [latest release](https://github.com/riap0526/pericles/releases/latest) (not "Source code (zip)") and unpack it. `ddraw.dll` has no digital signature, so antivirus or SmartScreen may warn about it; you can check the zip against the SHA256 on the release page.
 2. Copy `ddraw.dll`, `ddraw.syms` (it helps the log describe errors), `zeus_engine.ini` (the settings) and the `languages` folder (the Chinese language packs) into the game folder (the folder with `Zeus.exe`; on Steam: right-click the game > Manage > Browse local files). If the folder already has a `ddraw.dll` from another tool (cnc-ddraw, dgVoodoo and so on), back it up first: only one can be used.
-3. Start the game as usual (from GOG Galaxy and Steam too).
+3. Start the game as usual (from GOG Galaxy or Steam).
 
 **Upgrade:** copy `ddraw.dll`, `ddraw.syms` and the `languages` folder from the new zip into the game folder, and replace the old files. Keep your `zeus_engine.ini`; Pericles brings it up to date at the first start. This doesn't change other language packs that you have added.
 

@@ -1,6 +1,6 @@
 [English](../../README.md) | **繁體中文** | [简体中文](../zh-CN/README.md)
 
-> 這是英文版 README 的翻譯，內容以[英文版](../../README.md)為準。對應的英文版：Pericles 0.2.0。
+> 這是英文版 README 的翻譯，內容以[英文版](../../README.md)為準。對應的英文版：Pericles 0.3.0。
 >
 > Pericles 不支援任何中文版的 *Zeus: Master of Olympus* 與 *Poseidon*（中文名：《宙斯：眾神之王》與《波賽頓》），需要搭配 Steam 或 GOG 的英文版使用。自 Pericles 0.3.0 起，已附帶自己的繁體與簡體中文語言包，可以讓英文版顯示中文。
 
@@ -22,7 +22,7 @@ Pericles 讓原版遊戲適合現在的電腦，而且不更動遊戲安裝的�
 
 如果你也玩 *Emperor: Rise of the Middle Kingdom*，你可能也會喜歡姊妹專案 [Yongle](https://github.com/riap0526/yongle)：它和 Pericles 用同一套引擎、同樣的設計理念。
 
-![使用 Pericles 的 2560×1440 城市畫面（顯示縮放 100%）](../../screenshots/city-1440p.webp)
+![使用 Pericles 的 2560×1440 城市畫面（顯示縮放 100%）](../../screenshots/zh-TW/city-1440p.webp)
 *使用 Pericles 的 2560×1440 城市畫面，顯示縮放 100%。點任何一張截圖可以看原尺寸。*
 
 <details>
@@ -58,12 +58,12 @@ Pericles 讓原版遊戲適合現在的電腦，而且不更動遊戲安裝的�
 - **Esc 關閉視窗**，在城市裡開啟**暫停選單**。
 - **更大的城市：** 建築可以遠超過 4,000 座；能同時出現在地圖上的人物與動物，大約是原版的四倍。
 - **更好的存檔管理：** 更大的讀檔、存檔與刪除視窗，可以排序與篩選；預覽選取的存檔（地圖、日期、人口與資金）；名稱框可以複製貼上；刪除的存檔會移到資源回收筒；存檔可以匯出給原版遊戲使用。
-- **難度與自動防禦**也可以在設定視窗裡調整。
+- **難度與自動防禦**可以在設定視窗裡調整。
 - **可以自訂的遊玩選項**，例如調整神明的行為。預設關閉，詳情見遊戲裡的「設定 > 玩法」。
 - **穩定的遊戲速度：** 原版在大城市、高解析度時會跑得比你設定的速度慢，現在會維持你設定的速度；100% 也改成固定的速度（比 90% 快一級），不再是電腦畫得多快就跑多快。
 - **聲音：** 主音量；切換到其他程式時，音樂與音效會暫停；環境音效以穩定的頻率播放；遊戲的 3D 自然音效也不再造成停頓。
 - **截圖**（F11）、**整個城市與小地圖的截圖**（F10、Shift+F10），以及**問題回報**（F12）。
-- **冒險編輯器的世界地圖**也配合你的解析度。
+- **冒險編輯器的世界地圖**會配合你的解析度。
 
 ## 運作方式
 
@@ -77,7 +77,7 @@ Pericles 用自己的 DirectDraw（透過 SDL3 使用 Direct3D 11 或 9）取代
 
 ## 系統需求
 
-- **英文版**的 *Zeus + Poseidon*（*Zeus: Master of Olympus* 加上資料片 *Poseidon*），`Zeus.exe` 版本 2.1.4.0，也就是 **GOG** 和 **Steam** 販售的版本：兩者的 `Zeus.exe` 相同（SHA256 `382bcd286192a06eb8fdc45f5c37390a19999f5db9c940c3ce2dfcd775e90a57`）。它們都只賣英文版。Pericles 不支援中文版。
+- **英文版**的 *Zeus + Poseidon*（*Zeus: Master of Olympus* 加上資料片 *Poseidon*），`Zeus.exe` 版本 2.1.4.0，也就是 **GOG** 和 **Steam** 販售的版本：兩者的 `Zeus.exe` 相同（SHA256 `382bcd286192a06eb8fdc45f5c37390a19999f5db9c940c3ce2dfcd775e90a57`）。它們都只賣英文版。
 - 請使用沒有修改過的 `Zeus.exe`：被其他工具修改過的 exe（例如寬螢幕修正檔）可能無法使用，或造成問題。如果用的不是上面那個 `Zeus.exe`，Pericles 啟動時會在畫面上方顯示「Zeus.exe 沒有測試過」20 秒（見 [FAQ](FAQ.md#pericles-可以搭配哪些版本的-zeus)）。
 - Windows 10 或 11，以及支援 Direct3D 11 的顯示卡。
 
@@ -85,7 +85,7 @@ Pericles 用自己的 DirectDraw（透過 SDL3 使用 Direct3D 11 或 9）取代
 
 1. 從[最新版本](https://github.com/riap0526/pericles/releases/latest)下載 `pericles-<version>.zip`（不是「Source code (zip)」）並解壓縮。`ddraw.dll` 沒有數位簽章，所以防毒軟體或 SmartScreen 可能會發出警告；你可以用發布頁面上的 SHA256 核對 zip。
 2. 把 `ddraw.dll`、`ddraw.syms`（讓記錄檔（.log）能寫出錯誤的細節）、`zeus_engine.ini`（設定）和 `languages` 資料夾（中文語言包）複製到遊戲資料夾（有 `Zeus.exe` 的那個資料夾；Steam：在遊戲上按右鍵，選「管理 > 瀏覽本機檔案」（Manage > Browse local files））。如果資料夾裡已經有其他工具的 `ddraw.dll`（cnc-ddraw、dgVoodoo 等），先備份：同時只能使用一個。
-3. 照平常的方式啟動遊戲（從 GOG Galaxy 和 Steam 啟動也可以）。
+3. 照平常的方式啟動遊戲（從 GOG Galaxy 或 Steam 啟動）。
 
 **升級：** 把新的 zip 裡的 `ddraw.dll`、`ddraw.syms` 和 `languages` 資料夾複製到遊戲資料夾，取代舊的檔案。保留你的 `zeus_engine.ini`；Pericles 第一次啟動時會把它更新到最新。你自己加的其他語言包不受影響。
 

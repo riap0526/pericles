@@ -44,9 +44,9 @@ In `build\zeus\`:
 
 ## Code layout
 
-- `proxy/` — the DLL's entry point (C), its export and the offline tests.
+- `proxy/` — the DLL's entry point (C), its export and the offline tests that both games share.
 - `src/core/` — the game-independent engine: hooks, the DirectDraw emulation and output (SDL3), settings, the panel (Dear ImGui), diagnostics. **No game addresses here**: the same engine is used for [Yongle](https://github.com/riap0526/yongle), for *Emperor: Rise of the Middle Kingdom*.
-- `src/games/zeus/` — everything specific to Zeus: addresses, structures and the hooks on the game's functions. Every hook checks the game's bytes before installing and falls back to the original behavior on failure.
+- `src/games/zeus/` — everything specific to Zeus: addresses, structures, the hooks on the game's functions and the tests that need them. Every hook checks the game's bytes before installing and falls back to the original behavior on failure.
 - `third_party/` — vendored libraries (licenses in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 
 The design notes and reverse-engineering records are kept in Traditional Chinese for now and are not published yet; they will follow once translated. The comments in the code do not depend on them.

@@ -97,7 +97,7 @@ Because of the line `check = on`, Pericles checks the pack each time it loads it
 - `report.txt` says how much is translated, and lists the lines that are missing, wrong, out of date or too long.
 - `common.txt` and `game.txt` have every line of Pericles's own text, each with its English above it. What you have translated so far is filled in.
 - `text.txt`, `mm.txt` and `eventmsg.txt` have the game's own text in the same form.
-- The folder `share` has `text.txt`, `mm.txt` and `eventmsg.txt` too, without the English. You need them when you [share the pack](#before-you-share-it).
+- The folder `share` also has `text.txt`, `mm.txt` and `eventmsg.txt`, without the English. You need them when you [share the pack](#before-you-share-it).
 
 If the game is in a folder that programs can't write to, such as Program Files, Pericles puts these files in `Documents\My Games\Pericles\language_check\nl` instead (with the name of your language's folder instead of `nl`).
 
@@ -168,14 +168,14 @@ large = fonts/large.otf
 - The game draws the letters A to Z, numbers and common signs with its own fonts. All other characters use the fonts in the pack.
 - If one of the fonts is missing or can't be used, the game doesn't use the pack at all. To see which font it is and why, open `ddraw_proxy.log` (in the game's folder, or in `Documents\My Games\Pericles` if the game is in a folder that programs can't write to) in Notepad, press Ctrl+F and search for `language font:`. The newest lines are at the end of the file.
 - If a character is missing from a font, the game draws an empty box instead.
-- In a pack with fonts, save every text file as UTF-8. If your pack has translated copies of the game's own files, such as `Zeus_Text.eng`, the text in them has to be UTF-8 too. (In packs without fonts, such copies are saved as Windows-1252. `common.txt` and `game.txt`, and the other files with one text on each line, are always UTF-8.)
-- Please only use fonts whose license allows you to share them, for example fonts under the SIL Open Font License, and put the license in the `fonts` folder too. If you make a font file smaller by taking characters out, check what the license says about changed fonts. Some licenses ask you to give the font another name.
+- In a pack with fonts, save every text file as UTF-8. If your pack has translated copies of the game's own files, such as `Zeus_Text.eng`, the text in them also has to be UTF-8. (In packs without fonts, such copies are saved as Windows-1252. `common.txt` and `game.txt`, and the other files with one text on each line, are always UTF-8.)
+- Please only use fonts whose license allows you to share them, for example fonts under the SIL Open Font License, and put the license in the `fonts` folder. If you make a font file smaller by taking characters out, check what the license says about changed fonts. Some licenses ask you to give the font another name.
 
 Players can use a Windows input method, for example a Chinese one, when they name a save or look for one, but not yet when they type a new player's name (see the [FAQ](FAQ.md#can-i-type-chinese-in-the-game)). They only see the characters if a language pack has a font with them; otherwise, they see empty boxes. The game's own list of player names is separate: your pack can translate it.
 
 ## The game's own text
 
-The original game's text goes in your language's folder too, in files with lines like the ones in `common.txt` (see [How to write a line](#how-to-write-a-line)): one line for each text. You can leave out any file and any line. What you leave out stays in English.
+The original game's text also goes in your language's folder, in files with lines like the ones in `common.txt` (see [How to write a line](#how-to-write-a-line)): one line for each text. You can leave out any file and any line. What you leave out stays in English.
 
 For the first three files in this table, you don't have to look up the names of the lines: copy the files from the `check` folder, and fill in your translations.
 
@@ -208,11 +208,11 @@ For example, this line in `text.txt` translates `File`, the first menu at the to
 Some things to know when you translate these texts:
 
 - **`%d`, `%s` and `#`** in a text are places where the game puts a number or a word. (Only a `#` at the start of a line makes a note.) Your line needs the same ones as the English, in the same order.
-- **Words in square brackets**, such as `[city_name]`, are filled in by the game too. You can move them, but don't add one that the English line doesn't have. Only in `eventmsg.txt` can you leave one out. In the other files, your line needs all of them. If this isn't right, the whole text stays in English.
+- **Words in square brackets**, such as `[city_name]`, are also filled in by the game. You can move them, but don't add one that the English line doesn't have. Only in `eventmsg.txt` can you leave one out. In the other files, your line needs all of them. If this isn't right, the whole text stays in English.
 - **`@P` and `@L`** start a new paragraph and a new line. **`@` with a number**, such as `@63`, makes a link to another page of the help. Your line needs every link that the English has, with the same number.
 - **Names** of cities, leaders and adventures are only translated on the screen. Saved games and file names keep the English names, so you can switch to another language and still load your saves.
-- **The names in the game's list of player names can be translated too.** They are texts 1 to 20 and 22 to 41 of group 197 in `text.txt`. When a player chooses one, the game shows its translation, but the folder with the saved games keeps the English name. Give each name a different translation: if two names have the same one, the game shows the English name after a player chooses either of them.
-- **Some texts always stay in English**, because the original game uses them as file names or to find something. Players can see a few of them: the title of the game's window, the name a new player starts with, and the file names of the autosaves. In `text.txt` these are numbers 0, 5, 7, 10 and 11 in group 9, all of groups 53 and 95, and text 0 in group 96. They are not in the files from the `check` folder. In the adventure editor, the names of the game's own cities, leaders and places stay in English too, because the editor saves them in the adventure.
+- **The names in the game's list of player names can be translated.** They are texts 1 to 20 and 22 to 41 of group 197 in `text.txt`. When a player chooses one, the game shows its translation, but the folder with the saved games keeps the English name. Give each name a different translation: if two names have the same one, the game shows the English name after a player chooses either of them.
+- **Some texts always stay in English**, because the original game uses them as file names or to find something. Players can see a few of them: the title of the game's window, the name a new player starts with, and the file names of the autosaves. In `text.txt` these are numbers 0, 5, 7, 10 and 11 in group 9, all of groups 53 and 95, and text 0 in group 96. They are not in the files from the `check` folder. In the adventure editor, the names of the game's own cities, leaders and places also stay in English, because the editor saves them in the adventure.
 
 ### Which texts are still in English
 

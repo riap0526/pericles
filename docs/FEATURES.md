@@ -14,11 +14,11 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 - **Any resolution, and a display scale that makes everything larger.** The game is drawn at your screen's resolution divided by the display scale (100 to 300%). For example, 200% on a 3840×2160 screen draws the game at 1920×1080, with everything twice as large. On screens more than 1080 pixels high, *Auto* draws the game 1080 pixels high. You can also choose a resolution yourself (*Resolution* in Options > Video). The smallest size is 1024×720. The side panel and the top bar reach the edges of the screen, and the city fills the rest.
 
-- **Menus, briefings and loading screens get larger too.** They are shown in a frame instead of stretched. Around them you can have a blurred picture of the last city you played, [a picture of your own](MENU_BACKGROUND.md), a border or pattern from the game, or black (*Menu screens* in Options > Video).
+- **Menus, briefings and loading screens get larger.** They are shown in a frame instead of stretched. Around them you can have a blurred picture of the last city you played, [a picture of your own](MENU_BACKGROUND.md), a border or pattern from the game, or black (*Menu screens* in Options > Video).
 
   ![The main menu over a blurred picture of the last city](../screenshots/main-menu.webp)
 
-- **The world map is shown at its normal size or larger**, over a blurred copy of itself or over your city (Options > Video). The map where you choose a colony's location and the adventure editor's world map are shown at that size too. A right-click closes the world map. If a city is selected, a right-click on the map only deselects it.
+- **The world map is shown at its normal size or larger**, over a blurred copy of itself or over your city (Options > Video). The map where you choose a colony's location and the adventure editor's world map are also shown at that size. A right-click closes the world map. If a city is selected, a right-click on the map only deselects it.
 
   ![The world map at its normal size](../screenshots/world-map.webp)
 
@@ -32,7 +32,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 - **Animations at their designed speed.** On today's fast computers, many people in the original are animated too slowly or unevenly, and some buildings far too fast. Pericles fixes both. Only the gods' animations run faster than they were designed to, because a god can't strike until its attack animation has finished.
 
-- **Animations keep playing after Windows has run for about 25 days.** In the original, many animations stand still if Windows has run that long without a restart when you start the game. The text cursor and the arrow buttons next to numbers have problems too. With Pericles, these all work normally.
+- **Animations keep playing after Windows has run for about 25 days.** In the original, many animations stand still if Windows has run that long without a restart when you start the game. The text cursor and the arrow buttons next to numbers also have problems. With Pericles, these all work normally.
 
 - **Colorblind mode** (Options > Video > City). While you place a building, the original shows green where you can build and red where you can't. With this mode on, they are blue and dark gray, which are easier to tell apart. It is off by default.
 
@@ -40,7 +40,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 - **You can skip the intro movie** (*Intro movie* in Options > General). The game's own files are not changed.
 
-- **The adventure editor runs at your resolution too.** Only its main screen is shown at the game's own 1024×768, in a frame.
+- **The adventure editor runs at your resolution.** Only its main screen is shown at the game's own 1024×768, in a frame.
 
 ## Interface
 
@@ -49,8 +49,8 @@ Everything here works in *Zeus* and in *Poseidon* alike.
   - There are no tabs anymore. Click a white title to open or close the report.
   - The names of buildings and buttons appear as tooltips, following *Balloon help* in the Help menu.
 
-  ![The game's own side panel (left) and Pericles's (right)](../screenshots/side-panel.webp)
-  *Left: the game's own side panel. Right: Pericles's, with the minimap in the box at the bottom.*
+  ![The side panels of Zeus (left), Pericles (middle) and Emperor (right)](../screenshots/side-panel.webp)
+  *Left: the game's own side panel. Middle: the Pericles side panel. Right: the side panel of Emperor: Rise of the Middle Kingdom, which the Pericles one is modeled on. Both have the minimap in the box at the bottom.*
 
 - **Game speed, pause and info below the side panel**, when the game is drawn taller than about 820 pixels (at 1920×1080, for example). As far as there is room, you see how many people are unemployed or how many workers you need, how far away the nearest enemy army is (once the game has told you about it), your sanctuaries and how willing their gods are to help, and the heroes whose halls you have built. You can turn this off in Options > General > Interface.
 
@@ -70,13 +70,13 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 - **Every overlay has a key of its own**, such as water, hazards or taxes. The original only has Space, which still switches the current overlay on and off. You can see and change the keys in Options > Hotkeys.
 
-- **Esc closes windows and opens a Pause menu.** In the city, Esc first cancels the building tool or lets go of the selected troops or ships. If there is nothing to cancel, it opens the Pause menu, where you can load, save, replay the map, open the Options window or exit. In a confirmation box, Esc means No. It works in the editor too.
+- **Esc closes windows and opens a Pause menu.** In the city, Esc first cancels the building tool or lets go of the selected troops or ships. If there is nothing to cancel, it opens the Pause menu, where you can load, save, replay the map, open the Options window or exit. In a confirmation box, Esc means No. It also works in the editor.
 
   ![The Pause menu](../screenshots/pause-menu.webp)
 
 - **Smooth scrolling.** The city scrolls pixel by pixel, and starts and stops gently. Each scroll speed setting is the same on every computer.
 
-- **You can drag the city with the middle mouse button.** Hold it over the city and move the mouse, and the city follows. It works in the editor too. You can turn this off (*Drag scrolling* in Options > General).
+- **You can drag the city with the middle mouse button.** Hold it over the city and move the mouse, and the city follows. It also works in the editor. You can turn this off (*Drag scrolling* in Options > General).
 
 - **You can set how close to the edge of the screen the cursor needs to be to scroll the city** (*Edge scrolling: width* in Options > General): from 0 to 20 pixels (1 in the original). With 0, only the keys and dragging scroll the city.
 
@@ -98,6 +98,8 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 - **You see what is in a save before you load it.** The window shows the map, name, date, population and funds of the city in the save, and its adventure and episode.
 
+  ![The load window, with a preview of the selected save: its map, city name, adventure, date, population and funds](../screenshots/save-preview.webp)
+
 - **You can open saves with file names in any language.** The original game couldn't open some of them. In the list, letters such as Chinese ones show as empty boxes if you don't have a language pack with those letters, but you can still load the save. You can type Chinese names for your saves with your Windows input method, and paste names in any language.
 
 - **You can export your saves for the original game.** Pericles saves in its own format (`.svx`), which the original game can't open. In the load window, select a save and click **Export for the original game**. This makes a `.sav` copy in the same folder. Some saves can't be exported, for example if the city has ever gone past the original game's limits; point at the button to see why. The [FAQ](FAQ.md#are-my-saved-games-safe-can-i-go-back-to-the-original-game) explains how to go back to the original game.
@@ -114,7 +116,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
   - Buildings: 16,000 (was 4,000).
   - People and animals out on the map at once: about 8,000 (was about 2,000).
   - Walker routes: about 4,000 (was about 1,000). Everyone on their way to a certain place, such as people moving in or making deliveries, uses a route. In the original, once all the routes were in use, nobody else could set out.
-  - Storehouses, granaries and similar buildings still share a limit of 200. The army limit (100, including enemies) is unchanged too, to keep the game balanced. You can have up to 20 armies.
+  - Storehouses, granaries and similar buildings still share a limit of 200. The army limit (100, including enemies) is unchanged, to keep the game balanced. You can have up to 20 armies.
 
   Once your city has gone past the original limits, it can't be exported for the original game, even if you make it smaller again.
 
@@ -122,7 +124,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 - **Steady game speed.** In the original, a big city at a high resolution runs slower than the speed you set, and 100% is as fast as your computer can go. With Pericles, the game keeps the speed you set, and 100% is one step above 90%. You can switch both back in Options > General. New players start at 80% game speed and 50% scroll speed. If you have played before, your settings stay the same.
 
-- **Difficulty and auto defend are in the Options window too** (Options > General > Difficulty, while you play a city).
+- **Difficulty and auto defend are in the Options window** (Options > General > Difficulty, while you play a city).
   - *Difficulty* changes at once. The episode's result is based on the lowest difficulty you played it at, even if you raise it again later.
   - With *Auto defend*, your soldiers gather and march out by themselves when enemies come. You can't change it while enemies are attacking.
 
@@ -136,7 +138,7 @@ Everything here works in *Zeus* and in *Poseidon* alike.
 
 - **You can play in another language and switch without restarting the game.** Pericles comes with language packs for Traditional and Simplified Chinese. To add another pack, put it in the `languages` folder next to `Zeus.exe` (make the folder if there is none), and keep the game's own English files. The game finds a new pack the next time you start it. Then choose the language at the top of Options > General. You can also switch in the middle of a city. Without a language pack, there is no language setting. *Auto*, the default, uses the language of Windows if there is a pack for it, and English if not. Text without a translation stays in English. *Credits*, also in Options > General, shows who translated your packs and who reported bugs or suggested improvements.
 
-- **Names of adventures, cities and leaders can be translated too**, including those of the custom adventures that come with the game. This only changes what you see on the screen. Your saves keep the English names, so a save made in one language also loads in another. When you choose a player name from the game's own list, the game shows its translation too, but the folder with your saved games keeps the English name. In the adventure editor, names stay in English.
+- **Names of adventures, cities and leaders can be translated**, including those of the custom adventures that come with the game. This only changes what you see on the screen. Your saves keep the English names, so a save made in one language also loads in another. When you choose a player name from the game's own list, the game shows its translation, but the folder with your saved games keeps the English name. In the adventure editor, names stay in English.
 
 - **You can make a language pack yourself.** [Making a language pack](LANGUAGE_PACKS.md) explains how, and which languages can be shown. Pericles can also check your pack and list the lines that are missing, wrong, out of date or too long. It gives you files with the English text of both Pericles and the game, for you to fill in.
 

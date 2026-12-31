@@ -132,6 +132,8 @@
 //   map_right_click     a right click back to the city: every press and release (beside the map, on it, sidebar, top
 //                       bar), selected or not, every window over the map, other screens, a lost
 //                       release, Esc, automatic runs, a fault
+//   map_scale_limit     where the scale slider ends: worked out before a map was shown, with and without the strip
+//                       under the top bar; the map shown; another resolution chosen; the game's own size
 
 //
 // The display scale:
@@ -197,6 +199,7 @@
 #include "core/display/logical_size.h"
 #include "core/display/city_zoom.h"
 #include "core/display/map_screen.h"
+#include "core/display/resolution_switch.h"
 #include "core/output/sdl_output.h"
 #include "core/scroll/zoom.h"
 #include "core/ui/info_window.h"
@@ -9452,6 +9455,52 @@ void PeopleRoomFault()
     Check(g_rebuilds == 2 && FigureP(1999)[0xe] == 2, "after the fault: the game's own rebuild only");
 }
 
+// Where the world map's scale slider ends (core/display/map_screen FitPercent): worked out from the city's size before
+// a map was shown, and followed when the resolution changes.
+void MapScaleLimit()
+{
+    namespace ms = core::display::map_screen;
+    namespace sw = core::display::resolution;
+    PlantDragTop(0x1e);
+    SetupResolution(); // the main menu, 1920x1080 on the stub monitor
+    zeus::world_map::LayoutForTest(true);
+    ms::SetModeForTest(0, 0);
+    // The framed map is 870 x 770; the area 1734 x 1050 at 1920x1080, 5 rows more without the top bar's strip.
+    Check(ms::FitPercent() == 136, "the main menu, no map yet, 1920x1080: up to what fits there (136%)");
+    zeus::resolution::HideStripForTest(true);
+    Check(ms::FitPercent() == 137, "... without the strip under the top bar: 137%");
+    zeus::resolution::HideStripForTest(false);
+    core_config c = *core_config_get();
+    c.resolution = CORE_RESOLUTION_FIXED;
+    c.resolution_w = 2560;
+    c.resolution_h = 1440;
+    sw::SettingsChanged(&c);
+    Check(ms::FitPercent() == 183, "2560x1440: 183%");
+    c.resolution_w = 1280;
+    c.resolution_h = 1024;
+    sw::SettingsChanged(&c);
+    Check(ms::FitPercent() == 125, "1280x1024, where the width decides: 125%");
+    c.resolution_w = 2560; // chosen below
+    c.resolution_h = 1440;
+    c.resolution = CORE_RESOLUTION_SCALED;
+    c.scale_percent = 100;
+    sw::SettingsChanged(&c);
+
+    ToCity();
+    Thunk(0x599da0, reinterpret_cast<void *>(&FakeWorldMap));
+    Thunk(0x58eb20, reinterpret_cast<void *>(&FakeTopPanel));
+    g_topHook = Map<Top_fn>("frame_top_panel");
+    WorldScreen(1920, 1080);
+    Map<Tick_fn>("world_map_draw")();
+    Check(ms::Shown() && ms::FitPercent() == 142,
+          "the map shown at 1920x1080 (without a frame here, the game's pictures are missing): 142%");
+    c.resolution = CORE_RESOLUTION_FIXED;
+    sw::SettingsChanged(&c);
+    Check(ms::FitPercent() == 191, "then 2560x1440 chosen: 191% (without a frame), not the last map's 142%");
+    sw::ToGameSize("the test");
+    Check(ms::FitPercent() == 100, "back at the game's own 1024x768: the map as it is");
+}
+
 // The world map's right click back to the city (core/ui/map_right_click): the real detour of input_update_mouse and the
 // real layout of the map (proxy/ddraw/map_right_click_cases.h).
 const map_click::Host kMapClickHost{
@@ -9649,6 +9698,7 @@ const Scenario kScenarios[] = {
     {"fixed_window", &FixedWindow},
     {"world_map", &WorldMap},
     {"map_right_click", &MapRightClick},
+    {"map_scale_limit", &MapScaleLimit},
     {"map_strip", &MapStrip},
     {"display_scale_sizes", &DisplayScaleSizesScenario},
     {"smoke_actions", &SmokeActions},

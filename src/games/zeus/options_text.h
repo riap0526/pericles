@@ -11,6 +11,7 @@ namespace zeus::options_text {
 void Register();
 
 extern const core::lang::Str kOptionsTitle;
+extern const core::lang::Str kProductName;
 
 // Replay map when the episode cannot be started again: the box's title, and its line when the city it starts with is missing.
 extern const core::lang::Str kReplayCant, kReplayMissingCity;
