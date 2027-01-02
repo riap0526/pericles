@@ -264,7 +264,7 @@ You can also use whole files with the same names as the English ones: `Zeus_Text
 - Take the line `check = on` out of `pack.ini`, and delete the `check` folder.
 - **Only share your own translation.** Please don't copy text from a translated edition of the game or from somebody else's translation, and don't put the original game's English text in the pack. (The lines that start with `# English:` in `common.txt`, `game.txt` and `names.txt` can stay.)
 - If your pack has whole files of the game, such as `Zeus_Text.eng`, only share them when all of the text in them is translated, except the texts that always stay in English. What you haven't translated yet is still the game's own English, which belongs to its publisher.
-- You can let a translation program or an AI make a first version. But a person has to read every line, and compare it with the English, before you share the pack. Please add a text file called `CREDITS.txt` to the folder, and say in it which parts were made that way and who read them.
+- Using a translation program or an AI for a first version is fine, as long as a person has read the translation and compared it with the English before you share the pack. Please add a text file called `CREDITS.txt` to the folder, and say in it which parts were made that way and who read them.
 - The names after `translators` in `pack.ini` are shown in the game when you click the Credits button in Options > General. Write the name you want to be known by. If you want to thank somebody for reading the translation, add `reviewed_by = Their name` below `translators`. Ask people before you write down their names.
 
 ### License
